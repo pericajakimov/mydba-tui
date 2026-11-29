@@ -1,0 +1,179 @@
+# Spec-Driven Development
+
+## Purpose
+
+This document explains how new work on `mydba` is planned and built using
+Kiro Specs, and how to resume work after a long break or a new chat session.
+
+**Chat history is disposable. These documents are the memory.** Anything
+important (goals, decisions, open questions) must be written into a spec file or
+into `docs/22-project-status.md`, never left only in a conversation.
+
+---
+
+# What a Spec Is
+
+A spec is a small folder describing one feature, kept in the repository:
+
+```
+.kiro/specs/<feature-name>/
+├── requirements.md   WHAT we build and how we know it is done
+├── design.md         HOW we build it (files, classes, SQL, UI, risks)
+└── tasks.md          Ordered checklist the agent executes one task at a time
+```
+
+The three files are written in order. Each one is reviewed and approved by you
+before the next is started. This is the main value: you catch wrong
+assumptions while they are cheap to fix.
+
+| File | Contains | You review for |
+|---|---|---|
+| `requirements.md` | User stories and acceptance criteria (`WHEN ... THEN the system SHALL ...`) | Is this what I actually want? Is anything missing or out of scope? |
+| `design.md` | Architecture fit, affected modules, SQL, UI layout, keybindings, error handling, test approach | Does it match existing patterns (`docs/02-architecture.md`, `docs/16-coding-standards.md`)? |
+| `tasks.md` | Small numbered tasks, each traceable to a requirement | Is each task small enough to test by hand? |
+
+---
+
+# When to Use a Spec (and When Not To)
+
+Use a spec for **a feature**: a new Administration tab, a new Monitoring
+sub-tab, saved queries, a command palette, an exporter family.
+
+Skip the spec for **small changes**: a bug fix, a keybinding tweak, a typo, a
+colour. Just ask for it in a normal chat and follow the usual workflow below.
+
+Rule of thumb: if it needs more than one new file or more than one decision,
+write a spec.
+
+---
+
+# Step-by-Step: Your First Spec
+
+1. **Pick a feature** from the backlog in `docs/22-project-status.md`.
+2. **Start a new Spec session** in Kiro (choose the *Spec* session type rather
+   than *Vibe*).
+3. **Describe the feature in a few sentences** and tell Kiro to read the
+   relevant doc first. Example prompt:
+
+   > Create a spec for "InnoDB Status" in Administration. Read
+   > `docs/07-administration.md` (section InnoDB Status) and
+   > `docs/22-project-status.md` first. Follow the existing Administration tab
+   > patterns.
+
+4. **Review `requirements.md`.** Edit it directly in the file, or tell Kiro
+   what to change. Approve when it matches your intent. Do not rush this step.
+5. **Review `design.md`.** Look especially at: which existing view/base class is
+   reused, the exact SQL, the keybindings, and what happens on MariaDB or older
+   servers. Approve.
+6. **Review `tasks.md`.** Approve.
+7. **Execute tasks one at a time.** Open `tasks.md` and click *Start task* next
+   to a task (or ask Kiro "do task 2"). One task per run keeps changes small
+   and reviewable.
+8. **Test by hand** against a real server after each meaningful task.
+9. **Close out** using the project workflow below (docs, then commit message).
+
+You can stop after any step. Everything is on disk, so a restarted session loses
+nothing.
+
+---
+
+# Resuming After a Break or New Session
+
+A new chat knows nothing. Open it and say:
+
+> Read `docs/22-project-status.md` and `.kiro/specs/<feature>/tasks.md`, then
+> continue with the next unchecked task.
+
+Always-on steering (`.kiro/steering/spec-context.md`) already points Kiro at the
+status document, so a plain "where are we?" also works.
+
+Rules that keep this reliable:
+
+- **Update `tasks.md` checkboxes** as tasks finish. They are the progress
+  record.
+- **Record decisions in the spec**, in a `## Decisions` section at the bottom of
+  `design.md` (or `requirements.md` for scope decisions). Architecture-level
+  decisions also go to `docs/18-decision-log.md` (append-only).
+- **Record open questions** in `docs/22-project-status.md` under *Open
+  Questions*, not in chat.
+- **Changing your mind mid-way:** edit the spec file first, then ask Kiro to
+  re-plan the remaining tasks. The file stays the source of truth.
+
+---
+
+# Per-Task Workflow (Project Rule)
+
+This is the existing rule in `.kiro/steering/workflow.md`, applied to specs:
+
+1. Kiro builds the task.
+2. You test it.
+3. You confirm it works.
+4. Kiro aligns docs: `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `docs/`, ADRs,
+   and the spec's `tasks.md`.
+5. Kiro proposes **one commit message** for code and docs. You commit.
+
+Quality gates before any commit (all must pass):
+
+```
+make lint        # ruff check
+make typecheck   # mypy src
+make test        # pytest
+```
+
+One feature may span several commits (for example one per task or group of
+tasks). Do not leave a half-working feature as the last commit on `main`.
+
+---
+
+# Conventions for This Project
+
+Specs must respect the existing principles. Reviewers (you) should reject a
+spec that violates them:
+
+- **SQL-first and transparent** (ADR-0004, ADR-0007): application SQL lives in
+  `src/mydba_tui/sql/*.sql`, is tagged `/* mydba */`, and is written to the SQL
+  log.
+- **Metadata-first** (ADR-0003) and **keyboard-first** (ADR-0005).
+- **One connection per process** (ADR-0002), one endpoint per profile
+  (ADR-0006).
+- **Read-only by default.** Destructive actions (kill, drop) need confirmation.
+- **Degrade gracefully** on MariaDB, older MySQL, Aurora, and when `sys` or
+  `performance_schema` is unavailable.
+- **Reuse existing bases** (for example `LiveTableView`, `KeyValueView`, the
+  shared time-series renderer) rather than building parallel code.
+- Scope check from `ROADMAP.md`: *does this make a professional MySQL DBA
+  faster and more effective in day-to-day work?*
+
+---
+
+# Spec Naming and Layout
+
+- Folder names are kebab-case: `innodb-status`, `saved-queries`.
+- One spec per feature. Do not grow a spec into a catch-all.
+- Finished specs stay in the repository as history. Mark them done at the top of
+  `tasks.md` (`Status: Done, <date>`) and in the *Completed Specs* table in
+  `docs/22-project-status.md`.
+
+---
+
+# Optional: Spec Templates for Manual Writing
+
+If you prefer to draft by hand, use this skeleton for `requirements.md`:
+
+```
+# <Feature> Requirements
+
+## Goal
+One paragraph: the DBA problem this solves.
+
+## User Stories and Acceptance Criteria
+### 1. <story>
+As a DBA, I want ..., so that ...
+- WHEN ... THEN the system SHALL ...
+
+## Out of Scope
+- ...
+
+## Open Questions
+- ...
+```

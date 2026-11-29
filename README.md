@@ -12,7 +12,7 @@ The goal of the project is **not** to replace the MySQL client or MySQL Shell, b
 
 The tool is intended for daily operational work, troubleshooting, metadata exploration, monitoring, SQL development, and administration of MySQL-compatible databases.
 
-Supported platforms include Oracle MySQL, AWS Aurora MySQL, Percona Server for MySQL, and Percona XtraDB Cluster (PXC), with best-effort compatibility for MariaDB.
+Supported platforms are Oracle MySQL 8.0, 8.4, 9.7 and later (including the future 26.x series), Percona Server for MySQL and Percona XtraDB Cluster (PXC) on those lines, and AWS Aurora MySQL. MySQL 5.7 and MariaDB are best-effort only.
 
 ---
 
@@ -135,17 +135,22 @@ Designed to support additional exporters through a plugin interface.
 
 ## Supported Database Platforms
 
-First-class support:
+First-class support (designed for, tested against, and fixed first):
 
-- Oracle MySQL 8.0
-- Oracle MySQL 8.4
-- AWS Aurora MySQL v3+
-- Percona Server for MySQL
-- Percona XtraDB Cluster (PXC)
+- Oracle MySQL 8.0, 8.4 (LTS), 9.7, and later releases, including the future 26.x series
+- Percona Server for MySQL, all variants, on those versions
+- Percona XtraDB Cluster (PXC), all variants, on those versions
+- AWS Aurora MySQL, all variants (v3 and later, which track MySQL 8.0 and newer)
 
 Best-effort support:
 
+- MySQL 5.7 and earlier
 - MariaDB
+
+Best-effort means: the tool should connect and degrade gracefully (no crashes or
+tracebacks, unavailable sections are labeled), but features are not designed or
+tested against these servers, and issues found only there are fixed when cheap.
+See `docs/18-decision-log.md` (MDBA-0024).
 
 ---
 

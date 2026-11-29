@@ -63,8 +63,8 @@ write a spec.
 4. **Review `requirements.md`.** Edit it directly in the file, or tell Kiro
    what to change. Approve when it matches your intent. Do not rush this step.
 5. **Review `design.md`.** Look especially at: which existing view/base class is
-   reused, the exact SQL, the keybindings, and what happens on MariaDB or older
-   servers. Approve.
+   reused, the exact SQL, the keybindings, and what happens on best-effort
+   servers (MySQL 5.7, MariaDB). Approve.
 6. **Review `tasks.md`.** Approve.
 7. **Execute tasks one at a time.** Open `tasks.md` and click *Start task* next
    to a task (or ask Kiro "do task 2"). One task per run keeps changes small
@@ -137,8 +137,12 @@ spec that violates them:
 - **One connection per process** (ADR-0002), one endpoint per profile
   (ADR-0006).
 - **Read-only by default.** Destructive actions (kill, drop) need confirmation.
-- **Degrade gracefully** on MariaDB, older MySQL, Aurora, and when `sys` or
-  `performance_schema` is unavailable.
+- **Target MySQL 8.0, 8.4, 9.7 and later (including 26.x), with Percona and
+  Aurora variants** (MDBA-0024). Never assume a maximum major version. Compare
+  (major, minor) tuples.
+- **Degrade gracefully** (no tracebacks, labeled "unavailable") on best-effort
+  servers (MySQL 5.7, MariaDB) and when `sys` or `performance_schema` is
+  unavailable. Do not write code or tests solely to make those servers work.
 - **Reuse existing bases** (for example `LiveTableView`, `KeyValueView`, the
   shared time-series renderer) rather than building parallel code.
 - Scope check from `ROADMAP.md`: *does this make a professional MySQL DBA

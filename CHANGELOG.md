@@ -8,6 +8,12 @@ The project follows the principles of **Keep a Changelog** and **Semantic Versio
 
 ## [Unreleased]
 
+### Changed
+
+- Supported server policy (MDBA-0024): MySQL 8.0, 8.4, 9.7 and later (including
+  26.x) with Percona and Aurora variants are first-class; MySQL 5.7 and MariaDB
+  are best-effort. Documentation only; no behavior change.
+
 ### Added
 
 #### Administration

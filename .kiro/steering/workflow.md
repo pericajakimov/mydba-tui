@@ -23,6 +23,6 @@ Follow this sequence for every feature, fix, or change:
 
 ## Quality gates before committing
 
-- Run `ruff check`, `mypy src`, and the test suite. All must pass.
+- Run `make lint`, `make typecheck`, and `make test` (or `make format lint typecheck test`). All must pass.
 - Add or update tests for new features and bug fixes (do not add tests unless
   the change warrants them or the user asks).

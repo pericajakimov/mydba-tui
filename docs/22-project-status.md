@@ -79,7 +79,8 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-None. (Update this line when a spec starts: name, path, current task.)
+`innodb-status` in `.kiro/specs/innodb-status/`. Stage: requirements and design approved;
+`tasks.md` drafted (9 tasks), awaiting review. No task started.
 
 # Completed Specs
 
@@ -101,8 +102,10 @@ Record questions here instead of in chat. Answer them by editing this file.
 3. **Background Monitoring sampling.** Is a second (dedicated) connection
    acceptable, given ADR-0002 "one process, one connection"? If yes, a new ADR
    is required.
-4. **Target server matrix for 1.0.** Which MySQL, Percona, MariaDB, and Aurora
-   versions are officially supported and tested?
+4. ~~**Target server matrix for 1.0.**~~ Answered 2026-11-29 (MDBA-0024): MySQL
+   8.0, 8.4, 9.7 and later (incl. 26.x) with Percona and Aurora variants are
+   first-class; MySQL 5.7 and MariaDB are best-effort. Still open: the exact
+   Percona and Aurora versions in the CI/test matrix.
 
 ---
 
@@ -112,3 +115,4 @@ Record questions here instead of in chat. Answer them by editing this file.
 |---|---|
 | 2026-11-21 | Adopt Spec-Driven Development for features; small fixes stay in normal chat. See `docs/21-spec-driven-development.md`. |
 | 2026-11-21 | Specs live in `.kiro/specs/<kebab-name>/`; project memory lives in the docs, not in chat. |
+| 2026-11-29 | Supported servers: MySQL 8.0, 8.4, 9.7+ (incl. 26.x), Percona and Aurora variants first-class; MySQL 5.7 and MariaDB best-effort. See MDBA-0024. |

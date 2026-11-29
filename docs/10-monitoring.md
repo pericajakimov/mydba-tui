@@ -143,7 +143,7 @@ The module should avoid:
 The Monitoring page must never become a noticeable source of database load.
 
 All metrics are best-effort: the Locks sub-tab's blocked-session count needs the
-sys schema (absent on MariaDB), the InnoDB history list length needs the
+sys schema (absent on MariaDB, a best-effort target), the InnoDB history list length needs the
 `trx_rseg_history_len` metric enabled, and some counters depend on
 performance_schema instruments. Where a value can't be read it degrades to a
 dash or an empty graph rather than an error.

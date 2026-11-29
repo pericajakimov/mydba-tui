@@ -27,6 +27,8 @@ Typical environments include:
 - Percona Server
 - Percona XtraDB Cluster (PXC)
 
+Supported servers are Oracle MySQL 8.0, 8.4, 9.7 and later (including future 26.x), with Percona and Aurora variants. MySQL 5.7 and MariaDB are best-effort. See `docs/18-decision-log.md` (MDBA-0024).
+
 The tool is also expected to be useful for:
 
 - DevOps engineers

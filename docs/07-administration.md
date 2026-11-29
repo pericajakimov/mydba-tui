@@ -54,8 +54,8 @@ The query is chosen based on the detected server so the columns are consistent
 across backends:
 
 - MySQL family (Oracle MySQL, Percona, PXC, Aurora) 8.0+ → `performance_schema.processlist`
-- MariaDB → `information_schema.PROCESSLIST`
-- Anything else → `SHOW FULL PROCESSLIST`
+- MariaDB (best-effort) → `information_schema.PROCESSLIST`
+- Anything else (MySQL 5.7 and earlier, best-effort) → `SHOW FULL PROCESSLIST`
 
 On the `performance_schema` path the client program name is sourced from
 `performance_schema.session_connect_attrs` (`program_name`), the same way MySQL
@@ -313,8 +313,8 @@ as a sub-tab inside the detail modal.
 ## Availability
 
 The Performance tab depends on the `sys` schema and performance_schema. Both are
-present and enabled by default on MySQL 5.7+/8.0+, Percona, and Aurora. On
-MariaDB (which has no `sys` schema) or when a required performance_schema
+present and enabled by default on the supported MySQL 8.0+ family, Percona, and
+Aurora. On MariaDB or MySQL 5.7 (best-effort targets, see MDBA-0024; MariaDB has no `sys` schema) or when a required performance_schema
 consumer/instrument is disabled, the affected grid shows an explanatory
 "unavailable" note instead of data — nothing errors.
 

@@ -45,7 +45,8 @@ Where possible:
 
 - use stable metadata sources
 - avoid unsupported internal tables
-- document minimum supported versions
+- document minimum supported versions (first-class: MySQL 8.0 and later; 5.7 and MariaDB are best-effort, see MDBA-0024)
+- compare (major, minor) tuples; never assume a maximum major version
 - isolate version-specific queries
 
 ## Supported Metadata Sources

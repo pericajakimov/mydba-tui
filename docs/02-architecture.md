@@ -342,7 +342,7 @@ Examples include:
 - AWS Aurora
 - Percona Server
 - Percona XtraDB Cluster
-- MariaDB
+- MariaDB (best-effort)
 
 Features presented to the user depend on detected capabilities.
 

@@ -391,6 +391,28 @@ The application should behave like a natural extension of the existing MySQL com
 
 ---
 
+---
+
+# MDBA-0024
+
+**Status:** Accepted (2026-11-29)
+
+## Decision
+
+Supported server targets:
+
+- **First-class:** Oracle MySQL 8.0, 8.4 (LTS), 9.7, and later releases including the future 26.x series; Percona Server and Percona XtraDB Cluster (all variants) on those versions; AWS Aurora MySQL (all variants, v3 and later).
+- **Best-effort:** MySQL 5.7 and earlier, and MariaDB.
+
+First-class means features are designed against these servers, tested against them, and bugs are fixed first. Best-effort means the tool must connect and degrade gracefully (no tracebacks, unavailable data labeled), but nothing is designed or tested for those servers and issues seen only there are fixed when cheap. No code is added solely to support them.
+
+Version checks must compare (major, minor) tuples and must not assume a maximum major version, so releases such as 9.x and 26.x are not treated as unknown.
+
+## Rationale
+
+The user base runs current MySQL, Percona, and Aurora fleets. Designing for MariaDB and 5.7 differences (no `sys` schema, different `information_schema` tables, different status text) adds cost and risk without serving that audience. It refines MDBA-0005, which stands.
+
+---
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

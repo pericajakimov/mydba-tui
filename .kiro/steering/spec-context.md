@@ -15,5 +15,6 @@ repository documents are the memory.
   *Completed Specs* sections of `docs/22-project-status.md`.
 - Follow `workflow.md` for every task: build, user tests, user confirms, align
   docs, then provide one commit message. Never commit unless asked.
-- Run tools via the project venv, e.g. `.venv/bin/python -m pytest`,
-  `.venv/bin/python -m mypy src`, `.venv/bin/ruff check`.
+- Run tools through the Makefile: `make lint`, `make typecheck`, `make test`.
+  The user runs `make all` (format, lint, typecheck, test, run) to try the app;
+  the agent runs `make format lint typecheck test` and never `make run`.

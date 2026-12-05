@@ -194,6 +194,14 @@ Minor versions introduce new functionality.
 
 Patch versions contain bug fixes only.
 
+Releases should be small, stable, well documented, and fully tested. Every
+release should provide meaningful improvements while preserving the project's
+core philosophy of simplicity, transparency, and productivity for professional
+MySQL DBAs.
+
+What each release contains is recorded in `CHANGELOG.md` (built work only);
+planned work lives in `ROADMAP.md`.
+
 ---
 
 # Release Contents

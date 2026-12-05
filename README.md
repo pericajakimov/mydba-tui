@@ -41,7 +41,7 @@ Screenshots will be added here.
 | **SQL Workspace** | Editor with syntax highlighting and autocomplete, run a selection or a script, multiple result sets, `\G`-style vertical output, JSON formatting, `EXPLAIN`, formatter, and a session SQL log. |
 | **Administration** | Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication, and Performance (sys schema diagnostics). Filterable, with opt-in live updates. |
 | **Monitoring** | A lightweight live dashboard (Overview, InnoDB, Throughput, Locks, Replication) with fixed 30-minute graphs. Not a replacement for PMM or Grafana. |
-| **Export** | CSV, TSV, SQL INSERT, and JSONL, with a plugin interface for more formats. |
+| **Export** | Ten formats (CSV, CSV with semicolons, TSV, SQL INSERT, batched SQL INSERT, JSONL, JSON, XML, HTML, Markdown), exporting the last result or streaming a query straight to a file. New formats plug in. |
 | **Connections** | Profiles with SSL, SSH tunnels, `.my.cnf`, and `.mylogin.cnf`, plus reconnect. |
 
 Details for each area are in [`docs/`](docs/).

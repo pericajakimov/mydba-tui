@@ -43,9 +43,11 @@ remain.
   `.venv/bin/python -m pytest` and `-m mypy`. The `make` targets already use
   `python -m`, so they work. Cleanest fix when convenient: delete `.venv` and
   run `make install-dev`.
-- **CHANGELOG** has planned sections `0.2.0` to `0.8.0` that no longer match
-  how work was delivered (everything is in `[Unreleased]`). Decide the release
-  plan, then reconcile (see Open Questions).
+- **CHANGELOG (reworked 2026-11-29):** the planned `0.1.0` to `1.0.0` sections
+  were removed (planned work lives in `ROADMAP.md`); `[0.1.0]` now records the
+  real 2026-07-17 skeleton tag; `[Unreleased]` describes the current feature
+  set by module. When a release is cut, rename `[Unreleased]` to the version
+  and add the compare link.
 - **Docs vs reality:** `docs/17-roadmap.md` still lists "Version 0.x" steps that map to
   finished milestones. Align when the next release is cut.
 
@@ -95,8 +97,8 @@ None. Next: `connection-model` (see Backlog item 1 and Open Question 5).
 Record questions here instead of in chat. Answer them by editing this file.
 
 1. **Release plan.** Do we cut `0.2.0` (or similar) now to capture everything in
-   `[Unreleased]`, or keep going to `1.0`? This decides how to fix the
-   CHANGELOG planned sections and the `pyproject.toml` version.
+   `[Unreleased]`, or keep going to `1.0`? This decides the next version heading
+   in `CHANGELOG.md` and the `pyproject.toml` version (still `0.1.0`).
 2. **Test coverage targets.** UI tests exist; is there a minimum coverage goal
    before 1.0?
 3. **Background Monitoring sampling.** Is a second (dedicated) connection

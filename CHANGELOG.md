@@ -34,6 +34,18 @@ The project follows the principles of **Keep a Changelog** and **Semantic Versio
   ready-to-run DROP statements. All queries are best-effort and tagged: the tab
   degrades gracefully where the sys schema/performance_schema are unavailable
   (e.g. MariaDB). Read-only.
+- InnoDB Status tab (after Metadata Locks): a concise, read-only summary instead
+  of the full `SHOW ENGINE INNODB STATUS` dump. Shows the history list length
+  (from `innodb_metrics`, falling back to the status text) with a colored level
+  and a 30-minute trend graph, an active-transaction summary (count, lock waits,
+  oldest transaction and its connection), and the latest detected deadlock
+  (timestamp, transactions involved, which was rolled back, total since
+  startup). `D` or `Enter` opens the full deadlock text with highlighted
+  statements; `W` sends `SHOW ENGINE INNODB STATUS` to the SQL Workspace. Loads
+  once, re-renders from cache on re-entry, opt-in live updates (`L`, `I`, `R`).
+  Each data source degrades independently (for example without the `PROCESS`
+  privilege). Fixed thresholds: history list 100,000 / 1,000,000, oldest
+  transaction 60 s / 600 s.
 - Replication tab (last): a read-only, role- and vendor-aware cockpit with a
   colored health verdict (HEALTHY/LAGGING/BROKEN/PRIMARY/GALERA/STANDALONE), a
   live replica-lag graph (a dependency-free braille line-chart with a relative

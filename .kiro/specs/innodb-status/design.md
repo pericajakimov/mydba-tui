@@ -1,6 +1,6 @@
 # InnoDB Status Design
 
-Implements `requirements.md` in this folder. Status: draft, awaiting review.
+Implements `requirements.md` in this folder. Status: implemented 2026-11-29.
 
 ## Overview
 

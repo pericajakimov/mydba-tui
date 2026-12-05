@@ -194,7 +194,9 @@ Administration is a tabbed screen: a Process List (view active sessions, filter,
 kill a query or connection, open a session's query in the SQL Workspace), a
 Connections overview (counts grouped by user and host), a Transactions view
 (active InnoDB transactions with statement history), InnoDB Locks and Metadata
-Locks views (blocking waits with kill-the-blocker), a Users view (accounts
+Locks views (blocking waits with kill-the-blocker), an InnoDB Status summary
+(history list length with a trend graph, active transaction summary, and the
+latest deadlock), a Users view (accounts
 grouped by role with grants on demand), Variables and Status browsers, a
 Replication cockpit (role- and vendor-aware, with a live replica-lag graph,
 per-channel status, binary logs, GTID, and Galera/PXC state), and a Performance

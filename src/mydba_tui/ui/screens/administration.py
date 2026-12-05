@@ -32,6 +32,19 @@ from textual.widgets import (
 
 from mydba_tui.config.defaults import DEFAULT_REFRESH_INTERVAL, REFRESH_INTERVAL_CHOICES
 from mydba_tui.services.connections import ConnectionStat, fetch_connection_stats
+from mydba_tui.services.innodb_status import (
+    HLL_ERROR,
+    HLL_WARN,
+    TRX_AGE_ERROR_SECONDS,
+    TRX_AGE_WARN_SECONDS,
+    WORKSPACE_STATEMENT,
+    DeadlockInfo,
+    InnoDbStatus,
+    fetch_innodb_status,
+    split_deadlock_blocks,
+    threshold_level,
+)
+from mydba_tui.services.innodb_status import compute_verdict as compute_innodb_verdict
 from mydba_tui.services.locks import LOCK_COLUMNS, LockWait, fetch_lock_waits
 from mydba_tui.services.metadata_locks import (
     MDL_COLUMNS,
@@ -204,6 +217,54 @@ def _render_lag_chart(
         # Floor the ceiling so a healthy (flat 0) replica reads as a baseline.
         y_max=float(max(peak, 5)),
         value_fmt=lambda v: f"{int(v)}",
+    )
+
+
+def _kv_block(rows: list[tuple[str, str]]) -> list[str]:
+    """Format (label, value) pairs as an aligned block (vertical/\\G style).
+
+    Labels are right-aligned to a common width and separated from values by a
+    colon, so every value starts in the same column regardless of label
+    length. Rich markup in values does not affect the label alignment (only the
+    label text is measured).
+    """
+    if not rows:
+        return []
+    width = max(len(label) for label, _ in rows)
+    return [f"  {label:>{width}} : {value}" for label, value in rows]
+
+
+def _compact_count(value: float) -> str:
+    """Format a count compactly for chart axes (e.g. 1.5k, 2.0M)."""
+    if value >= 1_000_000:
+        return f"{value / 1_000_000:.1f}M"
+    if value >= 1_000:
+        return f"{value / 1_000:.1f}k"
+    return f"{int(value)}"
+
+
+def _render_hll_chart(
+    samples: list[int], width: int, height: int, interval: int, window_seconds: int = 30 * 60
+) -> Text:
+    """Render the history-list-length trend over a fixed time window.
+
+    Uses the shared framed renderer (same look as the replica-lag chart). The
+    y ceiling has a floor so a healthy near-zero series reads as a baseline.
+    """
+    from mydba_tui.renderers.chart import render_timeseries
+
+    if not samples:
+        return Text()
+    peak = max(samples)
+    return render_timeseries(
+        [float(v) for v in samples],
+        width,
+        height,
+        interval,
+        window_seconds,
+        color="cyan",
+        y_max=float(max(peak, 100)),
+        value_fmt=_compact_count,
     )
 
 
@@ -1632,17 +1693,8 @@ class ReplicationView(Vertical):
 
     @staticmethod
     def _kv_block(rows: list[tuple[str, str]]) -> list[str]:
-        """Format (label, value) pairs as an aligned block (vertical/\\G style).
-
-        Labels are right-aligned to a common width and separated from values by
-        a colon, so every value starts in the same column regardless of label
-        length. Rich markup in values does not affect the label alignment (only
-        the label text is measured).
-        """
-        if not rows:
-            return []
-        width = max(len(label) for label, _ in rows)
-        return [f"  {label:>{width}} : {value}" for label, value in rows]
+        """Format (label, value) pairs as an aligned block (see ``_kv_block``)."""
+        return _kv_block(rows)
 
     def _build_body(self, info: ReplicationInfo) -> str:
         """Build the structured body as Rich markup."""
@@ -1757,6 +1809,433 @@ class ReplicationView(Vertical):
             parts.append("[dim]No replication configured on this server.[/dim]")
 
         return "\n".join(parts)
+
+
+class InnoDbStatusView(Vertical):
+    """InnoDB Status section — a concise, read-only operational summary.
+
+    Shows history list length (with a trend graph), an active-transaction
+    summary, and the latest detected deadlock, without the full
+    ``SHOW ENGINE INNODB STATUS`` output. Loads once, re-renders from cache when
+    the tab is re-entered, and offers opt-in live updates like Replication.
+    """
+
+    BINDINGS = [
+        Binding("r", "refresh", "Refresh", key_display="R", priority=True),
+        Binding("l", "toggle_live", "Live On/Off", key_display="L"),
+        Binding("i", "cycle_interval", "Interval", key_display="I"),
+        Binding("d", "show_deadlock", "Deadlock", key_display="D"),
+        Binding("enter", "show_deadlock", "Deadlock", show=False),
+        Binding("w", "open_in_workspace", "To Workspace", key_display="W"),
+    ]
+
+    # Focusable so its bindings surface in the Footer (the body is Static-only).
+    can_focus = True
+
+    DEFAULT_CSS = """
+    InnoDbStatusView {
+        height: 1fr;
+        overflow-y: auto;
+        border: round $panel;
+    }
+
+    InnoDbStatusView:focus {
+        border: round $accent;
+        background: $boost;
+    }
+
+    InnoDbStatusView #ist-banner {
+        height: auto;
+        padding: 1 2 0 2;
+        text-style: bold;
+    }
+
+    InnoDbStatusView #ist-status {
+        height: auto;
+        padding: 0 2 1 2;
+        color: $text-muted;
+        text-align: right;
+    }
+
+    InnoDbStatusView #ist-chart {
+        height: auto;
+        margin: 0 2 1 2;
+    }
+
+    InnoDbStatusView #ist-body {
+        height: auto;
+        padding: 0 2 1 2;
+    }
+    """
+
+    _HLL_WINDOW_SECONDS = 30 * 60
+
+    _LEVEL_COLOR = {
+        "healthy": "green",
+        "warn": "yellow",
+        "error": "red",
+        "info": "cyan",
+        "ok": "green",
+    }
+
+    def __init__(self) -> None:
+        """Initialize InnoDB status view state."""
+        super().__init__()
+        # Live updates start OFF; the tab loads once on first activation.
+        self._live: bool = False
+        self._refresh_timer: Timer | None = None
+        self._hll_samples: list[int] = []
+        self._loaded_once: bool = False
+        self._last_status: InnoDbStatus | None = None
+        self._interval: int = 5
+        self._fetching: bool = False
+
+    def compose(self) -> ComposeResult:
+        """Build the view layout."""
+        yield Static("", id="ist-banner")
+        yield Static("", id="ist-status")
+        yield Static("", id="ist-chart")
+        yield Static("", id="ist-body")
+
+    def on_mount(self) -> None:
+        """Set up the (stopped) timer and title; the first fetch is on activation."""
+        self._loaded_once = False
+        self._interval = _current_interval(self.app)
+        self.border_title = "InnoDB Status"
+        self.query_one("#ist-chart", Static).display = False
+        self._render_status_line()
+        self._start_timer()
+
+    def _start_timer(self) -> None:
+        """(Re)start the live-update timer at the current interval."""
+        self._interval = _current_interval(self.app)
+        if self._refresh_timer is not None:
+            self._refresh_timer.stop()
+        self._refresh_timer = self.set_interval(self._interval, self._on_refresh_tick)
+
+    def refresh_data(self) -> None:
+        """Called when the tab is shown.
+
+        Re-entering is instant: cached data is re-rendered without querying.
+        Only the first activation triggers a (deferred) fetch.
+        """
+        if self._loaded_once and self._last_status is not None:
+            self._render_view(self._last_status)
+            return
+        self.action_refresh()
+
+    def on_focus(self) -> None:
+        """Reflect focus in the pane title."""
+        self.border_title = "InnoDB Status  (focused — R refresh · L live · D deadlock)"
+
+    def on_blur(self) -> None:
+        """Reflect loss of focus in the pane title."""
+        self.border_title = "InnoDB Status"
+
+    def _on_refresh_tick(self) -> None:
+        """Timer callback — fetch only while live AND this tab is active."""
+        if not self._live or not _view_is_active_tab(self):
+            return
+        self.action_refresh()
+
+    def action_toggle_live(self) -> None:
+        """Turn live updates on or off."""
+        self._live = not self._live
+        if self._live:
+            self.notify(f"Live updates on — refreshing every {self._interval}s.")
+            self.action_refresh()
+        else:
+            self.notify("Live updates off.")
+        self._render_status_line()
+
+    def action_cycle_interval(self) -> None:
+        """Cycle the shared refresh interval through the fixed choices."""
+        new_interval = _cycle_interval(self.app)
+        self._start_timer()
+        self._render_status_line()
+        self.notify(f"Auto-refresh interval: {new_interval}s.")
+
+    def action_refresh(self) -> None:
+        """Reload the status on the UI thread (the connection is single-threaded).
+
+        The first load paints a loading banner and defers the fetch one tick. A
+        re-entrancy guard stops timer ticks from stacking fetches.
+        """
+        from mydba_tui.connection import ConnectionResult
+
+        conn_result = getattr(self.app, "db_connection", None)
+        if conn_result is None or not isinstance(conn_result, ConnectionResult):
+            self.query_one("#ist-banner", Static).update(
+                "[yellow]Not connected to a database.[/yellow]"
+            )
+            return
+        if self._fetching:
+            return
+        self._fetching = True
+
+        if not self._loaded_once:
+            self.query_one("#ist-banner", Static).update("[cyan]⟳ Loading InnoDB status…[/cyan]")
+            self.set_timer(0.05, self._do_fetch)
+        else:
+            self.call_after_refresh(self._do_fetch)
+
+    def _do_fetch(self) -> None:
+        """Run the queries and render."""
+        from mydba_tui.connection import ConnectionResult
+
+        conn_result = getattr(self.app, "db_connection", None)
+        if conn_result is None or not isinstance(conn_result, ConnectionResult):
+            self._fetching = False
+            return
+        try:
+            status = fetch_innodb_status(conn_result.connection)
+        except Exception as e:  # fetch_innodb_status should not raise; be defensive
+            self.query_one("#ist-banner", Static).update(f"[red]Error: {rich_escape(str(e))}[/red]")
+            self._fetching = False
+            return
+
+        self._loaded_once = True
+        self._last_status = status
+        self._add_hll_sample(status)
+        self._render_view(status)
+        self._fetching = False
+
+    @property
+    def _hll_window(self) -> int:
+        """Max samples to keep = window duration / refresh interval."""
+        return max(self._HLL_WINDOW_SECONDS // max(self._interval, 1), 2)
+
+    def _add_hll_sample(self, status: InnoDbStatus) -> None:
+        """Append the current history list length to the rolling window."""
+        length = status.history_list.length
+        if length is None:
+            return
+        self._hll_samples.append(length)
+        cap = self._hll_window
+        if len(self._hll_samples) > cap:
+            self._hll_samples = self._hll_samples[-cap:]
+
+    # --- Rendering ---
+
+    def _status_markup(self) -> str:
+        """Refresh-status text: live cadence or a hint, plus the last refresh time."""
+        if self._live:
+            text = f"[green]● live[/green] · every {self._interval}s  ·  L to stop · R to refresh"
+        else:
+            text = "[dim]○ live off[/dim]  ·  L to start live updates · R to refresh once"
+        if self._last_status is not None and self._last_status.fetched_at:
+            import time as _time
+
+            stamp = _time.strftime("%H:%M:%S", _time.localtime(self._last_status.fetched_at))
+            text += f"  ·  [dim]updated {stamp}[/dim]"
+        return text
+
+    def _render_status_line(self) -> None:
+        """Update the refresh-status line."""
+        self.query_one("#ist-status", Static).update(self._status_markup())
+
+    def _render_view(self, status: InnoDbStatus) -> None:
+        """Render banner, status line, trend graph, and body."""
+        verdict = compute_innodb_verdict(status)
+        color = self._LEVEL_COLOR.get(verdict.level, "white")
+        self.query_one("#ist-banner", Static).update(
+            f"[{color}]● {rich_escape(verdict.text)}[/{color}]"
+        )
+        self._render_status_line()
+
+        chart = self.query_one("#ist-chart", Static)
+        if self._hll_samples:
+            chart.display = True
+            width = max(self.size.width - 4, 20)
+            chart.update(
+                _render_hll_chart(
+                    self._hll_samples, width, 6, self._interval, self._HLL_WINDOW_SECONDS
+                )
+            )
+        else:
+            chart.display = False
+        self.query_one("#ist-body", Static).update(self._build_body(status))
+
+    def _colored(self, text: str, level: str) -> str:
+        """Wrap already-escaped text in the color for a level."""
+        c = self._LEVEL_COLOR.get(level, "white")
+        return f"[{c}]{text}[/{c}]"
+
+    @staticmethod
+    def _unavailable(reason: str) -> str:
+        """Markup for an unavailable value with its reason."""
+        suffix = f": {rich_escape(reason)}" if reason else ""
+        return f"[dim]unavailable{suffix}[/dim]"
+
+    def _build_body(self, status: InnoDbStatus) -> str:
+        """Build the three sections as Rich markup."""
+        parts: list[str] = []
+
+        # History list length
+        parts.append("[bold cyan]History List Length[/bold cyan]")
+        hll = status.history_list
+        if hll.length is None:
+            rows = [("Value", self._unavailable(hll.error))]
+        else:
+            level = threshold_level(hll.length, HLL_WARN, HLL_ERROR)
+            rows = [
+                ("Value", f"{self._colored(f'{hll.length:,}', level)} [dim]({hll.source})[/dim]"),
+                ("Thresholds", f"[dim]warn {HLL_WARN:,} · error {HLL_ERROR:,}[/dim]"),
+            ]
+        parts.extend(_kv_block(rows))
+        parts.append("")
+
+        # Active transactions
+        parts.append("[bold cyan]Active Transactions[/bold cyan]")
+        trx = status.transactions
+        if not trx.available:
+            rows = [("Active", self._unavailable(trx.error))]
+        elif trx.total == 0:
+            rows = [("Active", "0 [dim](none open)[/dim]")]
+        else:
+            age_level = threshold_level(
+                trx.oldest_age_seconds, TRX_AGE_WARN_SECONDS, TRX_AGE_ERROR_SECONDS
+            )
+            lock_level = "warn" if trx.lock_wait > 0 else "ok"
+            rows = [
+                ("Active", str(trx.total)),
+                ("Lock wait", self._colored(str(trx.lock_wait), lock_level)),
+                (
+                    "Oldest",
+                    f"{self._colored(_format_seconds(trx.oldest_age_seconds), age_level)} "
+                    f"[dim](connection {trx.oldest_conn_id})[/dim]",
+                ),
+                ("Details", "[dim]see the Transactions tab for the full list[/dim]"),
+            ]
+        parts.extend(_kv_block(rows))
+        parts.append("")
+
+        # Latest deadlock
+        parts.append("[bold cyan]Latest Deadlock[/bold cyan]")
+        parts.extend(_kv_block(self._deadlock_rows(status.deadlock)))
+        return "\n".join(parts)
+
+    def _deadlock_rows(self, dl: DeadlockInfo) -> list[tuple[str, str]]:
+        """Rows for the Latest Deadlock section."""
+        if not dl.available:
+            return [("Detected", self._unavailable(dl.error))]
+        rows: list[tuple[str, str]] = []
+        if not dl.found:
+            rows.append(("Detected", "No deadlock recorded"))
+        else:
+            rows.append(("Detected", rich_escape(dl.timestamp) if dl.timestamp else "[dim]—[/dim]"))
+            if dl.transactions:
+                involved = f"{dl.transactions} transactions"
+                if dl.rolled_back is not None:
+                    involved += f", transaction ({dl.rolled_back}) rolled back"
+                rows.append(("Involved", involved))
+            rows.append(("Details", "[dim]press D or Enter for the full text[/dim]"))
+        if dl.total_since_startup is not None:
+            rows.append(("Total", f"{dl.total_since_startup:,} since startup"))
+        return rows
+
+    # --- Actions ---
+
+    def action_show_deadlock(self) -> None:
+        """Open the full latest-deadlock text."""
+        status = self._last_status
+        if status is None:
+            self.notify("Nothing loaded yet. Press R to refresh.", severity="warning")
+            return
+        dl = status.deadlock
+        if not dl.available:
+            reason = f": {dl.error}" if dl.error else ""
+            self.notify(f"Deadlock information unavailable{reason}.", severity="warning")
+            return
+        if not dl.found:
+            self.notify("No deadlock recorded.", severity="information")
+            return
+        self.app.push_screen(_DeadlockDetailScreen(dl))
+
+    def action_open_in_workspace(self) -> None:
+        """Send SHOW ENGINE INNODB STATUS to the SQL Workspace."""
+        try:
+            workspace = self.app.get_screen("workspace", WorkspaceScreen)
+        except Exception:
+            self.notify("SQL Workspace unavailable.", severity="error")
+            return
+        workspace.load_query(WORKSPACE_STATEMENT)
+        self.app.push_screen("workspace")
+
+
+class _DeadlockDetailScreen(ModalScreen[None]):
+    """Modal showing the latest detected deadlock in full."""
+
+    BINDINGS = [
+        Binding("escape", "close", "Close", key_display="Esc"),
+    ]
+
+    CSS = """
+    _DeadlockDetailScreen {
+        align: center middle;
+        background: $background 80%;
+    }
+
+    #detail-container {
+        width: 90%;
+        max-width: 140;
+        height: auto;
+        max-height: 85%;
+        padding: 1 2;
+        border: thick $primary;
+        background: $surface;
+    }
+
+    #detail-title {
+        text-style: bold;
+        padding-bottom: 1;
+    }
+
+    #detail-meta {
+        height: auto;
+        padding-bottom: 1;
+    }
+
+    .detail-text {
+        height: auto;
+        color: $text-muted;
+    }
+
+    .detail-sql {
+        height: auto;
+        padding: 0 0 0 2;
+    }
+    """
+
+    def __init__(self, deadlock: DeadlockInfo) -> None:
+        """Initialize with the deadlock to show."""
+        super().__init__()
+        self._deadlock = deadlock
+
+    def compose(self) -> ComposeResult:
+        """Build the detail modal."""
+        from mydba_tui.ui.mysql_highlight import highlight_mysql
+
+        dl = self._deadlock
+        meta = [f"[bold]Detected:[/bold] {_meta_value(dl.timestamp)}"]
+        if dl.transactions:
+            meta.append(f"[bold]Transactions involved:[/bold] {dl.transactions}")
+        if dl.rolled_back is not None:
+            meta.append(f"[bold]Rolled back:[/bold] transaction ({dl.rolled_back})")
+        if dl.total_since_startup is not None:
+            meta.append(f"[bold]Deadlocks since startup:[/bold] {dl.total_since_startup:,}")
+        with VerticalScroll(id="detail-container"):
+            yield Static("Latest Detected Deadlock", id="detail-title")
+            yield Static("\n".join(meta), id="detail-meta")
+            for kind, chunk in split_deadlock_blocks(dl.text):
+                if kind == "sql":
+                    yield Static(highlight_mysql(chunk.strip()), classes="detail-sql")
+                else:
+                    yield Static(Text(chunk), classes="detail-text")
+
+    def action_close(self) -> None:
+        """Dismiss the modal."""
+        self.dismiss(None)
 
 
 class KeyValueView(Vertical):
@@ -3383,6 +3862,8 @@ class AdministrationScreen(Screen[None]):
                 yield LocksView()
             with TabPane("Metadata Locks", id="tab-metadata-locks"):
                 yield MetadataLocksView()
+            with TabPane("InnoDB Status", id="tab-innodb-status"):
+                yield InnoDbStatusView()
             with TabPane("Users", id="tab-users"):
                 yield UsersView()
             with TabPane("Variables", id="tab-variables"):
@@ -3421,6 +3902,8 @@ class AdministrationScreen(Screen[None]):
             live.refresh_data()
         for repl in pane.walk_children(ReplicationView):
             repl.refresh_data()
+        for ist in pane.walk_children(InnoDbStatusView):
+            ist.refresh_data()
         # Focus is intentionally left on the tab bar so arrow keys switch tabs;
         # the user presses Tab to move focus into the active tab's content
         # (matching the Object Browser). This applies to the Replication tab

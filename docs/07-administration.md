@@ -514,15 +514,71 @@ an uninstalled sys schema) the list is empty. The healthy default is empty
 
 # InnoDB Status
 
-The InnoDB Status section provides a concise operational summary rather than the complete `SHOW ENGINE INNODB STATUS` output.
+The InnoDB Status section provides a concise operational summary rather than the
+complete `SHOW ENGINE INNODB STATUS` output. It is a read-only, non-tabular
+cockpit placed after the Metadata Locks tab.
 
-Typical information includes:
+It shows three things, each read independently so a failure in one does not
+hide the others:
 
-- History List Length
-- Active Transactions
-- Latest Deadlock Information
+- **History List Length** (purge lag). Read from
+  `information_schema.innodb_metrics` (`trx_rseg_history_len`); when that
+  counter is not readable, the `History list length` line of
+  `SHOW ENGINE INNODB STATUS` is used. Colored by level (warn at 100,000, error
+  at 1,000,000) and plotted as a trend graph over up to 30 minutes of samples
+  collected while the tab is refreshed. The value is never shown as `0` when it
+  could not be read; it is labeled unavailable with the reason.
+- **Active Transactions**: the number of open InnoDB transactions, how many are
+  in LOCK WAIT, and the age and connection id of the oldest one (warn at 60
+  seconds, error at 600 seconds). The full list is in the Transactions tab.
+- **Latest Deadlock**: the detection timestamp, the number of transactions
+  involved, which one was rolled back, and the cumulative deadlock count since
+  startup when `innodb_metrics` reports it. InnoDB keeps only the most recent
+  deadlock. `D` or `Enter` opens the full deadlock text with the statements
+  syntax-highlighted. "No deadlock recorded" is the healthy default.
 
-The goal is to expose the information most frequently required during operational troubleshooting.
+A colored banner summarizes the worst condition (history list length, a long
+transaction, or transactions waiting on locks). A past deadlock does not change
+the banner, because InnoDB cannot tell whether its cause is resolved.
+
+The thresholds are fixed constants, not configurable.
+
+## Refresh
+
+Loads once when first opened and re-renders from cache when the tab is shown
+again; `R` fetches fresh data. Like the other live tabs it offers opt-in live
+updates: `L` starts and stops them, `I` cycles the shared refresh interval, and
+only the visible tab queries the server.
+
+## Privileges and availability
+
+`SHOW ENGINE INNODB STATUS` and `information_schema.innodb_trx` need the
+`PROCESS` privilege. Without it, the affected parts show "requires the PROCESS
+privilege" and the banner says the view is limited; the history list length may
+still be shown if `innodb_metrics` is readable. The tool never changes server
+settings (it does not enable InnoDB metric counters or
+`innodb_print_all_deadlocks`). The deadlock text is parsed loosely; if the layout
+is not recognized, the raw section text is still shown. Very large status output
+can be truncated by InnoDB, which can cut off the deadlock section.
+
+First-class targets are MySQL 8.0, 8.4, 9.7 and later with Percona and Aurora
+variants; MySQL 5.7 and MariaDB are best-effort (MDBA-0024).
+
+## Keybindings
+
+| Key | Action |
+|-----|--------|
+| R | Refresh now |
+| L | Start / stop live updates |
+| I | Cycle the refresh interval |
+| D / Enter | Open the full latest-deadlock text |
+| W | Send `SHOW ENGINE INNODB STATUS` to the SQL Workspace |
+
+## SQL
+
+All statements are tagged `/* mydba */` and written to the SQL log under
+`administration.innodb_status`. The transaction summary lives in
+`sql/admin/innodb_trx_summary.sql`.
 
 ---
 
@@ -542,7 +598,7 @@ Every Administration tab loads its data once when opened and does not poll the
 server on its own. Refreshing is always available on demand with `R`.
 
 The live-capable tabs (Process List, Connections, Transactions, InnoDB Locks,
-Metadata Locks, and Replication) additionally offer opt-in **live updates**:
+Metadata Locks, InnoDB Status, and Replication) additionally offer opt-in **live updates**:
 
 - `L` starts and stops live updates. Live updates are always off until turned
   on — nothing auto-starts.

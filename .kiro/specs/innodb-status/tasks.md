@@ -1,6 +1,6 @@
 # InnoDB Status Tasks
 
-Status: Not started (requirements and design approved 2026-11-29).
+Status: Done, 2026-11-29
 
 Spec: `requirements.md` (R1 to R9 are its stories 1 to 9), `design.md`.
 
@@ -18,7 +18,7 @@ Use the Makefile for everything: `make lint`, `make typecheck`, `make test`,
 Server targets are MDBA-0024: MySQL 8.0, 8.4, 9.7+ with Percona and Aurora
 first-class. Do not add MySQL 5.7 or MariaDB specific code.
 
-- [ ] 1. SQL file and service skeleton (R2, R3, R7)
+- [x] 1. SQL file and service skeleton (R2, R3, R7)
   - Add `src/mydba_tui/sql/admin/innodb_trx_summary.sql` (design: Service > SQL
     item 2) with the repo's header-comment style.
   - Create `services/innodb_status.py` with the dataclasses, constants
@@ -29,7 +29,7 @@ first-class. Do not add MySQL 5.7 or MariaDB specific code.
   - Test: `tests/services/test_innodb_status.py` starts with `threshold_level`
     boundaries and the SQL file load test (tag present, header stripped).
 
-- [ ] 2. Status text parsers (R2, R4)
+- [x] 2. Status text parsers (R2, R4)
   - Implement pure functions `parse_deadlock`, `parse_history_list_length`,
     `split_deadlock_blocks`.
   - Done when: they never raise on any input, including empty and truncated
@@ -39,7 +39,7 @@ first-class. Do not add MySQL 5.7 or MariaDB specific code.
     section, garbage, two-transaction statement blocks. Capture real samples
     from a server where possible.
 
-- [ ] 3. Fetch orchestration (R2, R3, R4, R7, R8)
+- [x] 3. Fetch orchestration (R2, R3, R4, R7, R8)
   - Implement `fetch_innodb_status(connection)` with the four statements, one
     `SHOW ENGINE INNODB STATUS` per refresh shared by the deadlock parser and
     HLL fallback, per-source `try/except`, `log_sql(..., "administration.innodb_status")`
@@ -51,14 +51,14 @@ first-class. Do not add MySQL 5.7 or MariaDB specific code.
     HLL from metrics still present; `lock_deadlocks` missing; each source
     raising independently.
 
-- [ ] 4. Verdict (R1, R2, R3)
+- [x] 4. Verdict (R1, R2, R3)
   - Implement `Verdict` and `compute_verdict` with the precedence in the
     design.
   - Done when: healthy, warn (HLL, lock wait, old transaction), error, and
     privilege-limited cases return the expected level and text.
   - Test: one case per branch.
 
-- [ ] 5. View, tab registration, and rendering (R1, R2, R3, R4, R5, R8)
+- [x] 5. View, tab registration, and rendering (R1, R2, R3, R4, R5, R8)
   - Move `ReplicationView._kv_block` to a module-level `_kv_block` and make the
     static method delegate (no behavior change).
   - Add `_render_hll_chart` next to `_render_lag_chart` (check the
@@ -77,7 +77,7 @@ first-class. Do not add MySQL 5.7 or MariaDB specific code.
     `PROCESS`, and check the SQL log shows tagged `administration.innodb_status`
     statements.
 
-- [ ] 6. Deadlock detail modal (R4)
+- [x] 6. Deadlock detail modal (R4)
   - Add `_DeadlockDetailScreen` using `split_deadlock_blocks`, `highlight_mysql`
     for `sql` chunks, escaped plain text otherwise, `Esc` closes.
   - Wire `D`/`Enter`: open the modal when a deadlock exists, otherwise notify
@@ -86,7 +86,7 @@ first-class. Do not add MySQL 5.7 or MariaDB specific code.
     the full text with highlighted statements.
   - Test: block rendering helper if separated; manual deadlock check.
 
-- [ ] 7. Open in SQL Workspace (R6)
+- [x] 7. Open in SQL Workspace (R6)
   - Add `W` binding and `action_open_in_workspace` that calls
     `workspace.load_query("SHOW ENGINE INNODB STATUS")` and pushes the
     workspace screen, with the same error handling as `ProcessListView`.
@@ -94,7 +94,7 @@ first-class. Do not add MySQL 5.7 or MariaDB specific code.
     untagged statement.
   - Test: binding present; manual check of both editor cases.
 
-- [ ] 8. Real-server verification (R8)
+- [x] 8. Real-server verification (R8)
   - Verify on MySQL 8.0 and 8.4 at minimum, plus 9.x, Percona, and Aurora where
     available: summary, HLL fallback, deadlock text parsing, privilege-limited
     user, counters disabled.
@@ -104,8 +104,11 @@ first-class. Do not add MySQL 5.7 or MariaDB specific code.
     if a new open question arises.
   - Done when: each target has been checked or explicitly marked "not
     verified" in the spec.
+  - Result: user tested against a real server (MySQL 8.x) and confirmed it
+    works. Percona, Aurora, and 9.x were not separately verified and real
+    captured status-text samples were not added to the tests.
 
-- [ ] 9. Documentation close-out (R9)
+- [x] 9. Documentation close-out (R9)
   - Update `docs/07-administration.md` (InnoDB Status section: tab, keys,
     thresholds, sources, degradation, tab list), `README.md`, `ROADMAP.md`,
     `CHANGELOG.md` (Unreleased > Added), and `docs/22-project-status.md`

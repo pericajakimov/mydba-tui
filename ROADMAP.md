@@ -41,7 +41,8 @@ Implemented (continued):
 - Administration — tabbed screen with Process List (live, filterable, kill
   sessions, open query in workspace), Connections (grouped counts), Transactions
   (active InnoDB transactions with statement history), InnoDB Locks and Metadata
-  Locks (blocking waits with kill-blocker), Users (SQL-driven grouping with
+  Locks (blocking waits with kill-blocker), InnoDB Status (history list
+  length trend, transaction summary, latest deadlock), Users (SQL-driven grouping with
   grants on demand), Variables, Status, Replication (a role/vendor-aware
   cockpit with a live lag graph), and Performance (sys-schema diagnostics: top
   queries, users/hosts, waits, I/O, tables/indexes, full scans, memory, each
@@ -127,14 +128,13 @@ In progress / next:
 - Transactions ✅
 - InnoDB Locks ✅
 - Metadata Locks ✅
+- InnoDB Status ✅
 - Users ✅
 - Variables ✅
 - Status ✅
 - Replication ✅
 - Performance (sys schema diagnostics) ✅
 
-> InnoDB Status remains documented as a future section; the core Administration
-> milestone (the sections above) is complete.
 
 ---
 

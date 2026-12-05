@@ -21,14 +21,14 @@ remain.
 | Object Browser (all object types, DDL, dependencies, grants, sample data) | Done |
 | SQL Workspace (editor, highlighting, EXPLAIN, autocomplete, formatter, session log) | Done |
 | Export Framework (10 formats, interactive and streaming) | Done |
-| Administration (Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, Users, Variables, Status, Replication, Performance) | Done, except InnoDB Status |
+| Administration (Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication, Performance) | Done |
 | Monitoring (Overview, InnoDB, Throughput, Locks, Replication) | Done |
 | Polish | Not started |
 
 ## Health Snapshot (2026-11-21)
 
 - 79 source files, about 17.7k lines of Python; 44 test files.
-- `ruff check`: pass. `mypy src`: pass. `pytest`: 438 passed.
+- `ruff check`: pass. `mypy src`: pass. `pytest`: 438 passed (468 after `innodb-status`).
 - Working tree clean; last commit `8dd7578` (monitoring dashboard).
 - Version in `pyproject.toml` is still `0.1.0`; the only git tag is `v0.1.0`.
   All work since then sits under `[Unreleased]` in `CHANGELOG.md`.
@@ -45,8 +45,7 @@ remain.
 - **CHANGELOG** has planned sections `0.2.0` to `0.8.0` that no longer match
   how work was delivered (everything is in `[Unreleased]`). Decide the release
   plan, then reconcile (see Open Questions).
-- **Docs vs reality:** `docs/07-administration.md` describes InnoDB Status, which
-  is not built. `docs/17-roadmap.md` still lists "Version 0.x" steps that map to
+- **Docs vs reality:** `docs/17-roadmap.md` still lists "Version 0.x" steps that map to
   finished milestones. Align when the next release is cut.
 
 ---
@@ -58,18 +57,16 @@ Ordered by suggested priority. Pick one at a time. Each becomes its own spec in
 
 | # | Candidate | Why | Source doc | Size |
 |---|---|---|---|---|
-| 1 | `innodb-status` | Only unbuilt Administration section; small, follows existing tab patterns, good first spec | `docs/07-administration.md` | S |
-| 2 | `error-handling-polish` | Consistent, DBA-friendly errors for lost connection, permissions, missing sys schema; Milestone 8 | `ROADMAP.md` M8 | M |
-| 3 | `performance-and-rendering` | Large result sets, big schemas, startup time, redraw cost; measure first | `ROADMAP.md` M8 | M |
-| 4 | `themes-and-config-polish` | Additional themes, configurable colours (`docs/13-configuration.md`) | `docs/13-configuration.md` | S-M |
-| 5 | `query-history` | Persist SQL history across sessions; search it | `ROADMAP.md` Future Ideas | M |
-| 6 | `search-and-command-palette` | Find objects quickly; central command access | `ROADMAP.md` Future Ideas | M |
-| 7 | `monitoring-background-sampling` | Graphs already filled when returning to Monitoring (likely a dedicated sampling connection; touches ADR-0002) | `docs/10-monitoring.md` | L |
-| 8 | `release-1-0-readiness` | Stable config and plugin API, packaging, offline install, cross-platform checks, docs pass | `docs/14-packaging.md`, `docs/15-plugin-architecture.md` | L |
+| 1 | `error-handling-polish` | Consistent, DBA-friendly errors for lost connection, permissions, missing sys schema; Milestone 8 | `ROADMAP.md` M8 | M |
+| 2 | `performance-and-rendering` | Large result sets, big schemas, startup time, redraw cost; measure first | `ROADMAP.md` M8 | M |
+| 3 | `themes-and-config-polish` | Additional themes, configurable colours (`docs/13-configuration.md`) | `docs/13-configuration.md` | S-M |
+| 4 | `query-history` | Persist SQL history across sessions; search it | `ROADMAP.md` Future Ideas | M |
+| 5 | `search-and-command-palette` | Find objects quickly; central command access | `ROADMAP.md` Future Ideas | M |
+| 6 | `monitoring-background-sampling` | Graphs already filled when returning to Monitoring (likely a dedicated sampling connection; touches ADR-0002) | `docs/10-monitoring.md` | L |
+| 7 | `release-1-0-readiness` | Stable config and plugin API, packaging, offline install, cross-platform checks, docs pass | `docs/14-packaging.md`, `docs/15-plugin-architecture.md` | L |
 
-Suggested order rationale: finish the one open Administration item first
-(low risk, teaches the spec flow), then Polish items that make daily use
-better, then larger or architecture-touching items. Item 7 needs a decision
+Suggested order rationale: Polish items that make daily use
+better, then larger or architecture-touching items. Item 6 needs a decision
 on ADR-0002 before it can be specced.
 
 Not planned (see `ROADMAP.md` Out of Scope): a full IDE, replacing PMM or
@@ -79,14 +76,14 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-`innodb-status` in `.kiro/specs/innodb-status/`. Stage: requirements and design approved;
-`tasks.md` drafted (9 tasks), awaiting review. No task started.
+None. (Update this line when a spec starts: name, path, current task.)
 
 # Completed Specs
 
 | Spec | Finished | Notes |
 |---|---|---|
-| (none yet) | | Work before 2026-11 was delivered without specs; see `CHANGELOG.md` |
+| `innodb-status` | 2026-11-29 | Administration InnoDB Status tab; `.kiro/specs/innodb-status/`. Also set the supported-server policy (MDBA-0024). |
+| (earlier work) | | Work before 2026-11 was delivered without specs; see `CHANGELOG.md` |
 
 ---
 

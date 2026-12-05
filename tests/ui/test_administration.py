@@ -809,3 +809,99 @@ def test_render_grid_table_states() -> None:
     assert _render_grid_table(GridData(["a"], [], available=True)) is not None
     # With data, it renders a table Static.
     assert _render_grid_table(GridData(["a", "b"], [["1", "2"]], available=True)) is not None
+
+
+# --- InnoDB Status tab ---------------------------------------------------
+
+
+def test_innodb_status_view_bindings_present() -> None:
+    """The InnoDB Status view exposes refresh, live, interval, deadlock, workspace."""
+    from mydba_tui.ui.screens.administration import InnoDbStatusView
+
+    by_key = {b.key: b.action for b in InnoDbStatusView.BINDINGS}
+    for key in ("r", "l", "i", "d", "w"):
+        assert key in by_key, f"missing binding {key}"
+    assert by_key["enter"] == "show_deadlock"
+    assert by_key["d"] == "show_deadlock"
+
+
+def test_innodb_status_hll_window_cap_follows_interval() -> None:
+    """The trend keeps a 30-minute window regardless of the interval."""
+    from mydba_tui.ui.screens.administration import InnoDbStatusView
+
+    view = InnoDbStatusView()
+    view._interval = 10
+    assert view._hll_window == 180
+    view._interval = 60
+    assert view._hll_window == 30
+
+
+def test_innodb_status_samples_are_capped_and_skip_unknown() -> None:
+    """Unknown HLL adds no sample; the window never exceeds its cap."""
+    from mydba_tui.services.innodb_status import (
+        DeadlockInfo,
+        HistoryListInfo,
+        InnoDbStatus,
+        TrxSummary,
+    )
+    from mydba_tui.ui.screens.administration import InnoDbStatusView
+
+    def status(length: int | None) -> InnoDbStatus:
+        return InnoDbStatus(HistoryListInfo(length=length), TrxSummary(), DeadlockInfo())
+
+    view = InnoDbStatusView()
+    view._interval = 900  # cap = max(1800 // 900, 2) = 2
+    view._add_hll_sample(status(None))
+    assert view._hll_samples == []
+    for n in (1, 2, 3):
+        view._add_hll_sample(status(n))
+    assert view._hll_samples == [2, 3]
+
+
+def test_innodb_status_body_renders_sections() -> None:
+    """The body shows the three sections, escaped and with unavailable reasons."""
+    from mydba_tui.services.innodb_status import (
+        DeadlockInfo,
+        HistoryListInfo,
+        InnoDbStatus,
+        TrxSummary,
+    )
+    from mydba_tui.ui.screens.administration import InnoDbStatusView
+
+    view = InnoDbStatusView()
+    body = view._build_body(
+        InnoDbStatus(
+            HistoryListInfo(length=1234567, source="innodb_metrics"),
+            TrxSummary(available=False, error="requires the PROCESS privilege"),
+            DeadlockInfo(
+                available=True,
+                found=True,
+                text="x",
+                timestamp="2026-11-29 10:15:02",
+                transactions=2,
+                rolled_back=2,
+                total_since_startup=4,
+            ),
+        )
+    )
+    assert "1,234,567" in body
+    assert "requires the PROCESS privilege" in body
+    assert "2026-11-29 10:15:02" in body
+    assert "transaction (2) rolled back" in body
+    assert "4 since startup" in body
+
+
+def test_innodb_status_tab_registered_between_metadata_locks_and_users() -> None:
+    """The tab sits after Metadata Locks and before Users."""
+    import inspect
+
+    src = inspect.getsource(AdministrationScreen.compose)
+    assert src.index("tab-metadata-locks") < src.index("tab-innodb-status") < src.index("tab-users")
+
+
+def test_replication_kv_block_unchanged_by_shared_helper() -> None:
+    """The shared _kv_block keeps the aligned Replication output."""
+    assert ReplicationView._kv_block([("A", "1"), ("Long", "2")]) == [
+        "     A : 1",
+        "  Long : 2",
+    ]

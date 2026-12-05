@@ -60,18 +60,17 @@ Ordered by suggested priority. Pick one at a time. Each becomes its own spec in
 
 | # | Candidate | Why | Source doc | Size |
 |---|---|---|---|---|
-| 1 | `connection-model` | Two connections to the same server: a Workspace connection (the user's session) and a tool connection (browser, Administration, Monitoring, autocomplete). Removes "Connection busy" waits and stops tool queries from running inside the user's transaction and session settings. Needs a new ADR changing ADR-0002 (see Open Question 5) | `docs/adr/ADR-0002-one-process-one-connection.md` | M-L |
+| 1 | `connection-model` (active spec) | Three connections to the same server: SQL Workspace (`mydba-sqlworkspace`, the user's session), UI (`mydba-tui`: browser, Administration, autocomplete), and Monitoring (`mydba-monitoring`, background sampling). Removes "Connection busy" waits, keeps tool queries out of the user's transaction and session settings, and fills Monitoring graphs in the background. Needs ADR-0008 changing ADR-0002 (see Open Question 5) | `docs/adr/ADR-0002-one-process-one-connection.md` | M-L |
 | 2 | `performance-and-rendering` | Large result sets, big schemas, startup time, redraw cost; measure first | `ROADMAP.md` M8 | M |
 | 3 | `themes-and-config-polish` | Additional themes, configurable colours (`docs/13-configuration.md`) | `docs/13-configuration.md` | S-M |
 | 4 | `query-history` | Persist SQL history across sessions; search it | `ROADMAP.md` Future Ideas | M |
 | 5 | `search-and-command-palette` | Find objects quickly; central command access | `ROADMAP.md` Future Ideas | M |
-| 6 | `monitoring-background-sampling` | Graphs already filled when returning to Monitoring (likely a dedicated sampling connection; touches ADR-0002) | `docs/10-monitoring.md` | L |
-| 7 | `release-1-0-readiness` | Stable config and plugin API, single-file executables for Linux and macOS, offline install, cross-platform checks, README screenshots and demo GIFs, docs pass | `docs/14-packaging.md`, `docs/15-plugin-architecture.md` | L |
+| 6 | `release-1-0-readiness` | Stable config and plugin API, single-file executables for Linux and macOS, offline install, cross-platform checks, README screenshots and demo GIFs, docs pass | `docs/14-packaging.md`, `docs/15-plugin-architecture.md` | L |
 
 Suggested order rationale: `connection-model` first (an architecture fix that
 the rest builds on), then Polish items that make daily use better, then larger
-items. Item 6 builds on `connection-model` and needs its own decision (Open
-Question 3).
+items. The former `monitoring-background-sampling` item is now part of
+`connection-model` (decided 2026-11-29).
 
 Not planned (see `ROADMAP.md` Out of Scope): a full IDE, replacing PMM or
 Grafana, deployment or migration tooling, automation platform.
@@ -80,7 +79,21 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-None. Next: `connection-model` (see Backlog item 1 and Open Question 5).
+`connection-model` in `.kiro/specs/connection-model/`. Stage: `requirements.md`
+revised 2026-11-29 after the first review (three connections; answers 1 to 10
+applied with review notes). Awaiting answers to follow-up questions 11 to 15,
+then approval. It has a "Notes for the Design" section (verified facts and code
+pointers). `design.md` and `tasks.md` not yet written.
+
+To resume in a new session:
+
+> Read `docs/22-project-status.md` and
+> `.kiro/specs/connection-model/requirements.md`. I have answered follow-up
+> questions 11 to 15 in that file. Review it, then write `design.md`.
+
+Process for this spec: requirements reviewed and approved, then `design.md`
+(including the ADR-0008 draft), then `tasks.md`, then the build in one run,
+then the real-app test, then docs and one commit message.
 
 # Completed Specs
 
@@ -101,29 +114,23 @@ Record questions here instead of in chat. Answer them by editing this file.
    in `CHANGELOG.md` and the `pyproject.toml` version (still `0.1.0`).
 2. **Test coverage targets.** UI tests exist; is there a minimum coverage goal
    before 1.0?
-3. **Background Monitoring sampling.** Is a second (dedicated) connection
-   acceptable, given ADR-0002 "one process, one connection"? If yes, a new ADR
-   is required.
+3. ~~**Background Monitoring sampling.**~~ Answered 2026-11-29: yes, a
+   dedicated Monitoring connection (`mydba-monitoring`) that samples in the
+   background, as part of the `connection-model` spec and ADR-0008.
 4. ~~**Target server matrix for 1.0.**~~ Answered 2026-11-29 (MDBA-0024): MySQL
    8.0, 8.4, 9.7 and later (incl. 26.x) with Percona and Aurora variants are
    first-class; MySQL 5.7 and MariaDB are best-effort. Still open: the exact
    Percona and Aurora versions in the CI/test matrix.
-5. **Connection model (`connection-model` spec).** Direction agreed 2026-11-29:
-   keep "one server per process" from ADR-0002, but use two connections to it
-   (Workspace and tool), not one per module. To settle in the spec and a new
-   ADR (ADR-0008, superseding ADR-0002's single-connection rule):
-   - Prompted passwords: keep in memory for the second connection and for
-     reconnect (security trade-off, `docs/12-security.md`)?
-   - Fallback when a second connection is refused (`max_user_connections`):
-     run on one connection with the guard, and say so?
-   - Telling them apart: `program_name` `mydba` vs `mydba-workspace`;
-     Process List tagging; the "don't kill my own session" check covers both.
-   - Reconnect and lost-connection handling for each; which one the status
-     bar reports.
-   - Autocomplete's current database must come from the Workspace session.
-   - SSH: confirm one tunnel forwarder carries both connections (not verified).
-   - Whether Monitoring background sampling (Open Question 3) gets a third
-     connection or is left out.
+5. **Connection model.** Direction agreed 2026-11-29: keep "one server per
+   process" from ADR-0002, but use three connections to it, recorded in a new
+   ADR-0008: SQL Workspace (`mydba-sqlworkspace`, the user's session, manual
+   reconnect only), UI (`mydba-tui`, browser, Administration, autocomplete), and
+   Monitoring (`mydba-monitoring`, background sampling). UI and Monitoring
+   reconnect automatically and fall back to single-connection mode if they
+   cannot. The SQL Workspace shows its session ID; the Process List and the
+   lock and transaction tabs mark the tool's sessions. Remaining questions are
+   in `.kiro/specs/connection-model/requirements.md` (follow-up questions 11 to
+   15).
 
 ---
 
@@ -135,4 +142,5 @@ Record questions here instead of in chat. Answer them by editing this file.
 | 2026-11-21 | Specs live in `.kiro/specs/<kebab-name>/`; project memory lives in the docs, not in chat. |
 | 2026-11-29 | Supported servers: MySQL 8.0, 8.4, 9.7+ (incl. 26.x), Percona and Aurora variants first-class; MySQL 5.7 and MariaDB best-effort. See MDBA-0024. |
 | 2026-11-29 | The single shared connection is to be replaced by two connections to the same server (Workspace and tool), as its own spec `connection-model` after `error-handling-polish`. Until then the connection guard (error-handling-polish task 12a) keeps the single connection safe. See Open Question 5. |
+| 2026-11-29 | `connection-model` requirements: three connections (`mydba-sqlworkspace`, `mydba-tui`, `mydba-monitoring`); the SQL Workspace shows its session ID; the tool's sessions are marked in the Process List and the lock and transaction tabs; UI and Monitoring reconnect automatically; background Monitoring sampling is part of the spec. Goal: run a long statement and use the rest of the tool at the same time. |
 | 2026-11-29 | License is MIT (MDBA-0025). Distribution will be a self-contained single-file executable for Linux and macOS, built when 1.0 is ready to ship. README screenshots (PNG) and demo GIFs are added after the product is stable. |

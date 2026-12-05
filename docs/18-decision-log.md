@@ -413,6 +413,20 @@ Version checks must compare (major, minor) tuples and must not assume a maximum 
 The user base runs current MySQL, Percona, and Aurora fleets. Designing for MariaDB and 5.7 differences (no `sys` schema, different `information_schema` tables, different status text) adds cost and risk without serving that audience. It refines MDBA-0005, which stands.
 
 ---
+
+# MDBA-0025
+
+**Status:** Accepted (2026-11-29)
+
+## Decision
+
+The project is licensed under the MIT License (`LICENSE.md`).
+
+## Rationale
+
+MIT is permissive and simple, which fits a tool DBAs install on their own and on secured systems. Contributions are accepted under the same license.
+
+---
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

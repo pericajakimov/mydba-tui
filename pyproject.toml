@@ -64,9 +64,9 @@ mydba = "mydba_tui.__main__:main"
 
 
 [project.urls]
-Homepage = "https://github.com/mydba-tui/mydba-tui"
-Repository = "https://github.com/mydba-tui/mydba-tui"
-Issues = "https://github.com/mydba-tui/mydba-tui/issues"
+Homepage = "https://github.com/pericajakimov/mydba-tui"
+Repository = "https://github.com/pericajakimov/mydba-tui"
+Issues = "https://github.com/pericajakimov/mydba-tui/issues"
 
 
 [tool.setuptools]

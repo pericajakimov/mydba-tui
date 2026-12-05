@@ -226,9 +226,9 @@ Disagreements are expected, but they should always focus on the technical merits
 
 # License
 
-The project's license has not yet been finalized.
+The project is licensed under the [MIT License](LICENSE.md).
 
-Until a license is selected, please assume that contributions are intended for inclusion in the project under the future project license.
+By submitting a contribution you agree that it is provided under the same license.
 
 ---
 

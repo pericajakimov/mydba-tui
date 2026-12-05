@@ -63,7 +63,7 @@ Ordered by suggested priority. Pick one at a time. Each becomes its own spec in
 | 4 | `query-history` | Persist SQL history across sessions; search it | `ROADMAP.md` Future Ideas | M |
 | 5 | `search-and-command-palette` | Find objects quickly; central command access | `ROADMAP.md` Future Ideas | M |
 | 6 | `monitoring-background-sampling` | Graphs already filled when returning to Monitoring (likely a dedicated sampling connection; touches ADR-0002) | `docs/10-monitoring.md` | L |
-| 7 | `release-1-0-readiness` | Stable config and plugin API, packaging, offline install, cross-platform checks, docs pass | `docs/14-packaging.md`, `docs/15-plugin-architecture.md` | L |
+| 7 | `release-1-0-readiness` | Stable config and plugin API, single-file executables for Linux and macOS, offline install, cross-platform checks, README screenshots and demo GIFs, docs pass | `docs/14-packaging.md`, `docs/15-plugin-architecture.md` | L |
 
 Suggested order rationale: Polish items that make daily use
 better, then larger or architecture-touching items. Item 6 needs a decision
@@ -76,7 +76,8 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-None. (Update this line when a spec starts: name, path, current task.)
+`error-handling-polish` in `.kiro/specs/error-handling-polish/`. Stage:
+`requirements.md` drafted, approved (all 6 open questions answered). `design.md` and `tasks.md` not yet written.
 
 # Completed Specs
 
@@ -113,3 +114,4 @@ Record questions here instead of in chat. Answer them by editing this file.
 | 2026-11-21 | Adopt Spec-Driven Development for features; small fixes stay in normal chat. See `docs/21-spec-driven-development.md`. |
 | 2026-11-21 | Specs live in `.kiro/specs/<kebab-name>/`; project memory lives in the docs, not in chat. |
 | 2026-11-29 | Supported servers: MySQL 8.0, 8.4, 9.7+ (incl. 26.x), Percona and Aurora variants first-class; MySQL 5.7 and MariaDB best-effort. See MDBA-0024. |
+| 2026-11-29 | License is MIT (MDBA-0025). Distribution will be a self-contained single-file executable for Linux and macOS, built when 1.0 is ready to ship. README screenshots (PNG) and demo GIFs are added after the product is stable. |

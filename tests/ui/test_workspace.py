@@ -95,3 +95,78 @@ def test_sql_quote_escapes_single_quotes() -> None:
     assert _sql_quote("a\\b") == "a\\\\b"
     # A crafted injection attempt stays inside the quoted literal.
     assert _sql_quote("x' OR '1'='1") == "x'' OR ''1''=''1"
+
+
+# --- Failed statements ------------------------------------------------------
+
+
+class _ExecApp:
+    def __init__(self) -> None:
+        self.lost: list[object] = []
+
+    def call_from_thread(self, fn: object, *args: object) -> None:
+        fn(*args)  # type: ignore[operator]
+
+    def mark_connection_lost(self, err: object) -> None:
+        self.lost.append(err)
+
+
+class _FakeWorkspace:
+    def __init__(self) -> None:
+        self.app = _ExecApp()
+        self.shown: list[tuple[str, str, str]] = []
+
+    def _append_error(self, error: str, sql: str = "", hint: str = "") -> None:
+        self.shown.append((error, sql, hint))
+
+
+_FakeWorkspace.__name__ = "WorkspaceScreen"  # reconnect_hint() keys on the class name
+
+
+def test_user_statement_error_is_shown_unchanged_without_hint() -> None:
+    from mysql.connector import errors as me
+
+    from mydba_tui.ui.screens.workspace import WorkspaceScreen as Real
+
+    fake = _FakeWorkspace()
+    exc = me.ProgrammingError("You have an error in your SQL syntax", errno=1064, sqlstate="42000")
+    Real._report_exec_error(fake, exc, "SELEC 1", "workspace.execute")  # type: ignore[arg-type]
+    assert fake.shown == [(str(exc), "SELEC 1", "")]
+    assert fake.app.lost == []
+
+
+def test_lost_connection_marks_app_and_adds_reconnect_hint() -> None:
+    from mysql.connector import errors as me
+
+    from mydba_tui.ui.screens.workspace import WorkspaceScreen as Real
+
+    fake = _FakeWorkspace()
+    exc = me.OperationalError("Lost connection to MySQL server during query", errno=2013)
+    Real._report_exec_error(fake, exc, "SELECT 1", "workspace.execute")  # type: ignore[arg-type]
+    error, sql, hint = fake.shown[0]
+    assert error == str(exc)  # the server text is untouched
+    assert hint == "Press Ctrl+Shift+X to reconnect."
+    assert len(fake.app.lost) == 1
+
+
+def test_append_error_renders_hint_line_dim() -> None:
+    from mydba_tui.ui.screens.workspace import WorkspaceScreen as Real
+
+    mounted: list[object] = []
+
+    class _Panel:
+        def mount(self, widget: object) -> None:
+            mounted.append(widget)
+
+        def scroll_end(self) -> None:
+            pass
+
+    class _Self:
+        _result_count = 0
+
+        def query_one(self, *_: object) -> _Panel:
+            return _Panel()
+
+    Real._append_error(_Self(), "boom [x]", "SELECT 1", "Press X to reconnect.")  # type: ignore[arg-type]
+    rendered = str(mounted[0].render())  # type: ignore[attr-defined]
+    assert "ERROR:" in rendered and "Press X to reconnect." in rendered

@@ -9,7 +9,7 @@ file exists. They represent sensible defaults for a first-time user.
 DEFAULT_THEME = "textual-dark"
 """Default visual theme (Textual built-in theme name)."""
 
-DEFAULT_LOG_LEVEL = "WARNING"
+DEFAULT_LOG_LEVEL = "INFO"
 """Default application log level."""
 
 DEFAULT_SQL_LOG_ENABLED = True

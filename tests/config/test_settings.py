@@ -10,7 +10,7 @@ def test_settings_defaults() -> None:
     settings = Settings()
 
     assert settings.theme == "textual-dark"
-    assert settings.log_level == "WARNING"
+    assert settings.log_level == "INFO"
     assert settings.sql_log_enabled is True
     assert settings.refresh_interval == 5
     assert settings.export_format == "csv"
@@ -25,7 +25,7 @@ def test_load_settings_creates_file_on_first_run(tmp_path: Path) -> None:
 
     assert settings_path.exists()
     assert settings.theme == "textual-dark"
-    assert settings.log_level == "WARNING"
+    assert settings.log_level == "INFO"
 
 
 def test_load_settings_reads_existing_file(tmp_path: Path) -> None:
@@ -59,7 +59,7 @@ def test_load_settings_uses_defaults_for_missing_keys(tmp_path: Path) -> None:
     settings = load_settings(settings_path)
 
     assert settings.theme == "custom"
-    assert settings.log_level == "WARNING"
+    assert settings.log_level == "INFO"
     assert settings.result_format == "mysql"
 
 
@@ -71,7 +71,7 @@ def test_load_settings_handles_empty_file(tmp_path: Path) -> None:
     settings = load_settings(settings_path)
 
     assert settings.theme == "textual-dark"
-    assert settings.log_level == "WARNING"
+    assert settings.log_level == "INFO"
 
 
 def test_save_settings_writes_yaml(tmp_path: Path) -> None:

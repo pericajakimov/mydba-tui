@@ -3,6 +3,7 @@
 from typing import Any
 
 import pytest
+from mysql.connector import errors as me
 
 from mydba_tui.services.innodb_status import (
     HLL_ERROR,
@@ -146,10 +147,9 @@ def test_trx_summary_sql_is_tagged_and_header_stripped() -> None:
 # --- Fake connection --------------------------------------------------------
 
 
-class _Boom(Exception):
+class _Boom(me.DatabaseError):
     def __init__(self, msg: str, errno: int | None = None) -> None:
-        super().__init__(msg)
-        self.errno = errno
+        super().__init__(msg, errno=errno if errno is not None else -1)
 
 
 class _FakeCursor:
@@ -224,7 +224,10 @@ def test_fetch_hll_falls_back_to_status_text() -> None:
 
 
 def test_fetch_process_privilege_missing() -> None:
-    denied = _Boom("Access denied; you need the PROCESS privilege for this operation", 1227)
+    denied = _Boom(
+        "Access denied; you need (at least one of) the PROCESS privilege(s) for this operation",
+        1227,
+    )
     routes = _routes(
         **{
             "information_schema.innodb_trx": denied,
@@ -310,3 +313,10 @@ def test_verdict_error_hll() -> None:
 
 def test_verdict_ignores_old_transaction_when_none_active() -> None:
     assert compute_verdict(_status(total=0, age=99999)).level == "healthy"
+
+
+def test_fetch_connection_lost_is_raised_not_hidden() -> None:
+    """A lost connection must reach the view; other failures stay per part."""
+    routes = _routes(**{"information_schema.innodb_trx": _Boom("Lost connection", 2013)})
+    with pytest.raises(me.DatabaseError):
+        fetch_innodb_status(_FakeConnection(routes))  # type: ignore[arg-type]

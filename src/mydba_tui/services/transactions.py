@@ -172,15 +172,20 @@ def fetch_statement_history(
 ) -> list[StatementHistoryEntry]:
     """Fetch recent statements for a connection from performance_schema.
 
-    Best-effort: returns an empty list if performance_schema statement history
-    is unavailable or disabled (e.g. on MariaDB or when the consumer is off).
+    A failure (for example no access to performance_schema, or a lost
+    connection) is raised so the caller can show why. An empty list means the
+    query worked and returned nothing (this also happens when the
+    ``events_statements_history`` consumer is disabled).
 
     Args:
         connection: Active MySQL connection.
         conn_id: The connection/processlist id whose history to fetch.
 
     Returns:
-        Recent statements, most recent first (capped), or [] if unavailable.
+        Recent statements, most recent first (capped).
+
+    Raises:
+        mysql.connector.errors.Error: If the query fails.
     """
     if conn_id <= 0:
         return []
@@ -193,8 +198,6 @@ def fetch_statement_history(
     try:
         cursor.execute(query_sql)
         raw_rows = cursor.fetchall()
-    except Exception:
-        raw_rows = []
     finally:
         duration = time.perf_counter() - start
         log_sql(query_sql, duration, "administration.statement_history")

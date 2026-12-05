@@ -295,6 +295,28 @@ except Exception:
 
 unless re-raising after logging or during application shutdown.
 
+## Services raise, views report
+
+- **Services do not hide failures.** A failed query is raised
+  (`mysql.connector.errors.Error`). Returning `[]` or `None` on failure is not
+  allowed, because the view could then not tell "nothing to show" from "could
+  not look". An empty result always means the query worked.
+- **Optional reads** (a probe with a fallback, or extra detail that may be
+  denied) may degrade, but only for access and unavailable errors, and must log
+  them. A lost connection is always raised.
+- **Views classify at the UI boundary.** One final `except Exception` per load
+  path calls `report_view_error()` (`ui/errors.py`), which classifies with
+  `services/errors.classify()`, logs, and handles a lost connection. Render the
+  result with `error_markup()`; for action failures use `notify_failure()`.
+- **Never build error markup by hand** (`f"[red]Error: {e}[/red]"`): server
+  text must be escaped, and the category, errno, and hint must be consistent.
+- **Live timers** must check `_can_poll()` before querying: their screen must
+  be visible, the connection not lost, and not busy. Textual keeps timers
+  running on hidden screens.
+- **The shared connection** is guarded (`connection/guard.py`). Worker threads
+  must hold `conn_result.guard.hold()` for the whole unit of work; the UI
+  thread never waits and gets `ConnectionBusyError` instead.
+
 ---
 
 # Logging

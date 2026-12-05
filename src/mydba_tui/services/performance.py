@@ -53,13 +53,10 @@ class GridData:
     Attributes:
         columns: Column display names, in order.
         rows: Row values as display strings, aligned to ``columns``.
-        available: False when the source view could not be read (e.g. the sys
-            schema is absent, as on MariaDB, or a privilege is missing).
     """
 
     columns: list[str]
     rows: list[list[str]]
-    available: bool = True
 
     @property
     def empty(self) -> bool:
@@ -70,7 +67,8 @@ class GridData:
 def fetch_view(connection: Connection, sql_file: str, source: str) -> GridData:
     """Run a sys-schema summary view file and return it as a generic grid.
 
-    Best-effort: any error (missing view/privilege) yields an unavailable grid.
+    A failure (missing view, missing privilege, lost connection) is raised, not
+    hidden: an empty grid always means "the view returned no rows".
 
     Args:
         connection: Active MySQL connection.
@@ -78,7 +76,10 @@ def fetch_view(connection: Connection, sql_file: str, source: str) -> GridData:
         source: SQL-log source label.
 
     Returns:
-        A GridData with columns and string rows, or an unavailable grid.
+        A GridData with columns and string rows.
+
+    Raises:
+        mysql.connector.errors.Error: If the query fails.
     """
     sql = load_sql(sql_file)
     start = time.perf_counter()
@@ -89,9 +90,7 @@ def fetch_view(connection: Connection, sql_file: str, source: str) -> GridData:
         columns = [d[0] for d in description]
         raw = cursor.fetchall()
         rows = [[_str(v) for v in row] for row in raw]
-        return GridData(columns=columns, rows=rows, available=True)
-    except Exception:
-        return GridData(columns=[], rows=[], available=False)
+        return GridData(columns=columns, rows=rows)
     finally:
         duration = time.perf_counter() - start
         log_sql(sql, duration, source)
@@ -113,7 +112,10 @@ def fetch_breakdown(
         source: SQL-log source label.
 
     Returns:
-        A GridData, or an unavailable grid on any error.
+        A GridData.
+
+    Raises:
+        mysql.connector.errors.Error: If the query fails.
     """
     sql = load_sql(sql_file)
     start = time.perf_counter()
@@ -124,9 +126,7 @@ def fetch_breakdown(
         columns = [d[0] for d in description]
         raw = cursor.fetchall()
         rows = [[_str(v) for v in row] for row in raw]
-        return GridData(columns=columns, rows=rows, available=True)
-    except Exception:
-        return GridData(columns=[], rows=[], available=False)
+        return GridData(columns=columns, rows=rows)
     finally:
         duration = time.perf_counter() - start
         log_sql(sql, duration, source)
@@ -150,14 +150,17 @@ def fetch_statement_digest_sample(
 ) -> StatementDigestSample | None:
     """Fetch the full normalized text and a sample for a statement digest.
 
-    Best-effort: returns None if unavailable.
+    A failure is raised so the caller can show why; None means no such row.
 
     Args:
         connection: Active MySQL connection.
         digest: The statement digest (stable key from statement_analysis).
 
     Returns:
-        A StatementDigestSample, or None when the row cannot be read.
+        A StatementDigestSample, or None when there is no such row.
+
+    Raises:
+        mysql.connector.errors.Error: If the query fails.
     """
     grid = fetch_breakdown(
         connection,
@@ -165,7 +168,7 @@ def fetch_statement_digest_sample(
         (digest,),
         "administration.performance.statement_sample",
     )
-    if not grid.available or not grid.rows:
+    if not grid.rows:
         return None
     idx = {c.lower(): i for i, c in enumerate(grid.columns)}
     row = grid.rows[0]

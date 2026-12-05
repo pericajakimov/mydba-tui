@@ -235,12 +235,18 @@ Purpose:
 
 Contains:
 
-- Internal errors
+- Handled errors (`source=… category=… errno=… sqlstate=… message=…`)
 - Debug messages
-- Exceptions
-- Startup and shutdown information
+- Uncaught exceptions with tracebacks (main and worker threads)
+- Startup, connect, disconnect, reconnect, and connection-lost events
 
-Application logs must never contain passwords.
+Application logs must never contain passwords. When adding a failure path, use
+`report_view_error()` or `notify_failure()` from `ui/errors.py` so the error is
+classified, logged, and shown in the shared format (see
+`docs/16-coding-standards.md`, Error Handling).
+
+The test suite points `HOME` at a temporary directory (`tests/conftest.py`), so
+tests never write to your real `~/.config/mydba/logs/`.
 
 ---
 

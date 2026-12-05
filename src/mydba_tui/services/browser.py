@@ -470,8 +470,9 @@ def get_index_sizes(
     Queries mysql.innodb_index_stats for the 'size' stat which reports
     index size in pages. Multiplied by @@innodb_page_size to get bytes.
 
-    Returns an empty dict if the user lacks SELECT on mysql.innodb_index_stats
-    or the table uses a non-InnoDB engine.
+    A failure (for example no SELECT on mysql.innodb_index_stats) is raised; the
+    Object Browser treats access errors here as optional. An empty dict means
+    no size statistics exist (for example a non-InnoDB table).
 
     Args:
         connection: Active MySQL connection.
@@ -484,16 +485,13 @@ def get_index_sizes(
     sql_template = load_sql("browser/index_sizes.sql")
     sql = sql_template.replace("{schema}", schema).replace("{table}", table)
     start = time.perf_counter()
+    cursor = connection.cursor(buffered=True)
     try:
-        cursor = connection.cursor(buffered=True)
         cursor.execute(sql)
         rows = cursor.fetchall()
+    finally:
+        log_sql(sql, time.perf_counter() - start, "browser.index_sizes")
         cursor.close()
-        duration = time.perf_counter() - start
-        log_sql(sql, duration, "browser.index_sizes")
-    except Exception:
-        # Privilege denied or non-InnoDB table — degrade gracefully
-        return {}
 
     return {
         str(row[0] or ""): int(row[1] or 0)  # type: ignore[arg-type,index]
@@ -669,8 +667,9 @@ def get_table_grants(
     Combines mysql.user (global), mysql.db (schema), and mysql.tables_priv
     (table) to show all users who can access this table and how.
 
-    Returns an empty list if the user lacks SELECT on the mysql grant tables
-    or no grants exist for the table.
+    A failure (for example no SELECT on the mysql grant tables) is raised; the
+    Object Browser shows the reason in the Grants tab. An empty list means no
+    grants exist for the table.
 
     Args:
         connection: Active MySQL connection.
@@ -683,16 +682,13 @@ def get_table_grants(
     sql_template = load_sql("browser/table_grants.sql")
     sql = sql_template.replace("{schema}", schema).replace("{table}", table)
     start = time.perf_counter()
+    cursor = connection.cursor(buffered=True)
     try:
-        cursor = connection.cursor(buffered=True)
         cursor.execute(sql)
         rows = cursor.fetchall()
+    finally:
+        log_sql(sql, time.perf_counter() - start, "browser.table_grants")
         cursor.close()
-        duration = time.perf_counter() - start
-        log_sql(sql, duration, "browser.table_grants")
-    except Exception:
-        # Privilege denied — degrade gracefully
-        return []
 
     return [
         GrantInfo(

@@ -196,17 +196,18 @@ def _fetch_objects(
     obj_type: ObjectType,
     log_label: str,
 ) -> list[tuple[ObjectRef, str]]:
-    """Execute a query and return (ObjectRef, definition) pairs."""
+    """Execute a query and return (ObjectRef, definition) pairs.
+
+    A failure is raised: a silently incomplete graph would look complete.
+    """
     start = time.perf_counter()
+    cursor = connection.cursor(buffered=True)
     try:
-        cursor = connection.cursor(buffered=True)
         cursor.execute(sql)
         rows = cursor.fetchall()
+    finally:
+        log_sql(sql, time.perf_counter() - start, f"dependencies.{log_label}")
         cursor.close()
-    except Exception:
-        return []
-    duration = time.perf_counter() - start
-    log_sql(sql, duration, f"dependencies.{log_label}")
 
     results: list[tuple[ObjectRef, str]] = []
     for row in rows:
@@ -228,15 +229,13 @@ def _enumerate_tables(
     """
     sql = load_sql("browser/dep_tables.sql")
     start = time.perf_counter()
+    cursor = connection.cursor(buffered=True)
     try:
-        cursor = connection.cursor(buffered=True)
         cursor.execute(sql)
         rows = cursor.fetchall()
+    finally:
+        log_sql(sql, time.perf_counter() - start, "dependencies.enum.tables")
         cursor.close()
-    except Exception:
-        return []
-    duration = time.perf_counter() - start
-    log_sql(sql, duration, "dependencies.enum.tables")
 
     return [
         ObjectRef(
@@ -258,15 +257,13 @@ def _enumerate_foreign_keys(
     """
     sql = load_sql("browser/dep_foreign_keys.sql")
     start = time.perf_counter()
+    cursor = connection.cursor(buffered=True)
     try:
-        cursor = connection.cursor(buffered=True)
         cursor.execute(sql)
         rows = cursor.fetchall()
+    finally:
+        log_sql(sql, time.perf_counter() - start, "dependencies.enum.fks")
         cursor.close()
-    except Exception:
-        return []
-    duration = time.perf_counter() - start
-    log_sql(sql, duration, "dependencies.enum.fks")
 
     return [
         (

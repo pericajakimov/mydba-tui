@@ -7,8 +7,10 @@ binlog state (SHOW REPLICAS, binary log status), GTID state, and Galera/wsrep
 cluster state. A server may be several of these at once (e.g. a PXC node that
 is also an async replica), so each part is filled only when it applies.
 
-All SQL is tagged and written to the SQL log. Every query is best-effort:
-a missing privilege or unsupported feature yields empty data, never an error.
+All SQL is tagged and written to the SQL log. Optional reads are best-effort: a
+missing privilege or unsupported feature yields empty data. A lost connection,
+and an access error on the main ``SHOW REPLICA STATUS`` read, are raised so the
+view can say so instead of showing "no replication".
 """
 
 from __future__ import annotations
@@ -17,7 +19,10 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from mydba_tui.logging import log_sql
+from mysql.connector import errors as mysql_errors
+
+from mydba_tui.logging import log_error, log_sql
+from mydba_tui.services.errors import ErrorCategory, classify
 from mydba_tui.services.sql_loader import tag_sql
 
 if TYPE_CHECKING:
@@ -234,10 +239,22 @@ def _rows_as_dicts(
     connection: MySQLConnectionAbstract | PooledMySQLConnection,
     sql: str,
     source: str,
+    *,
+    required: bool = False,
 ) -> list[dict[str, Any]]:
     """Run a SHOW/SELECT and return rows as dicts keyed by column name.
 
-    Best-effort: returns an empty list on any error.
+    Most reads here are optional or are probes with fallbacks (for example
+    ``SHOW BINARY LOG STATUS`` before ``SHOW MASTER STATUS``), so a failed
+    statement normally returns an empty list. Two failures are never hidden:
+    a lost connection is always raised, and so is an access error when
+    ``required`` is set (for the main status read, where "no replication" and
+    "not allowed to look" must not look the same). Access errors on optional
+    reads are written to the application log.
+
+    Raises:
+        mysql.connector.errors.Error: On a lost connection, or on an access
+            error when ``required`` is True.
     """
     tagged = tag_sql(sql)
     start = time.perf_counter()
@@ -248,7 +265,14 @@ def _rows_as_dicts(
         cols = [d[0] for d in description]
         raw = cursor.fetchall()
         result = [dict(zip(cols, row, strict=False)) for row in raw]
-    except Exception:
+    except mysql_errors.Error as exc:
+        err = classify(exc, source)
+        if err.category is ErrorCategory.CONNECTION_LOST:
+            raise
+        if err.category is ErrorCategory.ACCESS_DENIED:
+            if required:
+                raise
+            log_error(err)
         result = []
     finally:
         duration = time.perf_counter() - start
@@ -386,7 +410,12 @@ def _fetch_channels(
     variables: dict[str, str],
 ) -> list[ReplicaChannel]:
     """Read replica channels from SHOW REPLICA STATUS (one row per channel)."""
-    rows = _rows_as_dicts(connection, "SHOW REPLICA STATUS", "administration.replication.replica")
+    rows = _rows_as_dicts(
+        connection,
+        "SHOW REPLICA STATUS",
+        "administration.replication.replica",
+        required=True,
+    )
     if not rows:
         return []
 

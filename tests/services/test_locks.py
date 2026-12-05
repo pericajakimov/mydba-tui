@@ -2,6 +2,8 @@
 
 from typing import Any
 
+import pytest
+
 from mydba_tui.services.locks import fetch_lock_waits
 
 _COLS = [
@@ -78,10 +80,15 @@ def test_fetch_lock_waits_maps_fields_and_strips_host() -> None:
     assert lw.blocking_query == "SELECT * FROM orders FOR UPDATE"
 
 
-def test_fetch_lock_waits_empty_when_unavailable() -> None:
-    """A sys-schema error yields an empty list (best-effort)."""
+def test_fetch_lock_waits_failure_propagates() -> None:
+    """A sys-schema error is raised, so the view can tell it from 'no waits'."""
     conn = _FakeConnection([], raise_on_execute=True)
-    assert fetch_lock_waits(conn) == []  # type: ignore[arg-type]
+    with pytest.raises(RuntimeError):
+        fetch_lock_waits(conn)  # type: ignore[arg-type]
+
+
+def test_fetch_lock_waits_empty_success_is_empty_list() -> None:
+    assert fetch_lock_waits(_FakeConnection([])) == []  # type: ignore[arg-type]
 
 
 def test_fetch_lock_waits_handles_idle_blocker() -> None:

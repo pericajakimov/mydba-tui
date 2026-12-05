@@ -17,6 +17,9 @@ from textual.screen import Screen
 from textual.widgets import Button, Footer, Header, Static, TabbedContent, TabPane, TextArea, Tree
 from textual.widgets.tree import TreeNode
 
+from mydba_tui.logging import log_error
+from mydba_tui.services.errors import DbError, ErrorCategory, classify
+from mydba_tui.ui.errors import error_markup, notify_failure, reconnect_hint, report_view_error
 from mydba_tui.ui.widgets import StatusBar
 
 
@@ -112,6 +115,8 @@ class MainWorkspaceScreen(Screen[None]):
         self._table_partitions: Any = None
         self._table_grants: Any = None
         self._table_ddl: str = ""
+        self._table_ddl_error: DbError | None = None
+        self._table_grants_error: DbError | None = None
         # Dependency graph (schema-wide, persists across table selections)
         self._dep_graph: Any = None
 
@@ -164,7 +169,9 @@ class MainWorkspaceScreen(Screen[None]):
         self._table_triggers = None
         self._table_partitions = None
         self._table_grants = None
+        self._table_grants_error = None
         self._table_ddl = ""
+        self._table_ddl_error = None
         self._dep_graph = None
 
         content_panel = self.query_one("#content-panel", Vertical)
@@ -186,8 +193,8 @@ class MainWorkspaceScreen(Screen[None]):
 
         try:
             schemas = get_schemas(conn_result.connection)
-        except Exception:
-            self.notify("Failed to load schemas.", severity="error")
+        except Exception as exc:
+            notify_failure(self, "Failed to load schemas", exc, "browser.schemas")
             return
 
         tree = self.query_one("#browser-tree", Tree)
@@ -226,8 +233,10 @@ class MainWorkspaceScreen(Screen[None]):
 
         try:
             counts = get_object_counts(conn_result.connection, schema_name)
-        except Exception:
-            self.notify(f"Failed to load objects for {schema_name}.", severity="error")
+        except Exception as exc:
+            notify_failure(
+                self, f"Failed to load objects for {schema_name}", exc, "browser.object_counts"
+            )
             return
 
         data["loaded"] = True
@@ -270,8 +279,8 @@ class MainWorkspaceScreen(Screen[None]):
 
         try:
             objects = get_objects(conn_result.connection, schema, category)
-        except Exception:
-            self.notify(f"Failed to load {category}.", severity="error")
+        except Exception as exc:
+            notify_failure(self, f"Failed to load {category}", exc, "browser.objects")
             return
 
         data["loaded"] = True
@@ -332,6 +341,28 @@ class MainWorkspaceScreen(Screen[None]):
                     f"[dim]Metadata view not available.[/dim]"
                 )
 
+    def _load_optional(self, source: str, loader: Any, default: Any) -> tuple[Any, DbError | None]:
+        """Run an optional metadata read that may legitimately be denied.
+
+        Access and unavailable errors (for example no SELECT on the mysql grant
+        tables) are logged and returned with the default value so the rest of
+        the metadata still shows. Anything else, including a lost connection,
+        is raised to the caller.
+        """
+        try:
+            return loader(), None
+        except Exception as exc:
+            err = classify(exc, source)
+            if err.category in (ErrorCategory.ACCESS_DENIED, ErrorCategory.UNAVAILABLE):
+                log_error(err)
+                return default, err
+            raise
+
+    def _show_load_error(self, exc: BaseException, source: str) -> None:
+        """Show a metadata load failure in the content panel with the reason."""
+        err = report_view_error(self, exc, source)
+        self._show_placeholder(error_markup(err, reconnect=reconnect_hint(self)))
+
     def _show_placeholder(self, text: str) -> None:
         """Show simple text in the content panel (no tabs)."""
         content_panel = self.query_one("#content-panel", Vertical)
@@ -362,14 +393,22 @@ class MainWorkspaceScreen(Screen[None]):
             self._table_info = get_table_info(conn_result.connection, schema, table)
             self._table_columns = get_table_columns(conn_result.connection, schema, table)
             self._table_indexes = get_table_indexes(conn_result.connection, schema, table)
-            self._table_index_sizes = get_index_sizes(conn_result.connection, schema, table)
+            self._table_index_sizes, _ = self._load_optional(
+                "browser.index_sizes",
+                lambda: get_index_sizes(conn_result.connection, schema, table),
+                {},
+            )
             self._table_fk_outgoing = get_table_fk_outgoing(conn_result.connection, schema, table)
             self._table_fk_incoming = get_table_fk_incoming(conn_result.connection, schema, table)
             self._table_triggers = get_table_triggers(conn_result.connection, schema, table)
             self._table_partitions = get_table_partitions(conn_result.connection, schema, table)
-            self._table_grants = get_table_grants(conn_result.connection, schema, table)
-        except Exception as e:
-            self._show_placeholder(f"[red]Error loading metadata: {e}[/red]")
+            self._table_grants, self._table_grants_error = self._load_optional(
+                "browser.table_grants",
+                lambda: get_table_grants(conn_result.connection, schema, table),
+                [],
+            )
+        except Exception as exc:
+            self._show_load_error(exc, "browser.table_metadata")
             return
 
         self._load_ddl(conn_result, f"SHOW CREATE TABLE `{schema}`.`{table}`")
@@ -769,8 +808,12 @@ class MainWorkspaceScreen(Screen[None]):
         """Render table grants from cached data."""
         from mydba_tui.services.browser import GrantInfo
 
+        if self._table_grants_error is not None:
+            self._update_tab(
+                "tab-grants", error_markup(self._table_grants_error, reconnect=reconnect_hint(self))
+            )
+            return
         grants = self._table_grants
-
         if grants is None:
             return
         if not grants:
@@ -932,6 +975,11 @@ class MainWorkspaceScreen(Screen[None]):
 
     def _render_ddl_tab(self) -> None:
         """Render DDL from cached data with MySQL syntax highlighting."""
+        if self._table_ddl_error is not None:
+            self._update_tab(
+                "tab-ddl", error_markup(self._table_ddl_error, reconnect=reconnect_hint(self))
+            )
+            return
         ddl = self._table_ddl
         if not ddl:
             self._update_tab("tab-ddl", "[dim]No DDL available.[/dim]")
@@ -969,8 +1017,9 @@ class MainWorkspaceScreen(Screen[None]):
                 order=order,
                 limit=5,
             )
-        except Exception as e:
-            self._update_sample_results(f"[red]Error: {e}[/red]")
+        except Exception as exc:
+            err = report_view_error(self, exc, "browser.sample_data")
+            self._update_sample_results(error_markup(err, reconnect=reconnect_hint(self)))
             return
 
         if not rows:
@@ -1164,8 +1213,8 @@ class MainWorkspaceScreen(Screen[None]):
                 f"{dep_count} dependencies.",
                 severity="information",
             )
-        except Exception as e:
-            self.notify(f"Failed to build dependency graph: {e}", severity="error")
+        except Exception as exc:
+            notify_failure(self, "Failed to build dependency graph", exc, "browser.dependencies")
 
     # --- View metadata loading and rendering ---
 
@@ -1181,8 +1230,8 @@ class MainWorkspaceScreen(Screen[None]):
         try:
             self._table_info = get_view_info(conn_result.connection, schema, name)
             self._table_columns = get_table_columns(conn_result.connection, schema, name)
-        except Exception as e:
-            self._show_placeholder(f"[red]Error loading metadata: {e}[/red]")
+        except Exception as exc:
+            self._show_load_error(exc, "browser.metadata")
             return
 
         self._load_ddl(conn_result, f"SHOW CREATE VIEW `{schema}`.`{name}`", col=1)
@@ -1229,8 +1278,8 @@ class MainWorkspaceScreen(Screen[None]):
             self._table_columns = get_routine_params(
                 conn_result.connection, schema, name, routine_type
             )
-        except Exception as e:
-            self._show_placeholder(f"[red]Error loading metadata: {e}[/red]")
+        except Exception as exc:
+            self._show_load_error(exc, "browser.metadata")
             return
 
         ddl_cmd = "PROCEDURE" if routine_type == "PROCEDURE" else "FUNCTION"
@@ -1318,8 +1367,8 @@ class MainWorkspaceScreen(Screen[None]):
 
         try:
             self._table_info = get_trigger_detail(conn_result.connection, schema, name)
-        except Exception as e:
-            self._show_placeholder(f"[red]Error loading metadata: {e}[/red]")
+        except Exception as exc:
+            self._show_load_error(exc, "browser.metadata")
             return
 
         self._load_ddl(conn_result, f"SHOW CREATE TRIGGER `{schema}`.`{name}`", col=2)
@@ -1363,8 +1412,8 @@ class MainWorkspaceScreen(Screen[None]):
 
         try:
             self._table_info = get_event_info(conn_result.connection, schema, name)
-        except Exception as e:
-            self._show_placeholder(f"[red]Error loading metadata: {e}[/red]")
+        except Exception as exc:
+            self._show_load_error(exc, "browser.metadata")
             return
 
         self._load_ddl(conn_result, f"SHOW CREATE EVENT `{schema}`.`{name}`", col=3)
@@ -1430,12 +1479,14 @@ class MainWorkspaceScreen(Screen[None]):
             cursor.close()
             duration = time.perf_counter() - start
             log_sql(sql, duration, "browser.ddl")
+            self._table_ddl_error = None
             if row and len(row) > col and row[col]:
                 self._table_ddl = str(row[col])
             else:
                 self._table_ddl = ""
-        except Exception:
+        except Exception as exc:
             self._table_ddl = ""
+            self._table_ddl_error = report_view_error(self, exc, "browser.ddl")
 
     def action_quit(self) -> None:
         """Exit the application."""

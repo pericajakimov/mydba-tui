@@ -81,14 +81,17 @@ def fetch_users(
 ) -> list[UserAccount]:
     """Fetch all accounts with their derived group, ordered group/user/host.
 
-    Best-effort: returns an empty list if the account tables are not readable
-    (e.g. insufficient privileges or a non-standard server).
+    A failure (for example the account tables are not readable) is raised, not
+    hidden: an empty list always means "no accounts".
 
     Args:
         connection: Active MySQL connection.
 
     Returns:
         List of UserAccount, ordered by group, user, host.
+
+    Raises:
+        mysql.connector.errors.Error: If the query fails.
     """
     sql = load_sql(_SQL_FILE_USERS)
     start = time.perf_counter()
@@ -98,9 +101,6 @@ def fetch_users(
         description = cursor.description or []
         col_names = [desc[0] for desc in description]
         raw_rows = cursor.fetchall()
-    except Exception:
-        col_names = []
-        raw_rows = []
     finally:
         duration = time.perf_counter() - start
         log_sql(sql, duration, "administration.users")
@@ -138,7 +138,8 @@ def fetch_user_grants(
     """Fetch the grant statements for a single account, on demand.
 
     Uses SHOW GRANTS for the specific account (the one place per-account grant
-    detail is appropriate). Best-effort: returns an empty list on error.
+    detail is appropriate). A failure is raised so the caller can show why
+    (for example a missing privilege), not an empty grant list.
 
     Args:
         connection: Active MySQL connection.
@@ -147,6 +148,9 @@ def fetch_user_grants(
 
     Returns:
         The grant statements as a list of strings.
+
+    Raises:
+        mysql.connector.errors.Error: If the statement fails.
     """
     # Identifiers are quoted; escape any embedded quotes defensively.
     safe_user = user.replace("'", "''")
@@ -157,8 +161,6 @@ def fetch_user_grants(
     try:
         cursor.execute(sql)
         rows = cursor.fetchall()
-    except Exception:
-        rows = []
     finally:
         duration = time.perf_counter() - start
         log_sql(sql, duration, "administration.user_grants")

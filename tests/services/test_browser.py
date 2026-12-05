@@ -2,6 +2,8 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from mydba_tui.services.browser import (
     ColumnInfo,
     EventInfo,
@@ -116,8 +118,8 @@ def test_get_index_sizes_returns_dict(mock_load_sql: MagicMock) -> None:
 
 
 @patch("mydba_tui.services.browser.load_sql")
-def test_get_index_sizes_returns_empty_on_error(mock_load_sql: MagicMock) -> None:
-    """get_index_sizes should return empty dict when privilege is denied."""
+def test_get_index_sizes_raises_on_error(mock_load_sql: MagicMock) -> None:
+    """get_index_sizes raises on a denied privilege; the browser treats it as optional."""
     mock_load_sql.return_value = "SELECT ..."
 
     mock_conn = MagicMock()
@@ -125,9 +127,8 @@ def test_get_index_sizes_returns_empty_on_error(mock_load_sql: MagicMock) -> Non
         execute=MagicMock(side_effect=Exception("Access denied"))
     )
 
-    result = get_index_sizes(mock_conn, "mydb", "users")
-
-    assert result == {}
+    with pytest.raises(Exception, match="Access denied"):
+        get_index_sizes(mock_conn, "mydb", "users")
 
 
 @patch("mydba_tui.services.browser.load_sql")
@@ -454,8 +455,8 @@ def test_get_table_grants_returns_list(mock_load_sql: MagicMock) -> None:
 
 
 @patch("mydba_tui.services.browser.load_sql")
-def test_get_table_grants_returns_empty_on_error(mock_load_sql: MagicMock) -> None:
-    """get_table_grants should return empty list on privilege error."""
+def test_get_table_grants_raises_on_error(mock_load_sql: MagicMock) -> None:
+    """get_table_grants raises on a privilege error so the Grants tab can say why."""
     mock_load_sql.return_value = "SELECT ..."
 
     mock_conn = MagicMock()
@@ -463,9 +464,8 @@ def test_get_table_grants_returns_empty_on_error(mock_load_sql: MagicMock) -> No
         execute=MagicMock(side_effect=Exception("Access denied"))
     )
 
-    result = get_table_grants(mock_conn, "mydb", "orders")
-
-    assert result == []
+    with pytest.raises(Exception, match="Access denied"):
+        get_table_grants(mock_conn, "mydb", "orders")
 
 
 @patch("mydba_tui.services.browser.load_sql")

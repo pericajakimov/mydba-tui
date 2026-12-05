@@ -143,9 +143,15 @@ As a DBA, I want load failures to say why they failed.
 - Every handled error SHALL be written to the application log with its
   category, errno, source (screen or service), and the original message. The
   full traceback SHALL be logged for the "other" category.
+- The application log SHALL actually receive entries. Beyond handled errors it
+  SHALL record connection lifecycle events (connect, disconnect, reconnect,
+  connection lost) and any uncaught exception, including exceptions in worker
+  threads, with a traceback. (Today the log is empty because no code writes to
+  it; see design, "Why app.log is empty".)
 - Passwords, credentials, and SSH key material SHALL NOT appear in any error
-  text or log entry. (Existing credential obfuscation in `utils/obfuscate.py`
-  is reused where messages could include connection strings.)
+  log entry. Connection keyword arguments are never logged, and the logger
+  strips password-like patterns (`password=...`, URL user info) from messages.
+  (`utils/obfuscate.py` is for stored passwords and is not used for this.)
 
 ### 8. Narrower exception handling on touched paths
 

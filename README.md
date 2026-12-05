@@ -95,7 +95,7 @@ first release.
 | `W` | SQL Workspace |
 | `A` | Administration |
 | `M` | Monitoring |
-| `X` | Reconnect |
+| `X` | Reconnect (Object Browser, Administration, Monitoring; `Ctrl+Shift+X` in SQL Workspace) |
 | `F6` | Switch panel |
 | `F10` | Exit |
 

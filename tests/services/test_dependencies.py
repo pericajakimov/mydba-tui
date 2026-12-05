@@ -304,3 +304,17 @@ def test_build_dependency_graph_skip_self_reference(
 
     deps = graph.get_dependencies(view_ref)
     assert not any(d.name == "v_orders" for d in deps)
+
+
+def test_enumeration_failure_propagates_instead_of_empty_graph() -> None:
+    """A failed enumeration is raised; [] would look like a complete (empty) graph."""
+    from unittest.mock import MagicMock
+
+    import pytest
+
+    from mydba_tui.services.dependencies import _enumerate_tables
+
+    conn = MagicMock()
+    conn.cursor.return_value = MagicMock(execute=MagicMock(side_effect=RuntimeError("boom")))
+    with pytest.raises(RuntimeError):
+        _enumerate_tables(conn)

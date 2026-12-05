@@ -15,7 +15,10 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from mysql.connector import errors as mysql_errors
+
 from mydba_tui.logging import log_sql
+from mydba_tui.services.errors import classify
 from mydba_tui.services.sql_loader import load_sql, tag_sql
 
 if TYPE_CHECKING:
@@ -68,16 +71,26 @@ def _int(val: Any) -> int:
 
 
 def _reason(exc: BaseException) -> str:
-    """Turn a server exception into a short, single-line, DBA-friendly reason."""
-    errno = getattr(exc, "errno", None)
-    msg = " ".join(str(exc).split())
-    if errno == 1227 or "PROCESS" in msg.upper() and "PRIVILEGE" in msg.upper():
+    """Turn a server exception into a short, single-line reason.
+
+    Built on the shared classifier: the hint when there is one (for example
+    "Needs the PROCESS privilege."), otherwise the original message.
+    """
+    err = classify(exc, "administration.innodb_status")
+    if err.hint.startswith("Needs the PROCESS privilege"):
         return "requires the PROCESS privilege"
-    if errno in (1044, 1142, 1143, 1045):
+    if err.category.value == "access_denied" and not err.hint:
         return "access denied"
-    if len(msg) > _MAX_REASON_LEN:
-        msg = msg[: _MAX_REASON_LEN - 1] + "…"
-    return msg or exc.__class__.__name__
+    return err.short_reason()
+
+
+def _raise_if_connection_lost(exc: BaseException) -> None:
+    """Re-raise a lost-connection error so the view can report it.
+
+    Every other failure only affects its own part of the summary.
+    """
+    if classify(exc, "administration.innodb_status").is_connection_lost:
+        raise exc
 
 
 def is_privilege_reason(reason: str) -> bool:
@@ -339,7 +352,8 @@ def _fetch_metric(
     """Read a single innodb_metrics COUNT, or None if absent or unreadable."""
     try:
         _, rows = _run(connection, tag_sql(sql))
-    except Exception:
+    except mysql_errors.Error as exc:
+        _raise_if_connection_lost(exc)
         return None
     if rows and rows[0] and rows[0][0] is not None:
         try:
@@ -355,7 +369,8 @@ def _fetch_trx_summary(
     """Read the active transaction summary."""
     try:
         names, rows = _run(connection, load_sql(_SQL_FILE_TRX_SUMMARY))
-    except Exception as exc:
+    except mysql_errors.Error as exc:
+        _raise_if_connection_lost(exc)
         return TrxSummary(available=False, error=_reason(exc))
     if not rows:
         return TrxSummary(available=True)
@@ -381,7 +396,8 @@ def _fetch_status_text(
     """Run SHOW ENGINE INNODB STATUS; return (text, error)."""
     try:
         names, rows = _run(connection, tag_sql(_SQL_ENGINE_STATUS))
-    except Exception as exc:
+    except mysql_errors.Error as exc:
+        _raise_if_connection_lost(exc)
         return "", _reason(exc)
     if not rows:
         return "", "no output"
@@ -393,7 +409,7 @@ def _fetch_status_text(
 def fetch_innodb_status(
     connection: MySQLConnectionAbstract | PooledMySQLConnection,
 ) -> InnoDbStatus:
-    """Fetch the InnoDB status summary. Never raises.
+    """Fetch the InnoDB status summary.
 
     ``SHOW ENGINE INNODB STATUS`` runs once per call; its text feeds the
     deadlock parser and the history list length fallback.
@@ -403,6 +419,10 @@ def fetch_innodb_status(
 
     Returns:
         The summary; each part carries its own error when unavailable.
+
+    Raises:
+        Exception: Only when the connection is lost (every other failure is
+            recorded on its own part).
     """
     hll_value = _fetch_metric(connection, _SQL_HLL_METRIC)
     trx = _fetch_trx_summary(connection)

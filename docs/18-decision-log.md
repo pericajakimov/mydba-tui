@@ -427,6 +427,24 @@ The project is licensed under the MIT License (`LICENSE.md`).
 MIT is permissive and simple, which fits a tool DBAs install on their own and on secured systems. Contributions are accepted under the same license.
 
 ---
+
+# MDBA-0026
+
+**Status:** Accepted (2026-11-29)
+
+## Decision
+
+Errors are shown with the server's message and errno unchanged. The application may add a short hint on a separate line, but never replaces or edits the original text. All failures go through one classifier (`services/errors.py`) and one presentation path (`ui/errors.py`), so every screen shows them the same way, and every handled error is written to the application log.
+
+Services raise failures instead of returning empty results, so a view can always tell "nothing to show" from "could not look".
+
+The single shared connection is guarded: worker threads wait for it, and the UI thread never waits and reports "Connection busy" instead. Live timers query only while their screen is shown.
+
+## Rationale
+
+DBAs need the real MySQL error to act on it and to search for it. A hint saves time, but a rewritten message hides information. The guard was added after a segmentation fault in the MySQL C driver when two threads used the connection at once. Splitting the Workspace and tool connections is planned separately (`connection-model`).
+
+---
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

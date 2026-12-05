@@ -222,8 +222,15 @@ Two independent logging systems are configured via `settings.yaml`:
 ## Application Log
 
 - File: `~/.config/mydba/logs/app.log`
-- Controlled by: `log_level` setting (DEBUG, INFO, WARNING, ERROR)
-- Contains internal events, errors, and debug information
+- Controlled by: `log_level` setting (DEBUG, INFO, WARNING, ERROR). Default for
+  new settings files: `INFO`.
+- `INFO` records application start, connect (profile, host, port, vendor,
+  version), disconnect, reconnect, connection lost, and every handled error.
+  `WARNING` records only handled errors and crashes.
+- Handled errors are one line each:
+  `source=… category=… errno=… sqlstate=… message=…` (password-like patterns
+  masked). Unclassified errors and uncaught exceptions, including in worker
+  threads, are written with a traceback.
 - Uses Python's standard logging framework
 
 ## SQL Log

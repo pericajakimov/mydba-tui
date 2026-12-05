@@ -334,3 +334,70 @@ def test_fetch_null_seconds_behind() -> None:
     }
     info = fetch_replication(_FakeConnection(script))  # type: ignore[arg-type]
     assert info.channels[0].seconds_behind is None
+
+
+# --- Error handling in the query helper -------------------------------------
+
+
+class _ErrCursor:
+    description = [("a",)]
+
+    def __init__(self, exc: Exception | None) -> None:
+        self._exc = exc
+
+    def execute(self, sql: str) -> None:
+        if self._exc is not None:
+            raise self._exc
+
+    def fetchall(self) -> list[tuple[int]]:
+        return [(1,)]
+
+    def close(self) -> None:
+        pass
+
+
+class _ErrConnection:
+    def __init__(self, exc: Exception | None) -> None:
+        self._exc = exc
+
+    def cursor(self, buffered: bool = False) -> _ErrCursor:
+        return _ErrCursor(self._exc)
+
+
+def test_rows_as_dicts_success() -> None:
+    from mydba_tui.services.replication import _rows_as_dicts
+
+    assert _rows_as_dicts(_ErrConnection(None), "SHOW X", "t") == [{"a": 1}]  # type: ignore[arg-type]
+
+
+def test_rows_as_dicts_probe_errors_are_swallowed() -> None:
+    """Unsupported syntax (a fallback probe) still yields an empty list."""
+    from mysql.connector import errors as me
+
+    from mydba_tui.services.replication import _rows_as_dicts
+
+    conn = _ErrConnection(me.ProgrammingError("syntax", errno=1064))
+    assert _rows_as_dicts(conn, "SHOW BINARY LOG STATUS", "t") == []  # type: ignore[arg-type]
+
+
+def test_rows_as_dicts_connection_lost_is_raised() -> None:
+    import pytest
+    from mysql.connector import errors as me
+
+    from mydba_tui.services.replication import _rows_as_dicts
+
+    conn = _ErrConnection(me.OperationalError("gone", errno=2006))
+    with pytest.raises(me.OperationalError):
+        _rows_as_dicts(conn, "SHOW X", "t")  # type: ignore[arg-type]
+
+
+def test_rows_as_dicts_access_denied_optional_vs_required() -> None:
+    import pytest
+    from mysql.connector import errors as me
+
+    from mydba_tui.services.replication import _rows_as_dicts
+
+    denied = me.DatabaseError("denied", errno=1227)
+    assert _rows_as_dicts(_ErrConnection(denied), "SHOW X", "t") == []  # type: ignore[arg-type]
+    with pytest.raises(me.DatabaseError):
+        _rows_as_dicts(_ErrConnection(denied), "SHOW X", "t", required=True)  # type: ignore[arg-type]

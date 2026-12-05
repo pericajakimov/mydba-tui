@@ -22,11 +22,14 @@ from textual.containers import ScrollableContainer, Vertical
 from textual.screen import Screen
 from textual.widgets import Footer, Header, Input, Static, TextArea
 
+from mydba_tui.logging import log_error
 from mydba_tui.renderers.table import S_BORDER as _S_BORDER
 from mydba_tui.renderers.table import S_HEADER as _S_HEADER
 from mydba_tui.renderers.table import format_cell as _format_cell
 from mydba_tui.renderers.table import styled_cell as _styled_cell
+from mydba_tui.services.errors import classify
 from mydba_tui.services.sql_loader import load_sql, tag_sql
+from mydba_tui.ui.errors import notify_failure, reconnect_hint
 from mydba_tui.ui.widgets import StatusBar
 from mydba_tui.ui.widgets.sql_editor import SQLEditor
 
@@ -442,7 +445,11 @@ class WorkspaceScreen(Screen[None]):
 
         # Split into individual statements (handles ; and \G)
         statements = self._split_statements(sql)
-        self._execute_statements(conn_result, statements)
+        # Own the shared connection for the whole batch. UI-thread queries
+        # (timers, autocomplete, other tabs) get "connection busy" instead of
+        # using the connection concurrently, which crashes the C driver.
+        with conn_result.guard.hold():
+            self._execute_statements(conn_result, statements)
 
     def _execute_statements(self, conn_result: Any, statements: list[tuple[str, bool]]) -> None:
         """Run the split statements sequentially on the shared connection."""
@@ -514,7 +521,7 @@ class WorkspaceScreen(Screen[None]):
                 duration = _time.perf_counter() - start
                 log_sql(stmt, duration, "workspace.error")
                 self.app.call_from_thread(self._remove_status)
-                self.app.call_from_thread(self._append_error, str(e), stmt)
+                self._report_exec_error(e, stmt, "workspace.execute")
                 self._log_to_session(stmt, f"ERROR: {e}", duration)
 
     def _split_statements(self, sql: str) -> list[tuple[str, bool]]:
@@ -660,8 +667,36 @@ class WorkspaceScreen(Screen[None]):
         panel.mount(Static(content, classes="result-block"))
         panel.scroll_end()
 
-    def _append_error(self, error: str, sql: str = "") -> None:
-        """Append an error message to the results panel."""
+    def _report_exec_error(self, exc: BaseException, sql: str, source: str) -> None:
+        """Show a failed statement; runs on the worker thread.
+
+        The server's message is shown exactly as before. Errors that come from
+        the user's own statement (syntax errors, constraint violations) are
+        results, not application faults: they are in the SQL log and are not
+        written to the application log. A lost connection is different: it
+        marks the app (status bar) and adds a reconnect hint line. Anything that
+        is not a server error is logged with its traceback.
+        """
+        from mysql.connector import errors as mysql_errors
+
+        err = classify(exc, source)
+        hint = ""
+        if err.is_connection_lost:
+            log_error(err, exc)
+            self.app.call_from_thread(self.app.mark_connection_lost, err)  # type: ignore[attr-defined]
+            hint = reconnect_hint(self)
+        elif not isinstance(exc, mysql_errors.Error):
+            log_error(err, exc)
+        self.app.call_from_thread(self._append_error, str(exc), sql, hint)
+
+    def _append_error(self, error: str, sql: str = "", hint: str = "") -> None:
+        """Append an error message to the results panel.
+
+        Args:
+            error: The server message, shown unchanged.
+            sql: The statement that failed (optional).
+            hint: An extra dim line, for example how to reconnect (optional).
+        """
         self._result_count += 1
         panel = self.query_one("#results-panel", ScrollableContainer)
 
@@ -671,6 +706,8 @@ class WorkspaceScreen(Screen[None]):
             lines.append(f"[dim]{rich_escape(sql.rstrip(';'))};[/dim]")
             lines.append("")
         lines.append(f"[bold red]ERROR:[/bold red] [red]{rich_escape(error)}[/red]")
+        if hint:
+            lines.append(f"[dim]  → {rich_escape(hint)}[/dim]")
         lines.append("")
 
         panel.mount(Static("\n".join(lines), classes="result-block"))
@@ -692,7 +729,7 @@ class WorkspaceScreen(Screen[None]):
                 Path(self._file_path).write_text(text, encoding="utf-8")
                 self.notify(f"Saved to {self._file_path}")
             except Exception as e:
-                self.notify(f"Save failed: {e}", severity="error")
+                notify_failure(self, "Save failed", e, "workspace.save")
         else:
             self.app.push_screen(
                 _FilePromptScreen("Save as:", self._do_save),
@@ -708,7 +745,7 @@ class WorkspaceScreen(Screen[None]):
             self._file_path = path
             self.notify(f"Saved to {path}")
         except Exception as e:
-            self.notify(f"Save failed: {e}", severity="error")
+            notify_failure(self, "Save failed", e, "workspace.save")
 
     def action_load_file(self) -> None:
         """Load a SQL file into the editor."""
@@ -728,7 +765,7 @@ class WorkspaceScreen(Screen[None]):
             self._file_path = path
             self.notify(f"Loaded {path}")
         except Exception as e:
-            self.notify(f"Load failed: {e}", severity="error")
+            notify_failure(self, "Load failed", e, "workspace.load")
 
     # --- Focus, Clear, and Exit ---
 
@@ -799,7 +836,7 @@ class WorkspaceScreen(Screen[None]):
                 severity="error",
             )
         except Exception as e:
-            self.notify(f"Export failed: {e}", severity="error")
+            notify_failure(self, "Export failed", e, "workspace.export")
 
     # --- Direct Export (stream to file) ---
 
@@ -852,7 +889,23 @@ class WorkspaceScreen(Screen[None]):
         )
 
     def _direct_export_thread(self, sql: str, path: Path, fmt: str) -> None:
-        """Execute query and stream rows to file (runs in thread)."""
+        """Execute query and stream rows to file (runs in thread).
+
+        Holds the shared connection for the whole export: rows are read from an
+        unbuffered cursor after ``execute`` returns, so no other thread may use
+        the connection until the stream is finished.
+        """
+        from mydba_tui.connection import ConnectionResult
+
+        conn_result = getattr(self.app, "db_connection", None)
+        if isinstance(conn_result, ConnectionResult):
+            with conn_result.guard.hold():
+                self._direct_export_locked(sql, path, fmt)
+        else:
+            self._direct_export_locked(sql, path, fmt)
+
+    def _direct_export_locked(self, sql: str, path: Path, fmt: str) -> None:
+        """Body of the direct export (the caller holds the connection)."""
         from mydba_tui.connection import ConnectionResult
         from mydba_tui.exporters import EXPORTERS
         from mydba_tui.logging import log_sql
@@ -937,7 +990,7 @@ class WorkspaceScreen(Screen[None]):
 
         except Exception as e:
             self.app.call_from_thread(self._remove_status)
-            self.app.call_from_thread(self._append_error, str(e), sql)
+            self._report_exec_error(e, sql, "workspace.direct_export")
 
     def _append_direct_export_result(self, msg: str) -> None:
         """Show direct export result in the results panel."""
@@ -973,7 +1026,7 @@ class WorkspaceScreen(Screen[None]):
             self._session_saved = True
             self.notify(f"Log moved to {path}")
         except Exception as e:
-            self.notify(f"Save log failed: {e}", severity="error")
+            notify_failure(self, "Save log failed", e, "workspace.save_log")
 
     def action_format_sql(self) -> None:
         """Format SQL in the editor using sqlglot (MySQL dialect).
@@ -1013,7 +1066,7 @@ class WorkspaceScreen(Screen[None]):
 
             self.notify("SQL formatted.")
         except Exception as e:
-            self.notify(f"Format failed: {e}", severity="error")
+            notify_failure(self, "Format failed", e, "workspace.format")
 
     def _trigger_autocomplete(self) -> None:
         """Show SQL autocomplete suggestions at the cursor."""

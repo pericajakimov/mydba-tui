@@ -173,7 +173,9 @@ In progress / next:
 - UI improvements
 - Performance tuning
 - Better rendering
-- Error handling refinements
+- Error handling refinements ✅ (consistent errors with errno and hints,
+  lost-connection handling, unavailable vs. empty, working application log,
+  crash fix for concurrent connection use)
 - Additional themes
 - Configuration enhancements
 

@@ -25,9 +25,12 @@ from textual.screen import Screen
 from textual.timer import Timer
 from textual.widgets import Footer, Header, Static, TabbedContent, TabPane
 
+from mydba_tui.logging import log_error
 from mydba_tui.renderers.chart import render_timeseries
+from mydba_tui.services.errors import classify
 from mydba_tui.services.monitoring import Snapshot, fetch_snapshot, rate, sum_rate
-from mydba_tui.ui.screens.administration import _current_interval, _cycle_interval
+from mydba_tui.ui.errors import error_markup, reconnect_hint, report_view_error
+from mydba_tui.ui.screens.administration import _can_poll, _current_interval, _cycle_interval
 from mydba_tui.ui.widgets import StatusBar
 
 # How much history the graphs keep, as a duration; the sample cap is derived
@@ -244,9 +247,18 @@ class MonitoringSubView(Vertical):
             self._render_metrics_message("[yellow]Not connected to a database.[/yellow]")
             return
 
-        cur = fetch_snapshot(conn_result.connection)
+        try:
+            cur = fetch_snapshot(conn_result.connection)
+        except Exception as exc:
+            self._show_error(exc, "monitoring.snapshot")
+            return
         if not cur.available:
-            self._render_metrics_message("[red]Could not read server status.[/red]")
+            if cur.error is not None:
+                self._render_metrics_message(
+                    error_markup(cur.error, reconnect=reconnect_hint(self.screen))
+                )
+            else:
+                self._render_metrics_message("[red]Could not read server status.[/red]")
             return
 
         # Rates need a previous snapshot; the first sample only seeds it.
@@ -307,6 +319,17 @@ class MonitoringSubView(Vertical):
         status = f"{live} · every {self._interval}s · L pause · I interval"
         body = "   ".join(parts)
         self._set_metrics(f"{body}\n{status}" if body else status)
+
+    def _show_error(self, exc: BaseException, source: str) -> None:
+        """Report a failed sample through the shared error path and show it."""
+        err = report_view_error(self, exc, source)
+        self._render_metrics_message(error_markup(err, reconnect=reconnect_hint(self.screen)))
+
+    def _stop_live(self) -> None:
+        """Pause the dashboard's sampling (the screen owns the timer)."""
+        stop = getattr(self.screen, "stop_live", None)
+        if callable(stop):
+            stop()
 
     def _render_metrics_message(self, markup: str) -> None:
         """Show a one-line message in the metrics strip."""
@@ -603,8 +626,8 @@ class ReplicationMonView(MonitoringSubView):
         server_info = getattr(self.app, "server_info", None)
         try:
             info = fetch_replication(conn_result.connection, server_info)
-        except Exception as e:
-            self._render_metrics_message(f"[red]Error: {e}[/red]")
+        except Exception as exc:
+            self._show_error(exc, "monitoring.replication")
             return
 
         if not info.channels:
@@ -673,6 +696,7 @@ class MonitoringScreen(Screen[None]):
         Binding("r", "refresh", "Refresh", key_display="R", priority=True),
         Binding("l", "toggle_live", "Live On/Off", key_display="L"),
         Binding("i", "cycle_interval", "Interval", key_display="I"),
+        Binding("x", "reconnect", "Reconnect", key_display="X"),
         Binding("escape", "go_back", "Back", key_display="Esc"),
         Binding("f10", "quit", "Exit", key_display="F10"),
     ]
@@ -745,18 +769,35 @@ class MonitoringScreen(Screen[None]):
             view.set_context(self._interval, self._live)
 
     def _on_tick(self) -> None:
-        """Timer callback — sample every sub-view while live (even if hidden)."""
-        if not self._live:
+        """Timer callback — sample every sub-view while live.
+
+        All sub-tabs sample (so switching sub-tabs leaves no gap), but only
+        while the Monitoring screen itself is shown. Textual keeps this timer
+        running after the user leaves the screen, so without the check it would
+        keep querying the shared connection from the background, including while
+        the SQL Workspace runs a statement on its worker thread.
+        """
+        if not self._live or not _can_poll(self):
             return
         self._sample_all()
 
+    def stop_live(self) -> None:
+        """Pause sampling (used when the connection is lost)."""
+        self._live = False
+        self._push_context()
+        for view in self._views():
+            view._render_metrics()
+
     def _sample_all(self) -> None:
         """Drive one sample on every sub-view so all histories stay continuous."""
+        already_lost = getattr(self.app, "connection_lost", False)
         for view in self._views():
             try:
                 view.sample()
-            except Exception:
-                pass
+            except Exception as exc:  # views handle their own errors; log the rest
+                log_error(classify(exc, "monitoring.sample"), exc)
+            if not already_lost and getattr(self.app, "connection_lost", False):
+                break  # the connection just dropped; don't repeat the failure per sub-tab
 
     def action_refresh(self) -> None:
         """Sample all sub-views once now."""
@@ -790,6 +831,15 @@ class MonitoringScreen(Screen[None]):
                 self.query_one("#status-bar", StatusBar).status_text = status
             except Exception:
                 pass
+
+    def action_reconnect(self) -> None:
+        """Reconnect to the current profile (same action as in the browser)."""
+        self.app.reconnect()  # type: ignore[attr-defined]
+
+    def reload_after_reconnect(self) -> None:
+        """Sample immediately after a successful reconnect."""
+        self._sync_status_bar()
+        self._sample_all()
 
     def action_go_back(self) -> None:
         """Return to the previous screen."""

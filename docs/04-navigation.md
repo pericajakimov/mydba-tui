@@ -298,6 +298,24 @@ The application itself does not manage multiple simultaneous connections.
 
 ---
 
+# Reconnect
+
+If the connection is lost, the status bar shows "Connection lost" and error
+messages name the reconnect key for the current screen:
+
+| Screen | Reconnect |
+|---|---|
+| Object Browser | `X` |
+| Administration | `X` |
+| Monitoring | `X` |
+| SQL Workspace | `Ctrl+Shift+X` |
+
+Reconnecting reopens the same profile; the visible screen reloads. Reconnect
+and profile switching are refused while a statement is still running in the SQL
+Workspace.
+
+---
+
 # Disconnect
 
 Disconnecting ends the current application session.

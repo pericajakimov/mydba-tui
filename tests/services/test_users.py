@@ -2,6 +2,8 @@
 
 from typing import Any
 
+import pytest
+
 from mydba_tui.services.users import fetch_user_grants, fetch_users
 
 _COLS = [
@@ -91,10 +93,11 @@ def test_fetch_users_maps_fields_and_flags() -> None:
     assert result[1].password_expired is True
 
 
-def test_fetch_users_empty_on_error() -> None:
-    """Insufficient privileges / errors yield an empty list."""
+def test_fetch_users_failure_propagates() -> None:
+    """Insufficient privileges raise instead of looking like 'no accounts'."""
     conn = _FakeConnection([], _user_desc(), raise_on_execute=True)
-    assert fetch_users(conn) == []  # type: ignore[arg-type]
+    with pytest.raises(RuntimeError):
+        fetch_users(conn)  # type: ignore[arg-type]
 
 
 def test_fetch_user_grants_returns_lines_and_escapes() -> None:
@@ -108,7 +111,8 @@ def test_fetch_user_grants_returns_lines_and_escapes() -> None:
     assert "SHOW GRANTS FOR 'app'@'%'" in conn.last_cursor.executed  # type: ignore[operator]
 
 
-def test_fetch_user_grants_empty_on_error() -> None:
-    """A grants error yields an empty list, not an exception."""
+def test_fetch_user_grants_failure_propagates() -> None:
+    """A grants error is raised so the modal can show the reason."""
     conn = _FakeConnection([], [("Grants",)], raise_on_execute=True)
-    assert fetch_user_grants(conn, "app", "%") == []  # type: ignore[arg-type]
+    with pytest.raises(RuntimeError):
+        fetch_user_grants(conn, "app", "%")  # type: ignore[arg-type]

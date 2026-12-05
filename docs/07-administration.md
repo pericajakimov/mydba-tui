@@ -314,9 +314,12 @@ as a sub-tab inside the detail modal.
 
 The Performance tab depends on the `sys` schema and performance_schema. Both are
 present and enabled by default on the supported MySQL 8.0+ family, Percona, and
-Aurora. On MariaDB or MySQL 5.7 (best-effort targets, see MDBA-0024; MariaDB has no `sys` schema) or when a required performance_schema
-consumer/instrument is disabled, the affected grid shows an explanatory
-"unavailable" note instead of data — nothing errors.
+Aurora. On MariaDB or MySQL 5.7 (best-effort targets, see MDBA-0024; MariaDB has
+no `sys` schema), or when a required view, privilege, or performance_schema
+consumer/instrument is missing, the affected grid shows an "unavailable" row and
+the server's error with a hint (for example "The sys schema is not installed or
+not visible to this user.") instead of data. Drill-down modals show the same
+message per sub-tab. Nothing crashes.
 
 ## Read-only
 
@@ -407,8 +410,9 @@ Actions:
   a guard against killing the tool's own session).
 
 The healthy default is an empty list (nothing blocked). The section relies on
-the sys schema; where it is unavailable (e.g. MariaDB or an uninstalled sys
-schema) the list is empty.
+the sys schema; where it is unavailable (an uninstalled sys schema, a missing
+privilege, or MariaDB) the table shows a single "unavailable" row with the
+reason instead of an empty list.
 
 The objective is to quickly identify blocking situations without reading raw
 metadata tables.
@@ -445,8 +449,11 @@ executing. A transaction that has run some statements and is now waiting for
 COMMIT (idle in transaction) reports no current query. To make such
 transactions understandable, the detail view also shows the connection's recent
 **statement history** from `performance_schema.events_statements_history`
-(most recent first, with timings). This is best-effort: if performance_schema
-statement history is unavailable or disabled, the detail view says so.
+(most recent first, with timings). If the history cannot be read (for example
+no access to performance_schema) the detail view shows the error and its
+reason. A disabled `events_statements_history` consumer returns no rows, so it
+reads as "No recent statements" (telling the two apart would need an extra
+query).
 
 `Rows Locked` is InnoDB's approximate count (`trx_rows_locked`) and includes
 index and gap locks, so it can exceed the number of rows in the table; it is
@@ -506,9 +513,10 @@ Actions:
 - `k` kills the blocking connection to release the wait (with confirmation and
   a guard against killing the tool's own session).
 
-The section relies on the sys schema; where it is unavailable (e.g. MariaDB or
-an uninstalled sys schema) the list is empty. The healthy default is empty
-(nothing blocked).
+The section relies on the sys schema. Where it is unavailable (an uninstalled
+sys schema, a missing privilege, or MariaDB) the table shows a single
+"unavailable" row with the reason, so it cannot be mistaken for the healthy
+default, which is an empty list (nothing blocked).
 
 ---
 
@@ -606,10 +614,33 @@ Metadata Locks, InnoDB Status, and Replication) additionally offer opt-in **live
   and 60 seconds. The choice is shared by all live tabs and persisted to the
   `refresh_interval` setting.
 - Only the visible tab queries the server; a background tab never refreshes.
+  This also holds when you leave Administration (for example for the SQL
+  Workspace): its live tabs stop querying until the screen is shown again.
+- While a statement runs in the SQL Workspace, live tabs skip their refresh;
+  pressing `R` shows "Connection busy" until the statement finishes.
 
 Manual-only tabs (Users, Variables, Status) load once and refresh with `R`;
 they have no live-update option. Status additionally reloads each time its tab
 is shown, since counters change over time.
+
+---
+
+# Errors and Availability
+
+Every tab shows failures the same way: the server's error and errno, unchanged,
+with an optional short hint on the next line (see `docs/12-security.md`, Error
+Reporting).
+
+- **Unavailable or access denied** (missing sys schema, missing privilege such
+  as `PROCESS`): the table shows one "unavailable" row with the reason. An
+  empty table always means the query worked and found nothing.
+- **Connection lost**: the last rows stay visible so they can still be read,
+  live updates stop, the status bar shows "Connection lost", and the message
+  names the reconnect key. Press `X` to reconnect; the visible tab reloads.
+- **Connection busy**: a statement is running in the SQL Workspace; refresh
+  again when it finishes.
+- `X` reconnects from any Administration tab (it is also available in the
+  Object Browser and Monitoring; `Ctrl+Shift+X` in the SQL Workspace).
 
 ---
 

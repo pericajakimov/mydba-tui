@@ -8,7 +8,43 @@ The project follows the principles of **Keep a Changelog** and **Semantic Versio
 
 ## [Unreleased]
 
+### Fixed
+
+- Hard crash (`Segmentation fault`) when the UI thread and the SQL Workspace
+  worker used the shared MySQL connection at the same time (for example a
+  Monitoring or live Administration timer firing during a long statement). All
+  use of the connection is now serialized by a guard; the UI never waits and
+  shows "Connection busy" instead.
+- Live timers on screens you have left (Monitoring, live Administration tabs)
+  kept querying the server in the background. They now query only while their
+  screen is shown, as documented.
+- The application log (`app.log`) was effectively empty because nothing wrote
+  to it. It now records start, connect, disconnect, reconnect, connection lost,
+  every handled error, and uncaught exceptions (including worker threads) with
+  a traceback.
+- Server error text containing square brackets could be misread as markup.
+  All error text is now escaped.
+- Running the test suite no longer appends test statements to the developer's
+  real `~/.config/mydba/logs/sql.log`.
+
 ### Changed
+
+- Errors are shown in one format everywhere: category, errno, the server's
+  message unchanged, and an optional short hint (MDBA-0026). Toasts use one
+  timeout (8 s, 12 s for connection errors).
+- Lost connection: the status bar shows "Connection lost", live updates stop,
+  the last rows stay visible, and the message names the reconnect key. `X` now
+  reconnects from Administration and Monitoring too, and both reload after a
+  reconnect. The SQL Workspace adds a reconnect hint line on a lost connection
+  and otherwise shows statement errors exactly as before.
+- "Unavailable" is no longer shown as an empty result: when a view needs the
+  sys schema, performance_schema, or a privilege that is missing, the table
+  shows an "unavailable" row with the reason. The Object Browser shows the
+  server's reason instead of "Failed to load …", including in the DDL and
+  Grants tabs.
+- Default `log_level` for new settings files is `INFO`.
+- Reconnect and profile switching are refused while a SQL Workspace statement
+  is running.
 
 - README rewritten as a short landing page (overview, features, supported
   servers, quick start, key shortcuts, documentation map). License is MIT

@@ -2,6 +2,8 @@
 
 from typing import Any
 
+import pytest
+
 from mydba_tui.services.performance import (
     fetch_breakdown,
     fetch_statement_digest_sample,
@@ -60,21 +62,23 @@ def test_fetch_view_returns_columns_and_string_rows() -> None:
         [("SELECT 1", 10, 0), ("SELECT 2", 5, 1)],
     )
     grid = fetch_view(conn, "admin/perf/statement_analysis.sql", "test")  # type: ignore[arg-type]
-    assert grid.available is True
     assert grid.columns == ["query", "exec_count", "full_scan"]
     # Values are coerced to strings.
     assert grid.rows == [["SELECT 1", "10", "0"], ["SELECT 2", "5", "1"]]
     assert grid.empty is False
 
 
-def test_fetch_view_unavailable_on_error() -> None:
-    """A missing view/privilege yields an unavailable grid, not an exception."""
+def test_fetch_view_failure_propagates() -> None:
+    """A missing view/privilege is raised, not hidden as an empty grid."""
     conn = _FakeConnection(None, [], raise_on_execute=True)
-    grid = fetch_view(conn, "admin/perf/statement_analysis.sql", "test")  # type: ignore[arg-type]
-    assert grid.available is False
-    assert grid.columns == []
-    assert grid.rows == []
-    assert grid.empty is True
+    with pytest.raises(RuntimeError):
+        fetch_view(conn, "admin/perf/statement_analysis.sql", "test")  # type: ignore[arg-type]
+
+
+def test_fetch_breakdown_failure_propagates() -> None:
+    conn = _FakeConnection(None, [], raise_on_execute=True)
+    with pytest.raises(RuntimeError):
+        fetch_breakdown(conn, "admin/perf/statement_digest_sample.sql", ("x",), "test")  # type: ignore[arg-type]
 
 
 def test_fetch_view_coerces_none_and_bytes() -> None:
@@ -93,7 +97,7 @@ def test_fetch_breakdown_binds_params() -> None:
         ("abc123",),
         "test",
     )
-    assert grid.available is True
+    assert grid.rows == [["x", "1"]]
     assert conn.last_cursor is not None
     assert conn.last_cursor.executed_params == ("abc123",)
 

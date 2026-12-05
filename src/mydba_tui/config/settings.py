@@ -110,6 +110,8 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
         "",
         "# log_level: Application log verbosity.",
         "#   Values: DEBUG, INFO, WARNING, ERROR",
+        "#   INFO records start, connect, reconnect, and errors; WARNING records only",
+        "#   handled errors and crashes.",
         f"log_level: {settings.log_level}",
         "",
         "# sql_log_enabled: Whether executed SQL is written to the SQL log file.",

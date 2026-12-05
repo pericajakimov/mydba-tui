@@ -2,6 +2,8 @@
 
 from typing import Any
 
+import pytest
+
 from mydba_tui.services.transactions import fetch_statement_history, fetch_transactions
 
 
@@ -127,7 +129,8 @@ def test_statement_history_empty_for_zero_conn_id() -> None:
     assert fetch_statement_history(conn, 0) == []  # type: ignore[arg-type]
 
 
-def test_statement_history_graceful_on_error() -> None:
-    """A perf_schema error yields an empty list, not an exception."""
+def test_statement_history_failure_propagates() -> None:
+    """A perf_schema error is raised so the modal can show the reason."""
     conn = _HistoryConnection([], raise_on_execute=True)
-    assert fetch_statement_history(conn, 100) == []  # type: ignore[arg-type]
+    with pytest.raises(RuntimeError):
+        fetch_statement_history(conn, 100)  # type: ignore[arg-type]

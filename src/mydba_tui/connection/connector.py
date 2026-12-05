@@ -9,13 +9,14 @@ login paths, option files, and init commands.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import mysql.connector
 from mysql.connector.abstracts import MySQLConnectionAbstract
 from mysql.connector.errors import Error as MySQLError
 from mysql.connector.pooling import PooledMySQLConnection
 
+from mydba_tui.connection.guard import ConnectionBusyError, ConnectionGuard, GuardedConnection
 from mydba_tui.models.profile import Profile
 
 
@@ -24,6 +25,10 @@ class ConnectionResult:
 
     The tunnel must be kept alive for the duration of the connection.
     Call close() to cleanly shut down both.
+
+    ``connection`` is a guarded proxy (see :mod:`mydba_tui.connection.guard`):
+    every use is serialized so the UI thread and the SQL Workspace worker thread
+    can never use the driver connection at the same time.
     """
 
     def __init__(
@@ -37,13 +42,30 @@ class ConnectionResult:
             connection: The MySQL connection.
             tunnel: The SSH tunnel forwarder (if used).
         """
-        self.connection = connection
+        self.guard = ConnectionGuard()
+        # The proxy is duck-type compatible with the driver connection.
+        self.connection = cast(
+            "MySQLConnectionAbstract | PooledMySQLConnection",
+            GuardedConnection(connection, self.guard),
+        )
         self.tunnel = tunnel
 
+    def is_busy(self) -> bool:
+        """True while another thread (a running SQL Workspace statement) holds the connection."""
+        return self.guard.is_busy()
+
     def close(self) -> None:
-        """Close the connection and stop the tunnel."""
+        """Close the connection and stop the tunnel.
+
+        Raises:
+            ConnectionBusyError: On the UI thread while a statement is running;
+                the connection is left untouched rather than closed under the
+                running statement.
+        """
         try:
             self.connection.close()
+        except ConnectionBusyError:
+            raise
         except Exception:
             pass
         if self.tunnel is not None:

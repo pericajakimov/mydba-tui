@@ -102,14 +102,18 @@ def fetch_lock_waits(
 ) -> list[LockWait]:
     """Fetch InnoDB lock waits, longest-waiting first.
 
-    Best-effort: returns an empty list if the sys schema view is unavailable
-    (e.g. on MariaDB or when the sys schema is not installed).
+    A failure (for example the sys schema is not installed, or a missing
+    privilege) is raised, not hidden: an empty list always means "no waits".
+    The view classifies the error with ``mydba_tui.services.errors.classify``.
 
     Args:
         connection: Active MySQL connection.
 
     Returns:
-        List of LockWait sorted by wait age descending, or [] if unavailable.
+        List of LockWait sorted by wait age descending.
+
+    Raises:
+        mysql.connector.errors.Error: If the query fails.
     """
     sql = load_sql(_SQL_FILE_LOCK_WAITS)
     start = time.perf_counter()
@@ -119,9 +123,6 @@ def fetch_lock_waits(
         description = cursor.description or []
         col_names = [desc[0] for desc in description]
         raw_rows = cursor.fetchall()
-    except Exception:
-        col_names = []
-        raw_rows = []
     finally:
         duration = time.perf_counter() - start
         log_sql(sql, duration, "administration.locks")

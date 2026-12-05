@@ -293,9 +293,9 @@ Two independent logging systems exist.
 
 Contains:
 
-- Internal events.
-- Python logging.
-- Exceptions.
+- Internal events (start, connect, disconnect, reconnect, connection lost).
+- Handled errors, one line each, classified by `services/errors.py`.
+- Uncaught exceptions with tracebacks, including worker threads.
 - Debug information.
 
 ## SQL Log
@@ -329,6 +329,17 @@ One running application instance owns exactly one database connection.
 Changing the connection requires starting a new application session.
 
 Multiple simultaneous database connections are achieved by running multiple application instances.
+
+## Connection Use and Threads
+
+Most queries run on the UI thread; the SQL Workspace runs statements on a worker
+thread. The MySQL C driver crashes if two threads use one connection at once, so
+the connection is wrapped by a guard (`connection/guard.py`): worker threads
+wait for it, and the UI thread never waits and gets "Connection busy" instead.
+Live timers query only while their screen is shown (`_can_poll()`).
+
+A planned change (`connection-model`, see `docs/22-project-status.md`) gives the
+SQL Workspace its own connection to the same server.
 
 ---
 

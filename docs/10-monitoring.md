@@ -53,18 +53,17 @@ are computed as the delta of a counter between two consecutive snapshots divided
 by the elapsed time; a counter going backwards (a server restart) is treated as
 zero rather than a spike.
 
-While the Monitoring screen is open, **all** sub-tabs sample on the single
+While the Monitoring screen is shown, **all** sub-tabs sample on the single
 screen-level timer — not just the visible one — so every graph's history stays
 continuous and switching sub-tabs never leaves a stale gap. Collected history
 is session-local and rolling; nothing is persisted.
 
 > Future enhancement: collect metrics in the background even while the user is
 > working elsewhere in the app (SQL Workspace, Object Browser), so returning to
-> Monitoring shows already-populated graphs. This would most likely run on a
-> dedicated sampling connection separate from the interactive connection, so
-> background sampling never competes with interactive queries (the current
-> single shared connection is used single-threaded, so it cannot sample in the
-> background without blocking interactive work).
+> Monitoring shows already-populated graphs. This depends on the planned
+> `connection-model` work (separate Workspace and tool connections; see
+> `docs/22-project-status.md`, Open Question 5) and its own decision on a
+> dedicated sampling connection (Open Question 3).
 
 ---
 
@@ -145,8 +144,10 @@ The Monitoring page must never become a noticeable source of database load.
 All metrics are best-effort: the Locks sub-tab's blocked-session count needs the
 sys schema (absent on MariaDB, a best-effort target), the InnoDB history list length needs the
 `trx_rseg_history_len` metric enabled, and some counters depend on
-performance_schema instruments. Where a value can't be read it degrades to a
-dash or an empty graph rather than an error.
+performance_schema instruments. Where a single value can't be read it degrades
+to a dash or an empty graph. If the status counters themselves can't be read
+(for example a missing privilege), the metrics strip shows the server's error
+and errno with a hint instead.
 
 ---
 
@@ -154,8 +155,16 @@ dash or an empty graph rather than an error.
 
 Live sampling can be paused and resumed at any time with the `L` key, and a
 manual sample is available with `R`. Sampling runs only while the Monitoring
-screen is open; leaving it (or losing the connection) stops sampling, and it
-resumes when the screen is shown again.
+screen is shown; leaving it stops sampling, and it resumes when the screen is
+shown again (so graphs have a gap for the time spent elsewhere). A detail modal
+on top does not stop it.
+
+While a statement runs in the SQL Workspace the dashboard skips its samples
+(the single connection is in use), and `R` shows "Connection busy".
+
+If the connection is lost, sampling pauses, the metrics strip shows the error
+with the reconnect hint, and the status bar shows "Connection lost". Press `X`
+to reconnect; the dashboard samples again immediately.
 
 ---
 

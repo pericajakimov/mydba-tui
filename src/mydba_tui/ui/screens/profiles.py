@@ -18,6 +18,7 @@ from textual.widgets import Label, ListItem, ListView, Static
 
 from mydba_tui.config.profiles import load_profiles, remove_profile, save_profiles
 from mydba_tui.models.profile import Profile
+from mydba_tui.ui.errors import notify_failure
 from mydba_tui.ui.screens.password_prompt import Credentials, CredentialsPromptScreen
 from mydba_tui.ui.screens.profile_form import ProfileFormScreen
 from mydba_tui.ui.widgets import ConfirmDialog
@@ -330,6 +331,11 @@ class ProfilesScreen(ModalScreen[None]):
         Runs the connection in a background worker so the UI stays
         responsive and can show the "Connecting..." notification.
         """
+        # Switching connections would close the current one; not while it is busy.
+        refuse = getattr(self.app, "refuse_if_connection_busy", None)
+        if callable(refuse) and refuse("switching connections"):
+            return
+
         # Override profile credentials with runtime values only if provided
         if username:
             profile.username = username
@@ -413,13 +419,9 @@ class ProfilesScreen(ModalScreen[None]):
                 ),
                 callback=lambda creds: self._on_credentials(profile, creds),
             )
-            self.notify(str(error.msg), severity="error", timeout=5)
+            notify_failure(self, "Login failed", error, "profiles.connect", mark_lost=False)
         else:
-            self.notify(
-                f"Connection failed:\n{error}",
-                severity="error",
-                timeout=10,
-            )
+            notify_failure(self, "Connection failed", error, "profiles.connect", mark_lost=False)
 
     def action_go_back(self) -> None:
         """Return to the home screen."""

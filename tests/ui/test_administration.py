@@ -800,15 +800,14 @@ def test_all_perf_views_start_live_off_and_load_grids() -> None:
 
 
 def test_render_grid_table_states() -> None:
-    """The breakdown table renderer handles available/empty/unavailable."""
+    """The breakdown table renderer handles empty and populated grids."""
     from mydba_tui.services.performance import GridData
     from mydba_tui.ui.screens.administration import _render_grid_table
 
-    # Unavailable and empty both render a note (a Static), not a crash.
-    assert _render_grid_table(GridData([], [], available=False)) is not None
-    assert _render_grid_table(GridData(["a"], [], available=True)) is not None
+    # Empty renders a note (a Static), not a crash.
+    assert _render_grid_table(GridData(["a"], [])) is not None
     # With data, it renders a table Static.
-    assert _render_grid_table(GridData(["a", "b"], [["1", "2"]], available=True)) is not None
+    assert _render_grid_table(GridData(["a", "b"], [["1", "2"]])) is not None
 
 
 # --- InnoDB Status tab ---------------------------------------------------
@@ -905,3 +904,23 @@ def test_replication_kv_block_unchanged_by_shared_helper() -> None:
         "     A : 1",
         "  Long : 2",
     ]
+
+
+def test_statement_history_renders_error_empty_and_not_connected() -> None:
+    """An error shows its reason; empty and not-connected read differently."""
+    from mysql.connector import errors as me
+
+    from mydba_tui.services.errors import classify
+    from mydba_tui.ui.screens.administration import _render_statement_history
+
+    err = classify(
+        me.DatabaseError(
+            "SELECT command denied to user 'a'@'h' for table 'events_statements_history'",
+            errno=1142,
+        ),
+        "t",
+    )
+    shown = [str(_render_statement_history(value).render()) for value in (err, [], None)]
+    assert "Access denied" in shown[0] and "events_statements_history" in shown[0]
+    assert "No recent statements" in shown[1]
+    assert "Not connected" in shown[2]

@@ -226,11 +226,16 @@ Typical entries include:
 
 - Startup
 - Shutdown
-- Internal errors
-- Python exceptions
+- Connect, disconnect, reconnect, and connection lost (profile, host, port,
+  vendor, version; never credentials)
+- Handled errors (source, category, errno, SQLSTATE, original message)
+- Uncaught Python exceptions, including in worker threads, with a traceback
 - Debug messages
 
-Application logs must never contain passwords.
+Application logs must never contain passwords. Error messages are passed
+through a redaction step that masks `password=`, `pwd=`, and URL user-info
+patterns before they are written; connection keyword arguments are never
+logged.
 
 ---
 
@@ -297,6 +302,23 @@ This reduces the risk of confusing active connections and keeps session context 
 Authentication and connection errors should be presented exactly as returned by MySQL whenever practical.
 
 The application should avoid hiding or reinterpreting server error messages.
+
+Every error is shown in one format (see `src/mydba_tui/ui/errors.py`):
+
+```
+✖ <Category> (errno N): <original server message, unchanged>
+  → <optional hint>
+```
+
+- The server's message and errno are always shown as returned. A short hint
+  may be added on its own line (for example "Needs the PROCESS privilege."),
+  but it never replaces or edits the original (MDBA-0026).
+- Hints only inform. They never suggest or run GRANT statements.
+- Categories: Connection lost, Cannot connect, Access denied, Unavailable,
+  Timed out, Connection busy, Error.
+- Errors from the user's own statements in the SQL Workspace are shown exactly
+  as before; only a lost connection adds a reconnect hint line.
+- Server text is escaped before display so it can never be read as markup.
 
 ---
 

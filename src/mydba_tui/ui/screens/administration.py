@@ -32,6 +32,7 @@ from textual.widgets import (
 
 from mydba_tui.config.defaults import DEFAULT_REFRESH_INTERVAL, REFRESH_INTERVAL_CHOICES
 from mydba_tui.services.connections import ConnectionStat, fetch_connection_stats
+from mydba_tui.services.errors import DbError, ErrorCategory
 from mydba_tui.services.innodb_status import (
     HLL_ERROR,
     HLL_WARN,
@@ -80,6 +81,12 @@ from mydba_tui.services.transactions import (
 )
 from mydba_tui.services.users import USER_COLUMNS, UserAccount, fetch_users
 from mydba_tui.services.variables import fetch_variables
+from mydba_tui.ui.errors import (
+    error_markup,
+    notify_failure,
+    reconnect_hint,
+    report_view_error,
+)
 from mydba_tui.ui.screens.workspace import WorkspaceScreen
 from mydba_tui.ui.widgets import ConfirmDialog, StatusBar
 
@@ -268,7 +275,28 @@ def _render_hll_chart(
     )
 
 
-def _render_statement_history(history: list[StatementHistoryEntry] | None) -> Static:
+def _load_statement_history(
+    widget: object, conn_id: int
+) -> list[StatementHistoryEntry] | DbError | None:
+    """Fetch a connection's statement history for a detail modal.
+
+    Returns None when not connected, a DbError when the lookup failed (so the
+    modal can show why), otherwise the (possibly empty) list of statements.
+    """
+    from mydba_tui.connection import ConnectionResult
+
+    conn_result = getattr(getattr(widget, "app", None), "db_connection", None)
+    if conn_result is None or not isinstance(conn_result, ConnectionResult):
+        return None
+    try:
+        return fetch_statement_history(conn_result.connection, conn_id)
+    except Exception as exc:
+        return report_view_error(widget, exc, "administration.statement_history")
+
+
+def _render_statement_history(
+    history: list[StatementHistoryEntry] | DbError | None,
+) -> Static:
     """Render statement history as an aligned table inside a Static widget.
 
     Used by the detail modals (Transactions, InnoDB Locks, Metadata Locks) so
@@ -276,8 +304,8 @@ def _render_statement_history(history: list[StatementHistoryEntry] | None) -> St
     (rather than a DataTable widget) so it can be built directly in compose.
 
     Args:
-        history: The statements (most recent first), an empty list, or None
-            when statement history is unavailable/not connected.
+        history: The statements (most recent first), an empty list, a DbError
+            when the lookup failed, or None when not connected.
 
     Returns:
         A Static widget containing the rendered history or an explanatory note.
@@ -286,11 +314,10 @@ def _render_statement_history(history: list[StatementHistoryEntry] | None) -> St
 
     from mydba_tui.ui.mysql_highlight import highlight_mysql
 
+    if isinstance(history, DbError):
+        return Static(error_markup(history), classes="detail-sql")
     if history is None:
-        return Static(
-            "[dim]Unavailable — requires performance_schema statement history.[/dim]",
-            classes="detail-sql",
-        )
+        return Static("[dim]Not connected to a database.[/dim]", classes="detail-sql")
     if not history:
         return Static("[dim]No recent statements.[/dim]", classes="detail-sql")
 
@@ -302,6 +329,49 @@ def _render_statement_history(history: list[StatementHistoryEntry] | None) -> St
         duration = f"{entry.duration_ms:.1f} ms" if entry.duration_ms else "—"
         table.add_row(str(i), duration, highlight_mysql(entry.sql))
     return Static(table, classes="detail-sql")
+
+
+def _screen_is_visible(widget: object) -> bool:
+    """Return True if the widget's screen is the one the user is looking at.
+
+    Textual keeps timers running on installed screens that are no longer shown
+    (for example Monitoring after Esc, or Administration while the SQL Workspace
+    is open), so live timers must check this themselves. A screen counts as
+    visible when it is on the screen stack with only modal screens above it
+    (a detail modal over a tab still shows the tab behind it).
+    """
+    from textual.screen import ModalScreen
+    from textual.widget import Widget
+
+    if not isinstance(widget, Widget):
+        return True
+    try:
+        screen = widget if isinstance(widget, Screen) else widget.screen
+        stack = list(widget.app.screen_stack)
+    except Exception:
+        return True
+    if screen not in stack:
+        return False
+    above = stack[stack.index(screen) + 1 :]
+    return all(isinstance(s, ModalScreen) for s in above)
+
+
+def _can_poll(widget: object) -> bool:
+    """Return True if a live timer may query the server right now.
+
+    False while the widget's screen is hidden, while the connection is marked
+    lost, or while another thread (a running SQL Workspace statement) owns the
+    shared connection. Manual refresh (R) does not use this check.
+    """
+    from mydba_tui.connection import ConnectionResult
+
+    if not _screen_is_visible(widget):
+        return False
+    app = getattr(widget, "app", None)
+    if getattr(app, "connection_lost", False):
+        return False
+    conn_result = getattr(app, "db_connection", None)
+    return not (isinstance(conn_result, ConnectionResult) and conn_result.is_busy())
 
 
 def _view_is_active_tab(widget: object) -> bool:
@@ -406,7 +476,8 @@ class LiveTableView(Vertical):
     }
 
     LiveTableView .live-info {
-        height: 1;
+        height: auto;
+        max-height: 4;
         color: $text-muted;
         padding: 0 1;
     }
@@ -470,6 +541,8 @@ class LiveTableView(Vertical):
         self._live: bool = False
         self._filter: str = ""
         self._refresh_timer: Timer | None = None
+        # The last fetch failure, if the most recent load failed.
+        self._error: DbError | None = None
 
     # --- DOM helpers ---
 
@@ -551,6 +624,8 @@ class LiveTableView(Vertical):
         """
         if not self._live or not _view_is_active_tab(self):
             return
+        if not _can_poll(self):  # hidden screen, lost connection, or busy
+            return
         self.action_refresh()
 
     def action_refresh(self) -> None:
@@ -569,11 +644,53 @@ class LiveTableView(Vertical):
 
         try:
             items = self._fetch()
-        except Exception as e:
-            self._show_message(f"[red]Error: {e}[/red]")
+        except Exception as exc:
+            self._on_fetch_failed(exc)
             return
-
+        self._error = None
         self._render_table(items)
+
+    # Error categories where the data cannot be shown at all, so the table is
+    # cleared and a placeholder row says why (instead of looking empty/healthy).
+    _CLEARING_CATEGORIES = (ErrorCategory.ACCESS_DENIED, ErrorCategory.UNAVAILABLE)
+    _PLACEHOLDER_KEY = "__unavailable__"
+
+    def _on_fetch_failed(self, exc: BaseException) -> None:
+        """Handle a failed load through the shared error path.
+
+        A lost connection keeps the last rows visible (so they can still be read
+        or copied). Access and unavailable errors clear the table and show a
+        placeholder row. Other errors keep the rows and show the message.
+        """
+        err = report_view_error(self, exc, f"administration.{self.id_prefix}")
+        self._error = err
+        if err.category in self._CLEARING_CATEGORIES:
+            self._items = []
+        self._render_table(self._items)
+
+    def _stop_live(self) -> None:
+        """Turn live updates off (used on connection loss and by the toggle)."""
+        self._live = False
+        if self._refresh_timer is not None:
+            self._refresh_timer.stop()
+            self._refresh_timer = None
+
+    def _error_info_markup(self) -> str:
+        """Info-line markup for the current error, with the reconnect hint."""
+        assert self._error is not None
+        return error_markup(self._error, reconnect=reconnect_hint(self.screen))
+
+    def _add_placeholder_row(self, table: DataTable[Text]) -> None:
+        """Add the single 'unavailable' row shown instead of an empty table."""
+        assert self._error is not None
+        reason = self._error.short_reason()
+        if not table.columns:  # dynamic-column grids have none before the first load
+            table.add_column("Status", key="Status")
+        cells = [Text("") for _ in table.columns]
+        cells[0] = Text("unavailable", style="yellow")
+        if len(cells) > 1:
+            cells[1] = Text(reason, style="dim")
+        table.add_row(*cells, key=self._PLACEHOLDER_KEY)
 
     def _show_message(self, markup: str) -> None:
         """Show a message in the info line."""
@@ -599,6 +716,8 @@ class LiveTableView(Vertical):
                 table.move_cursor(row=restore_row)
             except Exception:
                 pass
+        elif self._error is not None and self._error.category in self._CLEARING_CATEGORIES:
+            self._add_placeholder_row(table)
 
         self._update_info(len(visible), len(items))
 
@@ -612,6 +731,9 @@ class LiveTableView(Vertical):
 
     def _update_info(self, shown: int, total: int) -> None:
         """Update the info line above the table."""
+        if self._error is not None:
+            self._show_message(self._error_info_markup())
+            return
         flags = []
         if self.supports_live:
             if self._live:
@@ -656,9 +778,7 @@ class LiveTableView(Vertical):
             self.action_refresh()  # refresh at once so the data is current
             self.notify(f"Live updates on — every {_current_interval(self.app)}s.")
         else:
-            if self._refresh_timer is not None:
-                self._refresh_timer.stop()
-                self._refresh_timer = None
+            self._stop_live()
             self._render_table(self._items)
             self.notify("Live updates off.")
 
@@ -856,7 +976,7 @@ class ProcessListView(LiveTableView):
         try:
             kill_session(conn_result.connection, process_id, query_only=query_only)
         except Exception as e:
-            self.notify(f"Kill failed: {e}", severity="error")
+            notify_failure(self, "Kill failed", e, "administration.kill")
             return
 
         what = "query" if query_only else "connection"
@@ -926,6 +1046,9 @@ class ConnectionsView(LiveTableView):
 
     def _update_info(self, shown: int, total: int) -> None:
         """Info line shows group counts plus total connections."""
+        if self._error is not None:
+            self._show_message(self._error_info_markup())
+            return
         visible: list[ConnectionStat] = self._visible_items()  # type: ignore[assignment]
         all_stats: list[ConnectionStat] = self._items  # type: ignore[assignment]
         total_conns = sum(s.count for s in all_stats)
@@ -1073,7 +1196,7 @@ class TransactionsView(LiveTableView):
         try:
             kill_session(conn_result.connection, conn_id, query_only=False)
         except Exception as e:
-            self.notify(f"Kill failed: {e}", severity="error")
+            notify_failure(self, "Kill failed", e, "administration.kill")
             return
 
         self.notify(f"Killed connection {conn_id}.")
@@ -1200,7 +1323,7 @@ class LocksView(LiveTableView):
         try:
             kill_session(conn_result.connection, conn_id, query_only=False)
         except Exception as e:
-            self.notify(f"Kill failed: {e}", severity="error")
+            notify_failure(self, "Kill failed", e, "administration.kill")
             return
 
         self.notify(f"Killed blocking connection {conn_id}.")
@@ -1320,7 +1443,7 @@ class MetadataLocksView(LiveTableView):
         try:
             kill_session(conn_result.connection, conn_id, query_only=False)
         except Exception as e:
-            self.notify(f"Kill failed: {e}", severity="error")
+            notify_failure(self, "Kill failed", e, "administration.kill")
             return
 
         self.notify(f"Killed blocking connection {conn_id}.")
@@ -1553,7 +1676,14 @@ class ReplicationView(Vertical):
         """Timer callback — fetch only when live and this tab is active."""
         if not self._live or not _view_is_active_tab(self):
             return
+        if not _can_poll(self):  # hidden screen, lost connection, or busy
+            return
         self.action_refresh()
+
+    def _stop_live(self) -> None:
+        """Turn live updates off (used on connection loss)."""
+        self._live = False
+        self._render_status_line()
 
     def action_toggle_live(self) -> None:
         """Turn live auto-refresh on or off."""
@@ -1619,8 +1749,14 @@ class ReplicationView(Vertical):
         server_info = getattr(self.app, "server_info", None)
         try:
             info = fetch_replication(conn_result.connection, server_info)
-        except Exception as e:
-            self.query_one("#repl-banner", Static).update(f"[red]Error: {e}[/red]")
+        except Exception as exc:
+            err = report_view_error(self, exc, "administration.replication")
+            self.query_one("#repl-banner", Static).update(
+                error_markup(err, reconnect=reconnect_hint(self.screen))
+            )
+            if err.category in (ErrorCategory.ACCESS_DENIED, ErrorCategory.UNAVAILABLE):
+                self.query_one("#repl-body", Static).update("")
+                self.query_one("#repl-lag", Static).display = False
             self._fetching = False
             return
 
@@ -1936,7 +2072,14 @@ class InnoDbStatusView(Vertical):
         """Timer callback — fetch only while live AND this tab is active."""
         if not self._live or not _view_is_active_tab(self):
             return
+        if not _can_poll(self):  # hidden screen, lost connection, or busy
+            return
         self.action_refresh()
+
+    def _stop_live(self) -> None:
+        """Turn live updates off (used on connection loss)."""
+        self._live = False
+        self._render_status_line()
 
     def action_toggle_live(self) -> None:
         """Turn live updates on or off."""
@@ -1989,8 +2132,11 @@ class InnoDbStatusView(Vertical):
             return
         try:
             status = fetch_innodb_status(conn_result.connection)
-        except Exception as e:  # fetch_innodb_status should not raise; be defensive
-            self.query_one("#ist-banner", Static).update(f"[red]Error: {rich_escape(str(e))}[/red]")
+        except Exception as exc:  # only a lost connection reaches here
+            err = report_view_error(self, exc, "administration.innodb_status")
+            self.query_one("#ist-banner", Static).update(
+                error_markup(err, reconnect=reconnect_hint(self.screen))
+            )
             self._fetching = False
             return
 
@@ -2258,7 +2404,8 @@ class KeyValueView(Vertical):
     }
 
     KeyValueView .kv-info {
-        height: 1;
+        height: auto;
+        max-height: 4;
         color: $text-muted;
         padding: 0 1;
     }
@@ -2367,10 +2514,14 @@ class KeyValueView(Vertical):
 
         try:
             rows = self._fetch(conn_result.connection)
-        except Exception as e:
-            info.update(f"[red]Error: {e}[/red]")
+        except Exception as exc:
+            err = report_view_error(self, exc, f"administration.{self.id_prefix}")
+            info.update(error_markup(err, reconnect=reconnect_hint(self.screen)))
+            if err.category in (ErrorCategory.ACCESS_DENIED, ErrorCategory.UNAVAILABLE):
+                self._rows = []
+                self._render_table()
+                info.update(error_markup(err, reconnect=reconnect_hint(self.screen)))
             return
-
         self._rows = rows
         self._render_table()
 
@@ -2657,18 +2808,13 @@ class _TransactionDetailScreen(ModalScreen[None]):
             yield Static("[bold]Statement history[/bold]", classes="detail-section")
             yield _render_statement_history(self._load_history())
 
-    def _load_history(self) -> list[StatementHistoryEntry] | None:
+    def _load_history(self) -> list[StatementHistoryEntry] | DbError | None:
         """Load statement history for the transaction's connection.
 
-        Returns None if not connected (so the modal can show an 'unavailable'
-        note), otherwise the (possibly empty) list of recent statements.
+        Returns None if not connected, a DbError if the lookup failed (shown
+        with the reason), otherwise the (possibly empty) recent statements.
         """
-        from mydba_tui.connection import ConnectionResult
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            return None
-        return fetch_statement_history(conn_result.connection, self._trx.conn_id)
+        return _load_statement_history(self, self._trx.conn_id)
 
     def action_close(self) -> None:
         """Dismiss the modal."""
@@ -2779,18 +2925,13 @@ class _LockDetailScreen(ModalScreen[None]):
             )
             yield _render_statement_history(self._load_blocking_history())
 
-    def _load_blocking_history(self) -> list[StatementHistoryEntry] | None:
+    def _load_blocking_history(self) -> list[StatementHistoryEntry] | DbError | None:
         """Load statement history for the blocking session.
 
-        Returns None if not connected (so the modal shows an 'unavailable'
-        note), otherwise the (possibly empty) list of recent statements.
+        Returns None if not connected, a DbError if the lookup failed (shown
+        with the reason), otherwise the (possibly empty) recent statements.
         """
-        from mydba_tui.connection import ConnectionResult
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            return None
-        return fetch_statement_history(conn_result.connection, self._lock.blocking_pid)
+        return _load_statement_history(self, self._lock.blocking_pid)
 
     def action_close(self) -> None:
         """Dismiss the modal."""
@@ -2888,18 +3029,13 @@ class _MetadataLockDetailScreen(ModalScreen[None]):
             )
             yield _render_statement_history(self._load_blocking_history())
 
-    def _load_blocking_history(self) -> list[StatementHistoryEntry] | None:
+    def _load_blocking_history(self) -> list[StatementHistoryEntry] | DbError | None:
         """Load statement history for the blocking session.
 
-        Returns None if not connected (so the modal shows an 'unavailable'
-        note), otherwise the (possibly empty) list of recent statements.
+        Returns None if not connected, a DbError if the lookup failed (shown
+        with the reason), otherwise the (possibly empty) recent statements.
         """
-        from mydba_tui.connection import ConnectionResult
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            return None
-        return fetch_statement_history(conn_result.connection, self._mdl.blocking_pid)
+        return _load_statement_history(self, self._mdl.blocking_pid)
 
     def action_close(self) -> None:
         """Dismiss the modal."""
@@ -2975,7 +3111,12 @@ class _UserDetailScreen(ModalScreen[None]):
             yield Static("\n".join(meta), id="detail-meta")
             yield Static("[bold]Grants[/bold]", classes="detail-section")
             grants = self._load_grants()
-            if grants is None:
+            if isinstance(grants, DbError):
+                yield Static(
+                    error_markup(grants, reconnect=reconnect_hint(self.app.screen)),
+                    classes="detail-sql",
+                )
+            elif grants is None:
                 yield Static(
                     "[dim]Unable to read grants for this account.[/dim]",
                     classes="detail-sql",
@@ -2986,10 +3127,11 @@ class _UserDetailScreen(ModalScreen[None]):
                 for grant in grants:
                     yield Static(highlight_mysql(grant), classes="detail-sql")
 
-    def _load_grants(self) -> list[str] | None:
+    def _load_grants(self) -> list[str] | DbError | None:
         """Fetch the account's grants on demand.
 
-        Returns None if not connected; otherwise the (possibly empty) grants.
+        Returns None if not connected, a DbError if the lookup failed (so the
+        modal can say why), otherwise the (possibly empty) grants.
         """
         from mydba_tui.connection import ConnectionResult
         from mydba_tui.services.users import fetch_user_grants
@@ -2997,7 +3139,10 @@ class _UserDetailScreen(ModalScreen[None]):
         conn_result = getattr(self.app, "db_connection", None)
         if conn_result is None or not isinstance(conn_result, ConnectionResult):
             return None
-        return fetch_user_grants(conn_result.connection, self._account.user, self._account.host)
+        try:
+            return fetch_user_grants(conn_result.connection, self._account.user, self._account.host)
+        except Exception as exc:
+            return report_view_error(self, exc, "administration.user_grants")
 
     def action_close(self) -> None:
         """Dismiss the modal."""
@@ -3144,16 +3289,6 @@ class PerfGridView(LiveTableView):
             self._table_columns = list(self._grid.columns)
         super()._render_table(items)
 
-    def _update_info(self, shown: int, total: int) -> None:
-        """Info line; note when the source view is unavailable."""
-        if not self._grid.available:
-            self._show_message(
-                "[yellow]Unavailable — this view needs the sys schema and "
-                "performance_schema (absent on MariaDB or when disabled).[/yellow]"
-            )
-            return
-        super()._update_info(shown, total)
-
     def _row_dict(self, item: object) -> dict[str, str]:
         """Map a row to a {column: value} dict using the grid's headers."""
         row: list[str] = item  # type: ignore[assignment]
@@ -3205,7 +3340,16 @@ class TopQueriesView(PerfGridView):
         conn_result = getattr(self.app, "db_connection", None)
         text = row.get("query", "")
         if digest and isinstance(conn_result, ConnectionResult):
-            sample = fetch_statement_digest_sample(conn_result.connection, digest)
+            try:
+                sample = fetch_statement_digest_sample(conn_result.connection, digest)
+            except Exception as exc:
+                notify_failure(
+                    self,
+                    "Could not read the statement sample",
+                    exc,
+                    "administration.performance.statement_sample",
+                )
+                sample = None
             if sample is not None:
                 text = sample.sample_text or sample.digest_text or text
 
@@ -3275,7 +3419,12 @@ class _StatementDetailScreen(ModalScreen[None]):
         sample = self._load_sample()
         with VerticalScroll(id="detail-container"):
             yield Static("Statement digest", id="detail-title")
-            if sample is None:
+            if isinstance(sample, DbError):
+                yield Static(
+                    error_markup(sample, reconnect=reconnect_hint(self.app.screen)),
+                    classes="detail-sql",
+                )
+            if sample is None or isinstance(sample, DbError):
                 meta = f"[bold]Digest:[/bold] {_meta_value(self._digest)}"
                 yield Static(meta, classes="detail-sql")
                 yield Static("[bold]Normalized[/bold]", classes="detail-section")
@@ -3300,14 +3449,21 @@ class _StatementDetailScreen(ModalScreen[None]):
             else:
                 yield Static("[dim]No sample captured.[/dim]", classes="detail-sql")
 
-    def _load_sample(self) -> StatementDigestSample | None:
-        """Fetch the digest's full text and sample on demand (best-effort)."""
+    def _load_sample(self) -> StatementDigestSample | DbError | None:
+        """Fetch the digest's full text and sample on demand.
+
+        Returns None when there is nothing to fetch, a DbError when the lookup
+        failed (shown above the fallback text), otherwise the sample.
+        """
         from mydba_tui.connection import ConnectionResult
 
         conn_result = getattr(self.app, "db_connection", None)
         if not self._digest or not isinstance(conn_result, ConnectionResult):
             return None
-        return fetch_statement_digest_sample(conn_result.connection, self._digest)
+        try:
+            return fetch_statement_digest_sample(conn_result.connection, self._digest)
+        except Exception as exc:
+            return report_view_error(self, exc, "administration.performance.statement_sample")
 
     def action_close(self) -> None:
         """Dismiss the modal."""
@@ -3338,15 +3494,11 @@ def _render_grid_table(grid: GridData) -> Static:
     """Render a GridData as an aligned Rich table inside a Static.
 
     Used inside detail modals so a breakdown view is shown compactly without a
-    full DataTable widget. Explains empty/unavailable results.
+    full DataTable widget. Explains empty results; failures are shown by the
+    caller (``_BreakdownDetailScreen``) with the shared error format.
     """
     from rich.table import Table
 
-    if not grid.available:
-        return Static(
-            "[dim]Unavailable — needs the sys schema and performance_schema.[/dim]",
-            classes="detail-sql",
-        )
     if grid.empty:
         return Static("[dim]No data.[/dim]", classes="detail-sql")
 
@@ -3420,15 +3572,26 @@ class _BreakdownDetailScreen(ModalScreen[None]):
             with TabbedContent(id="detail-tabs"):
                 for i, spec in enumerate(self._specs):
                     with TabPane(spec.label, id=f"detail-bd-{i}"):
-                        yield _render_grid_table(self._fetch(spec))
+                        yield self._render_breakdown(spec)
+
+    def _render_breakdown(self, spec: _BreakdownSpec) -> Static:
+        """Render one breakdown, or the reason it could not be read."""
+        from mydba_tui.connection import ConnectionResult
+
+        if not isinstance(getattr(self.app, "db_connection", None), ConnectionResult):
+            return Static("[dim]Not connected to a database.[/dim]", classes="detail-sql")
+        try:
+            return _render_grid_table(self._fetch(spec))
+        except Exception as exc:
+            err = report_view_error(self, exc, spec.source)
+            return Static(
+                error_markup(err, reconnect=reconnect_hint(self.app.screen)),
+                classes="detail-sql",
+            )
 
     def _fetch(self, spec: _BreakdownSpec) -> GridData:
         """Run one breakdown (keyed to the subject) or global context view."""
-        from mydba_tui.connection import ConnectionResult
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if not isinstance(conn_result, ConnectionResult):
-            return GridData(columns=[], rows=[], available=False)
+        conn_result = self.app.db_connection  # type: ignore[attr-defined]
         if spec.keyed:
             return fetch_breakdown(conn_result.connection, spec.sql_file, self._params, spec.source)
         return fetch_view(conn_result.connection, spec.sql_file, spec.source)
@@ -3823,6 +3986,7 @@ class AdministrationScreen(Screen[None]):
     """Administration — tabbed operational views (Process List, Variables, ...)."""
 
     BINDINGS = [
+        Binding("x", "reconnect", "Reconnect", key_display="X"),
         Binding("escape", "go_back", "Back", key_display="Esc"),
         Binding("f10", "quit", "Exit", key_display="F10"),
     ]
@@ -3914,6 +4078,34 @@ class AdministrationScreen(Screen[None]):
         status = getattr(self.app, "connection_status", "")
         if status:
             self.query_one("#status-bar", StatusBar).status_text = status
+
+    def action_reconnect(self) -> None:
+        """Reconnect to the current profile (same action as in the browser)."""
+        self.app.reconnect()  # type: ignore[attr-defined]
+
+    def reload_after_reconnect(self) -> None:
+        """Reload the visible tab's views after a successful reconnect.
+
+        Only the active tab queries the server (and, for Performance, only its
+        active sub-tab), matching the rest of Administration.
+        """
+        try:
+            pane = self.query_one("#admin-tabs", TabbedContent).active_pane
+        except Exception:
+            return
+        if pane is None:
+            return
+        scope = pane
+        perf = list(pane.walk_children(PerformanceView))
+        if perf:
+            sub = perf[0].query_one("#perf-tabs", TabbedContent).active_pane
+            if sub is None:
+                return
+            scope = sub
+        for view in scope.walk_children():
+            if isinstance(view, (LiveTableView, KeyValueView, ReplicationView, InnoDbStatusView)):
+                view.action_refresh()
+        self._sync_status_bar()
 
     def action_go_back(self) -> None:
         """Return to the object browser."""

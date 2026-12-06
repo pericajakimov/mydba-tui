@@ -36,6 +36,15 @@ intermediate changes made on the way; that history is in git.
 
 ### Changed
 
+- Returning to the Object Browser from another screen is instant: it no longer
+  clears the tree and content or queries on the UI thread. The schema list is
+  merged in the background, and the dependency graph is built once per
+  connection on a worker thread (not on every return). `R` reloads the tree and
+  rebuilds the graph.
+- Server detection at connect runs on the connect worker, so the interface does
+  not freeze after connecting.
+- Administration loads only the tab that is shown; before, opening it started
+  loads for every tab at once.
 - The `app.log` line format now includes the run id and thread name.
 - The `log_level` comment in `settings.yaml` describes what each level records.
 

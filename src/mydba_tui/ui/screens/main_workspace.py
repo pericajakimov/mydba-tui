@@ -8,6 +8,7 @@ tabbed metadata/content area on the right.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from textual.app import ComposeResult
@@ -20,11 +21,14 @@ from textual.widgets.tree import TreeNode
 from mydba_tui.logging import log_error
 from mydba_tui.logging.nav import LoggedScreen, log_tab_shown
 from mydba_tui.logging.timing import timed
+from mydba_tui.services.browser import get_schemas
 from mydba_tui.services.errors import DbError, ErrorCategory, classify
+from mydba_tui.ui.background import BackgroundLoad
 from mydba_tui.ui.errors import error_markup, notify_failure, reconnect_hint, report_view_error
 from mydba_tui.ui.widgets import StatusBar
 
-# Object Browser loads run on the UI thread over the UI connection.
+# Object Browser metadata loads (tables, DDL, ...) still run on the UI thread over the
+# UI connection; the schema list and the dependency graph run in the background.
 _UI_ROLE = "ui"
 
 
@@ -124,6 +128,15 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
         self._table_grants_error: DbError | None = None
         # Dependency graph (schema-wide, persists across table selections)
         self._dep_graph: Any = None
+        # Background reads (Monitoring connection, worker thread). The "epoch" is the
+        # ConnectionSet a piece of data belongs to: a new set (connect, reconnect)
+        # reloads everything, the same set only merges the schema list.
+        self._tree_epoch: object | None = None
+        self._graph_epoch: object | None = None
+        self._dep_state: str = "idle"  # idle, building, ready, error
+        self._dep_error: DbError | None = None
+        self._schema_load: BackgroundLoad[list[str]] = BackgroundLoad(self, "browser.schemas")
+        self._graph_load: BackgroundLoad[Any] = BackgroundLoad(self, "browser.dependency_graph")
 
     def compose(self) -> ComposeResult:
         """Build the split-pane layout."""
@@ -141,18 +154,63 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
         yield Footer()
 
     def on_mount(self) -> None:
-        """Load schemas into the tree on mount."""
+        """Focus the tree; the data loads when the screen is first shown (resume)."""
         self._sync_status_bar()
-        self._load_schemas()
-        self._build_dependency_graph()
         self.query_one("#browser-tree", Tree).focus()
 
     def on_screen_resume(self) -> None:
-        """Update status bar and reload schemas when returning to this screen."""
+        """Show the screen: load or refresh in the background, never on the UI thread."""
+        self._refresh_on_show()
+
+    def _connection_set(self) -> object | None:
+        """The current ConnectionSet (the epoch), or None when not connected."""
+        if getattr(self.app, "db_connection", None) is None:
+            return None
+        return getattr(self.app, "connections", None)
+
+    def _refresh_on_show(self) -> None:
+        """Bring the tree and the dependency graph up to date, in the background.
+
+        A new connection set (first show, connect, reconnect) reloads the tree and
+        resets the content. An ordinary return leaves the tree and content as they
+        are and only merges the schema list when it changed. The graph is built
+        once per set.
+        """
         self._sync_status_bar()
-        self._load_schemas()
+        epoch = self._connection_set()
+        if epoch is None:
+            return
+        if epoch is not self._tree_epoch:
+            self._full_reload(epoch)
+        else:
+            self._schema_load.start(
+                get_schemas,
+                self._merge_schemas,
+                self._on_schemas_failed,
+                rows=len,
+                fallback_ui_connection=True,
+            )
+        if epoch is not self._graph_epoch:
+            self._start_graph_build(manual=False)
+
+    def _full_reload(self, epoch: object) -> None:
+        """Clear the tree and content and load the schema list in the background."""
+        self._tree_epoch = epoch
         self._reset_content_panel()
-        self._build_dependency_graph()
+        tree = self.query_one("#browser-tree", Tree)
+        tree.clear()
+        tree.root.expand()
+        tree.root.add_leaf("Loading schemas ...")
+        started = self._schema_load.start(
+            get_schemas,
+            self._fill_tree,
+            self._on_schemas_failed,
+            rows=len,
+            fallback_ui_connection=True,
+        )
+        if not started:
+            tree.clear()
+            tree.root.add_leaf("Not connected")
 
     def _sync_status_bar(self) -> None:
         """Sync status bar with current connection state."""
@@ -187,30 +245,62 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
             )
         )
 
-    def _load_schemas(self) -> None:
-        """Load schema list from the database into the tree."""
-        from mydba_tui.connection import ConnectionResult
-        from mydba_tui.services.browser import get_schemas
+    def _add_schema_node(self, schema: str, **position: Any) -> TreeNode[Any]:
+        """Add one schema node to the tree root and return it."""
+        tree = self.query_one("#browser-tree", Tree)
+        node = tree.root.add(
+            schema, data={"type": "schema", "name": schema, "loaded": False}, **position
+        )
+        node.allow_expand = True
+        return node
 
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            return
-
-        try:
-            with timed("browser.schemas", _UI_ROLE) as load:
-                schemas = get_schemas(conn_result.connection)
-                load.rows = len(schemas)
-        except Exception as exc:
-            notify_failure(self, "Failed to load schemas", exc, "browser.schemas")
-            return
-
+    def _fill_tree(self, schemas: list[str]) -> None:
+        """Replace the tree's content with the schema list (full reload; UI thread)."""
+        if self._connection_set() is not self._tree_epoch:
+            return  # an answer for a connection that is gone
         tree = self.query_one("#browser-tree", Tree)
         tree.clear()
         tree.root.expand()
-
         for schema in schemas:
-            node = tree.root.add(schema, data={"type": "schema", "name": schema, "loaded": False})
-            node.allow_expand = True
+            self._add_schema_node(schema)
+
+    def _merge_schemas(self, schemas: list[str]) -> None:
+        """Update the schema list in place: expanded nodes and their children stay."""
+        if self._connection_set() is not self._tree_epoch:
+            return
+        tree = self.query_one("#browser-tree", Tree)
+        existing = {
+            node.data["name"]: node
+            for node in tree.root.children
+            if isinstance(node.data, dict) and node.data.get("type") == "schema"
+        }
+        if not existing:
+            self._fill_tree(schemas)  # an earlier load failed or the list was empty
+            return
+        if list(existing) == schemas:
+            return
+        for gone_name, gone in existing.items():
+            if gone_name not in schemas:
+                gone.remove()
+        if self._selected_schema and self._selected_schema not in schemas:
+            self._reset_content_panel()
+        previous: TreeNode[Any] | None = None
+        for name in schemas:
+            node = existing.get(name)
+            if node is None:
+                if previous is None:
+                    node = self._add_schema_node(name, before=0)
+                else:
+                    node = self._add_schema_node(name, after=previous)
+            previous = node
+
+    def _on_schemas_failed(self, exc: BaseException) -> None:
+        """The schema list could not be loaded (UI thread)."""
+        tree = self.query_one("#browser-tree", Tree)
+        if not any(isinstance(n.data, dict) for n in tree.root.children):
+            tree.clear()
+            tree.root.add_leaf("Could not load schemas (R to retry)")
+        notify_failure(self, "Failed to load schemas", exc, "browser.schemas")
 
     def on_tree_node_expanded(self, event: Tree.NodeExpanded[object]) -> None:
         """Handle expansion of a tree node — lazy load children."""
@@ -878,11 +968,16 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
             return
 
         if not isinstance(graph, DependencyGraph):
-            self._update_tab(
-                "tab-deps",
-                "[dim]Dependency graph not built yet.\n\n"
-                "Use Refresh (r) to build the dependency graph.[/dim]",
-            )
+            if self._dep_state == "building":
+                text = "[dim]The dependency graph is being built ...\nIt will appear here.[/dim]"
+            elif self._dep_state == "error" and self._dep_error is not None:
+                text = (
+                    error_markup(self._dep_error)
+                    + "\n\n[dim]Press R to build the dependency graph again.[/dim]"
+                )
+            else:
+                text = "[dim]Dependency graph not built yet.\n\nUse Refresh (r) to build it.[/dim]"
+            self._update_tab("tab-deps", text)
             return
 
         # Find this object in the graph
@@ -1201,37 +1296,79 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
         self.app.reconnect()  # type: ignore[attr-defined]
 
     def reload_after_reconnect(self) -> None:
-        """Fully reload the object browser after a reconnect."""
-        self._sync_status_bar()
-        self._load_schemas()
-        self._reset_content_panel()
-        self._build_dependency_graph()
+        """Bring the browser up to date after a (re)connect or a restored connection.
+
+        A new connection set reloads the tree and rebuilds the graph (once, even if
+        the screen was also resumed); a restored connection of the same set only
+        merges the schema list.
+        """
+        self._refresh_on_show()
 
     def action_refresh(self) -> None:
-        """Rebuild the dependency graph without collapsing the object tree."""
-        self._build_dependency_graph()
+        """Reload the schema list and rebuild the dependency graph (in the background)."""
+        epoch = self._connection_set()
+        if epoch is None:
+            self.notify("Not connected to a database.", severity="warning")
+            return
+        self._full_reload(epoch)
+        self._start_graph_build(manual=True)
 
-    def _build_dependency_graph(self) -> None:
-        """Build (or rebuild) the dependency graph from all schemas."""
-        from mydba_tui.connection import ConnectionResult
+    def _start_graph_build(self, *, manual: bool) -> None:
+        """Build the dependency graph on a worker over the Monitoring connection.
+
+        At connect it is built in the background and only when a Monitoring
+        connection exists. ``R`` also falls back to the UI connection (the UI
+        answers "connection busy" to its own queries while the build holds it).
+        """
         from mydba_tui.services.dependencies import build_dependency_graph
 
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            return
+        epoch = self._connection_set()
+        self._graph_epoch = epoch
+        self._dep_graph = None
+        self._dep_error = None
+        started = self._graph_load.start(
+            build_dependency_graph,
+            lambda graph: self._on_graph_built(graph, epoch, manual),
+            lambda exc: self._on_graph_failed(exc, epoch),
+            rows=lambda graph: len(graph.objects),
+            fallback_ui_connection=manual,
+        )
+        if started:
+            self._dep_state = "building"
+            if manual:
+                self.notify("Building dependency graph...", severity="information")
+        else:
+            self._dep_state = "idle"
+            logging.getLogger("mydba.load").debug("Graph build skipped: no background connection")
+        self._render_dependencies_if_shown()
 
-        self.notify("Building dependency graph...", severity="information")
-
-        try:
-            self._dep_graph = build_dependency_graph(conn_result.connection)
-            dep_count = sum(len(v) for v in self._dep_graph.forward.values())
+    def _on_graph_built(self, graph: Any, epoch: object | None, manual: bool) -> None:
+        """The graph is ready (UI thread)."""
+        if epoch is not self._connection_set():
+            return  # built for a connection that is gone
+        self._dep_graph = graph
+        self._dep_state = "ready"
+        if manual:
+            dep_count = sum(len(v) for v in graph.forward.values())
             self.notify(
-                f"Dependency graph built: {len(self._dep_graph.objects)} objects, "
-                f"{dep_count} dependencies.",
+                f"Dependency graph built: {len(graph.objects)} objects, {dep_count} dependencies.",
                 severity="information",
             )
-        except Exception as exc:
-            notify_failure(self, "Failed to build dependency graph", exc, "browser.dependencies")
+        self._render_dependencies_if_shown()
+
+    def _on_graph_failed(self, exc: BaseException, epoch: object | None) -> None:
+        """The graph build failed (UI thread); the rest of the browser keeps working."""
+        if epoch is not self._connection_set():
+            return
+        self._dep_state = "error"
+        self._dep_error = classify(exc, "browser.dependencies")
+        notify_failure(self, "Failed to build dependency graph", exc, "browser.dependencies")
+        self._render_dependencies_if_shown()
+
+    def _render_dependencies_if_shown(self) -> None:
+        """Redraw the Dependencies tab (when an object with that tab is selected)."""
+        if self._selected_schema and self._selected_object:
+            self._render_dependencies_tab()
 
     # --- View metadata loading and rendering ---
 

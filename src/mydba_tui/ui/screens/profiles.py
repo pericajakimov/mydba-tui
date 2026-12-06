@@ -364,24 +364,25 @@ class ProfilesScreen(LoggedScreen, ModalScreen[None]):
         """Background worker that performs the actual connection."""
         from mysql.connector.errors import Error as MySQLError
 
-        from mydba_tui.connection import ConnectionSet
-
         try:
             with worker_span("profiles.connect"):
-                result = ConnectionSet.open(profile, password)
+                # Opens the connections and detects the server here, off the UI thread.
+                result, info = self.app.open_and_detect(profile, password)  # type: ignore[attr-defined]
         except MySQLError as e:
             # Schedule UI update on the main thread
             self.app.call_from_thread(self._on_connect_failure, profile, e)
             return
 
-        self.app.call_from_thread(self._on_connect_success, profile, result)
+        self.app.call_from_thread(self._on_connect_success, profile, result, info)
 
-    def _on_connect_success(self, profile: Profile, cset: ConnectionSet) -> None:
+    def _on_connect_success(
+        self, profile: Profile, cset: ConnectionSet, info: ServerInfo | None
+    ) -> None:
         """Handle successful connection (called on main thread)."""
         # Centralized: closes the old connections, sets shared state, builds
         # status, starts the reconnect supervisor, and rotates the session log
         # if the profile changed.
-        self.app.apply_connection(profile, cset)  # type: ignore[attr-defined]
+        self.app.apply_connection(profile, cset, info)  # type: ignore[attr-defined]
         self.notify(f"Connected to {profile.name}", severity="information")
 
         # Pop profiles screen — workspace underneath will refresh

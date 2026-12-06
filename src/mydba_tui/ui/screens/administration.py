@@ -88,6 +88,7 @@ from mydba_tui.services.transactions import (
 )
 from mydba_tui.services.users import USER_COLUMNS, UserAccount, fetch_users
 from mydba_tui.services.variables import fetch_variables
+from mydba_tui.ui.background import background_connection
 from mydba_tui.ui.errors import (
     error_markup,
     notify_failure,
@@ -363,23 +364,7 @@ def _screen_is_visible(widget: object) -> bool:
     return all(isinstance(s, ModalScreen) for s in above)
 
 
-def _background_connection(app: object) -> Any:
-    """The Monitoring (background) connection when it can take a load, else None.
-
-    Administration loads run there on a worker thread (ADR-0008), so the UI never
-    waits on a query. It is None when there is no Monitoring connection (refused
-    or given up) or while it is being reconnected; loads then fall back to the UI
-    connection on the UI thread.
-    """
-    from mydba_tui.connection import ConnectionResult, ConnectionRole
-
-    conn = getattr(app, "monitoring_connection", None)
-    if not isinstance(conn, ConnectionResult):
-        return None
-    is_lost = getattr(app, "is_lost", None)
-    if callable(is_lost) and is_lost(ConnectionRole.MONITORING):
-        return None
-    return conn
+_background_connection = background_connection
 
 
 def _can_poll(widget: object) -> bool:
@@ -475,9 +460,19 @@ def _start_load(
         if view.is_attached:
             callback(payload)
 
+    def skip(_: Any) -> None:
+        """Nothing to hand over: the view was hidden while the load waited."""
+
     def work() -> None:
         try:
             with conn.guard.hold():
+                # ``_wanted`` is a plain bool set on the UI thread when a tab is
+                # shown or hidden. A load that waited for the guard and whose tab
+                # was left meanwhile is not worth the round trips; the tab loads
+                # again when it is shown (its data is still empty).
+                if not getattr(view, "_wanted", True):
+                    app.call_from_thread(finish, skip, None)
+                    return
                 result = timed_fetch()
         except Exception as exc:
             app.call_from_thread(finish, on_fail, exc)
@@ -598,6 +593,23 @@ def _view_is_active_tab(widget: object) -> bool:
     if not isinstance(tabbed, TabbedContent):
         return True
     return tabbed.active == pane.id
+
+
+def _shown_in_tabs(widget: object) -> bool:
+    """True when every tab pane around the widget is the active one (nested tabs too)."""
+    from textual.widget import Widget
+    from textual.widgets import TabbedContent, TabPane
+
+    node = widget.parent if isinstance(widget, Widget) else None
+    while node is not None:
+        if isinstance(node, TabPane):
+            tabbed = node.parent
+            while tabbed is not None and not isinstance(tabbed, TabbedContent):
+                tabbed = tabbed.parent
+            if isinstance(tabbed, TabbedContent) and tabbed.active != node.id:
+                return False
+        node = node.parent
+    return True
 
 
 def _build_workspace_snippet(proc: ProcessRow) -> str:
@@ -770,20 +782,18 @@ class LiveTableView(Vertical):
         yield Input(placeholder=self.filter_placeholder, id=self._filter_id, classes="live-filter")
 
     def on_mount(self) -> None:
-        """Set up the table columns and load the data once.
+        """Set up the table columns. The data loads when the tab is first shown.
 
-        Live updates are opt-in (L) and off by default, so we do not query on a
-        timer here — the tab simply loads its data once. The refresh timer is
-        created only when the user enables live updates.
+        The first load is started by ``refresh_data()``, called by the screen's
+        tab handler for the shown tab only. Loading here would start a load for
+        every tab at once (all panes are mounted together), and Textual runs this
+        handler for subclasses too, even when they define their own. Live updates
+        are opt-in (L); the refresh timer is created only then.
         """
         table = self.query_one(f"#{self._table_id}", DataTable)
         for index, col in enumerate(self.columns):
             # Keys are positional: the icon columns share the same (blank) header.
             table.add_column(col, key=f"c{index}")
-
-        # First load is deferred so the tab paints (with a "Loading…" note)
-        # before the query runs — on a busy server the query can take a moment.
-        self._load_deferred()
 
     def _start_timer(self) -> None:
         """(Re)start the live-update timer at the current interval."""
@@ -803,11 +813,10 @@ class LiveTableView(Vertical):
         self._load_deferred()
 
     def _load_deferred(self) -> None:
-        """Paint a loading note, then run the query on the next tick.
+        """Paint a loading note, then start the load on the next tick.
 
-        Keeps the DB query on the UI thread (the shared connection is not
-        thread-safe) while letting the tab paint first, so switching to a tab
-        never looks frozen while the first query runs.
+        The load itself runs on a worker thread (``_start_load``); the short delay
+        only lets the tab paint its "Loading…" note first.
         """
         if not self._items:
             self._show_message("[cyan]⟳ Loading…[/cyan]")
@@ -2714,11 +2723,10 @@ class KeyValueView(Vertical):
         )
 
     def on_mount(self) -> None:
-        """Set up the table columns and load once."""
+        """Set up the table columns; the data loads when the tab is first shown."""
         table = self.query_one(f"#{self._table_id}", DataTable)
         table.add_column(self.name_column, key="name")
         table.add_column(self.value_column, key="value")
-        self._load_deferred()
 
     def refresh_data(self) -> None:
         """Public hook to (re)load data when the tab is shown."""
@@ -4216,6 +4224,9 @@ class PerformanceView(Vertical):
         tab is the active Administration tab.
         """
         event.stop()
+        update = getattr(self.screen, "_update_wanted", None)
+        if callable(update):
+            update()
         if not _view_is_active_tab(self):
             return
         pane = event.tabbed_content.get_pane(event.tab)
@@ -4266,6 +4277,8 @@ class AdministrationScreen(LoggedScreen, Screen[None]):
     }
     """
 
+    _shown_once: bool = False
+
     def compose(self) -> ComposeResult:
         """Build the tabbed administration layout."""
         yield Header()
@@ -4300,8 +4313,33 @@ class AdministrationScreen(LoggedScreen, Screen[None]):
         self._sync_status_bar()
 
     def on_screen_resume(self) -> None:
-        """Sync status and refresh the active tab when returning."""
+        """Sync status; load the shown tab if it has no data yet (cheap when loaded)."""
         self._sync_status_bar()
+        self._update_wanted()
+        # The first resume is the open: the tab handler loads the first tab. A later
+        # resume loads a tab whose queued load was skipped while the screen was hidden.
+        if self._shown_once:
+            self.call_after_refresh(self._load_shown_tab)
+        self._shown_once = True
+
+    def on_screen_suspend(self) -> None:
+        """Hidden: queued loads for this screen's views are skipped."""
+        self._update_wanted(shown=False)
+
+    def _update_wanted(self, shown: bool = True) -> None:
+        """Mark which views are on a shown tab (read by the load workers)."""
+        for view in self.query("LiveTableView, KeyValueView, ReplicationView, InnoDbStatusView"):
+            view._wanted = shown and _shown_in_tabs(view)  # type: ignore[attr-defined]
+
+    def _load_shown_tab(self) -> None:
+        """Ask the views on the shown tab to load if they have no data yet."""
+        try:
+            tabs = self.query_one("#admin-tabs", TabbedContent)
+        except Exception:
+            return
+        pane = tabs.active_pane
+        if pane is not None:
+            self._refresh_pane(pane)
 
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         """Refresh the newly activated tab's data (respects each view's policy)."""
@@ -4309,6 +4347,11 @@ class AdministrationScreen(LoggedScreen, Screen[None]):
         if pane is None:
             return
         log_tab_shown(self, "administration", pane.id or "-")
+        self._update_wanted()
+        self._refresh_pane(pane)
+
+    def _refresh_pane(self, pane: Any) -> None:
+        """Run the shown pane's views' ``refresh_data`` (each decides if it must load)."""
         # The Performance tab manages its own sub-tabs; refresh only its active
         # sub-tab (and don't also match its inner grids via walk_children).
         perf = list(pane.walk_children(PerformanceView))

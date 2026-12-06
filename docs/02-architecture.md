@@ -351,7 +351,9 @@ Workspace connection behind the guard.
 ## Connection Use and Threads
 
 - The SQL Workspace runs statements on a worker thread over its own connection.
-- The UI thread uses the UI connection for browsing, detail views, kills, and autocomplete.
+- The UI thread uses the UI connection for browsing, detail views, kills, and autocomplete. (Moving the rest off the UI thread is the `ui-thread-free` spec.)
+- Server detection at connect runs on the connect worker, not on the UI thread.
+- The Object Browser's schema list refresh and the dependency graph build run on worker threads over the Monitoring connection (`ui/background.py`, `BackgroundLoad`: latest result wins, delivered to the UI thread). The UI thread cannot wait for a guard, so a long build on the UI connection would make every click answer "Connection busy".
 - A sampler thread and short-lived Administration data-load workers use the Monitoring connection; the sampler keeps Monitoring graphs filled whichever
   screen is shown.
 - The MySQL C driver crashes if two threads use one connection at once, so every

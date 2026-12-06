@@ -32,6 +32,9 @@ Aurora Reader over an SSH tunnel (run `a42176`, about 330 ms per statement):
   `dependencies.enum.*` queries (tables, views, procedures, functions,
   triggers, events, foreign keys), one after another on the UI connection.
   About 9 statements, about 3 seconds at 330 ms each.
+- Connecting also stalls the UI: `apply_connection` runs server detection on the
+  UI thread, 7 statements in a row (`server.detection@ui`), about 2.3 s; the UI
+  was frozen for 5.7 s after the connect (stall `total_ms=5715`).
 - Opening Administration started a load for every tab at once (15 loads: process
   list, connections, transactions, locks, metadata locks, users, variables,
   status, and all 8 Performance sub-tabs). They run in sequence on the one
@@ -67,6 +70,15 @@ Browser at once, so that the tool feels fast on any link.
 - WHEN the schema list is refreshed on resume THEN it SHALL run on a worker
   thread and update the tree when it arrives. The tree stays usable meanwhile.
   (Open question 1: whether to refresh on every resume or only after a change.)
+
+### 1b. Connecting does not freeze the UI
+
+- WHEN connections are adopted after a connect or reconnect THEN server
+  detection (`detect()`) SHALL run on the worker thread that opened the
+  connections (or another worker), and `apply_connection` SHALL receive the
+  finished `ServerInfo`. The UI thread SHALL NOT send a query.
+- The status bar SHALL show "connecting" until detection is done, then the full
+  text, as it does today.
 
 ### 2. The dependency graph is built once, off the UI thread
 
@@ -123,22 +135,23 @@ a time.
 - Caching graph data across runs (on disk).
 - A progress bar or spinner design beyond a "loading" text.
 
+## Relation to `ui-thread-free`
+
+This spec fixes the measured freezes (screen return, connect, Administration
+open). `ui-thread-free` (next) makes the rule general: the UI thread never runs
+a query, for every screen, with a shared loading-state mechanism and a detector.
+The loader this spec introduces for the graph and schema list is kept small so
+that spec can reuse it.
+
 ## Open Questions
 
-1. **Schema refresh on resume.** Today `_load_schemas` runs on every resume, so
-   a table created in the SQL Workspace shows up when you come back. Keep that,
-   but in the background (proposed), or refresh only on `R` and after a
-   statement in the Workspace that looks like DDL?
-2. **Which connection builds the graph?** The UI connection (it is idle while
-   the UI thread does nothing, but must be guarded), or the Monitoring
-   connection (already used by background loads; a long build delays
-   Administration loads). Proposed: the UI connection, worker thread, with its
-   guard.
-3. **Is the graph needed at start?** It is built when the Object Browser mounts.
-   Build lazily when the first dependency view opens, or keep building at
-   connect (in the background)? Proposed: at connect, in the background, so the
-   data is usually ready.
+(None. Answered 2026-12-06, see Decisions.)
 
 ## Decisions
 
-(None yet. Record them here when the open questions are answered.)
+| Date | Decision |
+|---|---|
+| 2026-12-06 | The schema list refreshes in the background on every resume; the tree stays usable meanwhile. |
+| 2026-12-06 | The dependency graph is built on a worker thread over the UI connection, with its guard. |
+| 2026-12-06 | The graph is built at connect, in the background, so it is usually ready. |
+| 2026-12-06 | Server detection at connect moves off the UI thread (story 1b), found in the Aurora run. |

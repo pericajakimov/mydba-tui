@@ -311,7 +311,7 @@ The Dependencies tab shows all database objects that reference the currently sel
 
 Dependencies are discovered by parsing SQL definitions with sqlglot (MySQL dialect) and building an in-memory dependency graph. This provides accurate results based on actual SQL syntax rather than simple text matching.
 
-The graph is built on demand via the Refresh action (`R` key), which also reloads the object browser tree. The graph covers all schemas visible in the browser and is cached in memory until the next refresh or reconnection.
+The graph is built in the background, once per connection: right after connecting (and after a reconnect), on a worker thread over the Monitoring connection, so the interface never waits for it. Going to another screen and back does not rebuild it. The Refresh action (`R` key) rebuilds it and reloads the object browser tree. The graph covers all schemas visible in the browser and is cached in memory until the next refresh or reconnection. Without a Monitoring connection (single-connection mode) the graph is built only on `R`.
 
 Displayed information:
 
@@ -324,7 +324,11 @@ Dependency sources:
 - SQL parsing of view definitions, procedure/function bodies, trigger actions, and event definitions
 - Foreign key relationships from metadata
 
-If the dependency graph has not been built yet, the tab displays a hint to use Refresh.
+While the graph is being built the tab says so and fills in when it is ready. If the build failed, the tab shows the error and "Press R to build again". If it was not started (no Monitoring connection), the tab displays a hint to use Refresh.
+
+## Returning to the browser
+
+Leaving the Object Browser (to the SQL Workspace, Administration, or Monitoring) and coming back does not reset it: the tree, the expanded nodes, and the selected object stay as they were. On return the schema list is re-read in the background and merged into the tree (new schemas appear, dropped ones disappear). Objects created in the SQL Workspace show in the object lists after `R` (or a reconnect), which reloads the tree. A new connection reloads everything.
 
 See `docs/19-dependencies.md` for the full design of the Dependency Analysis Engine.
 

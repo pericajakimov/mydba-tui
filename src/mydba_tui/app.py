@@ -393,17 +393,19 @@ class MyDBAApp(App[None]):
         """Open the three connections off the UI thread."""
         try:
             with worker_span("app.connect"):
-                cset = ConnectionSet.open(profile, password)
+                cset, info = self.open_and_detect(profile, password)
         except Exception as e:
             self.call_from_thread(
                 notify_failure, self, "Connection failed", e, "app.connect", mark_lost=False
             )
             return
-        self.call_from_thread(self._on_cli_connected, profile, cset)
+        self.call_from_thread(self._on_cli_connected, profile, cset, info)
 
-    def _on_cli_connected(self, profile: Profile, cset: ConnectionSet) -> None:
+    def _on_cli_connected(
+        self, profile: Profile, cset: ConnectionSet, info: ServerInfo | None
+    ) -> None:
         """Adopt the connections opened from the command line."""
-        self.apply_connection(profile, cset)
+        self.apply_connection(profile, cset, info)
         # Switch to main workspace
         self.pop_screen()  # Pop profiles if it's on top
         self._reload_visible_screen()
@@ -457,7 +459,32 @@ class MyDBAApp(App[None]):
         self.monitoring_connection = cset.monitoring
         self.sessions.set(cset.session_ids())
 
-    def apply_connection(self, profile: Profile, cset: ConnectionSet) -> None:
+    @staticmethod
+    def open_and_detect(profile: Profile, password: str) -> tuple[ConnectionSet, ServerInfo | None]:
+        """Open the connections and detect the server. Call from a worker thread only.
+
+        Detection sends several statements (7, one round trip each), so it must not
+        run on the UI thread. The result goes to ``apply_connection(server_info=...)``.
+
+        Raises:
+            Exception: The Workspace connection's error, as ``ConnectionSet.open``.
+        """
+        from mydba_tui.logging.timing import timed
+        from mydba_tui.server import detect
+
+        cset = ConnectionSet.open(profile, password)
+        tool = cset.tool_connection()
+        if tool is None:
+            return cset, None
+        with timed("server.detection", "ui"):
+            return cset, detect(tool.connection)
+
+    def apply_connection(
+        self,
+        profile: Profile,
+        cset: ConnectionSet,
+        server_info: ServerInfo | None = None,
+    ) -> None:
         """Apply freshly opened connections as the active ones.
 
         Closes any previous set (and its SSH tunnel) to avoid leaks, stops the
@@ -469,6 +496,8 @@ class MyDBAApp(App[None]):
         Args:
             profile: The connected profile.
             cset: The opened connections to adopt.
+            server_info: Detection result from ``open_and_detect`` (run on a worker).
+                When None, detection runs here, on the calling thread.
         """
         from mydba_tui.server import detect
         from mydba_tui.ui.screens.profiles import build_connection_status
@@ -497,7 +526,8 @@ class MyDBAApp(App[None]):
         self._sync_connections()
 
         tool = self.db_connection
-        server_info = detect(tool.connection) if tool is not None else None
+        if server_info is None and tool is not None:
+            server_info = detect(tool.connection)
         self.server_info = server_info
         if server_info is not None:
             self._status_base = build_connection_status(profile, server_info)
@@ -836,17 +866,19 @@ class MyDBAApp(App[None]):
         password = vault.reveal() if vault is not None else ""
         try:
             with worker_span("app.reconnect"):
-                cset = ConnectionSet.open(profile, password or profile.password)
+                cset, info = self.open_and_detect(profile, password or profile.password)
         except Exception as e:
             self.call_from_thread(
                 notify_failure, self, "Reconnect failed", e, "app.reconnect", mark_lost=False
             )
             return
-        self.call_from_thread(self._on_reconnect_success, profile, cset)
+        self.call_from_thread(self._on_reconnect_success, profile, cset, info)
 
-    def _on_reconnect_success(self, profile: Profile, cset: ConnectionSet) -> None:
+    def _on_reconnect_success(
+        self, profile: Profile, cset: ConnectionSet, info: ServerInfo | None
+    ) -> None:
         """Adopt the new connections and refresh visible screens."""
-        self.apply_connection(profile, cset)
+        self.apply_connection(profile, cset, info)
         log_event("Reconnect finished: profile=%s", profile.name)
         self.notify(
             f"Reconnected to {profile.name}. Your SQL session is new: transaction, session "

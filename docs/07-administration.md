@@ -85,7 +85,7 @@ once at any time, and `I` cycles the refresh interval through a fixed set of
 choices (5, 10, 30, 60 seconds; the choice is shared by every live tab and
 persisted to `refresh_interval`). While live, the cursor position is preserved
 across refreshes by session id, and the info line shows the live state and
-interval. Only the visible tab queries the server. Every load (first load, `R`, live refresh) runs on a background thread over the Monitoring connection, so it never blocks the interface; detail views and kills use the UI connection.
+interval. Only the visible tab queries the server: opening Administration loads the first tab only, and every other tab (and Performance sub-tab) loads the first time it is shown. A load that was queued for a tab you have already left is skipped, and runs when you come back to it. Every load (first load, `R`, live refresh) runs on a background thread over the Monitoring connection, so it never blocks the interface; detail views and kills use the UI connection.
 
 ## Filtering
 

@@ -74,9 +74,16 @@ interval, and not to hold the connection while I use Administration.
   status, binary logs) SHALL be sampled like the other Monitoring graphs (same
   tick, same interval), but only when the server is a replica or has replicas.
   WHEN the server is neither THEN the system SHALL NOT send any replication
-  statement during sampling. (Decision 2026-12-06.) How "is a replica" is
-  found, and how often it is re-checked (a server can become a replica), is
-  for the design; the check SHALL cost at most one round trip per check.
+  statement during sampling. (Decision 2026-12-06.) "Is a replica" is
+  **already known**: server detection at connect sets `ServerInfo.role` (shown
+  in the status bar): `replica` (replica status returned a row), `primary`
+  (replicas are listed), `reader` or `writer` (Aurora, from `innodb_read_only`),
+  or empty (standalone). Sampling SHALL use that value: replication reads run
+  only for `replica` and `primary`; for `reader`, `writer`, and standalone they
+  do not run. The value is refreshed on every connect and reconnect. No new
+  probe is added. (Aurora uses storage-level replication, so its replica
+  status is empty; an Aurora cluster with binary log replication enabled is an
+  open point for the design.)
 - The system SHALL choose the binary log statement from the server version
   and send only that one, never both and never expecting one to fail: MySQL
   8.0.x and older send `SHOW MASTER STATUS`; versions after 8.0 (8.2 and later,
@@ -100,6 +107,15 @@ interval, and not to hold the connection while I use Administration.
 
 ### 2. Administration views read what they need in fewer round trips
 
+- Server detection at connect SHALL send as few statements as possible. Today
+  it sends 7 in sequence (`@@version`, then one `SHOW GLOBAL VARIABLES LIKE ...`
+  each for `aurora_version`, `aurora_server_id`, `innodb_version`,
+  `wsrep_cluster_name`, `innodb_read_only`, then the session query), about 2.3 s
+  at 330 ms each. The variables SHALL be read with one `SHOW GLOBAL VARIABLES
+  WHERE Variable_name IN (...)`, and the version and session facts with one
+  `SELECT`, so detection takes two round trips. The role check SHALL use the
+  version-based statement rule above. The result (`ServerInfo`) SHALL be
+  identical.
 - Views whose load sends more than one statement (Replication, InnoDB Status)
   SHALL be reviewed, and where statements are independent they SHALL use the
   same technique as story 1, or the same cached probe result.
@@ -109,6 +125,13 @@ interval, and not to hold the connection while I use Administration.
 
 ### 3. Connecting sends fewer statements
 
+- The UI and Monitoring connections send three `SET SESSION` statements each
+  (`lock_wait_timeout`, `innodb_lock_wait_timeout`, `max_execution_time`, one
+  round trip each; seen in `sql.log` as `ui.setup`), so about 2 s of setup per
+  connection at 330 ms. They SHALL be sent in one round trip (a single `SET
+  SESSION a=.., b=..`, or connection options), keeping the per-variable
+  fallback when a server lacks one (for example `max_execution_time` on
+  MariaDB).
 - The session setup of a connection (`lock_wait_timeout`,
   `innodb_lock_wait_timeout`, and any other `SET SESSION` the tool sends) SHALL
   be one statement, or part of the connection options, not one round trip per
@@ -192,9 +215,9 @@ These are candidate techniques the design must compare, with measurements:
    the client, or read it from the connection's session-state information?
    Proposed: track it in the client for `USE` and fall back to the query only
    for statements the classifier cannot name.
-3. **How to detect "is a replica".** One cheap read at connect and again every
-   N minutes, or from a value already read each tick (for example a status
-   counter)? Design decides; must not cost a round trip per tick.
+3. ~~**How to detect "is a replica".**~~ Answered 2026-12-06: use
+   `ServerInfo.role` from detection at connect (already shown in the status
+   bar). Still open: an Aurora cluster with binary log replication enabled.
 
 ## Decisions
 
@@ -203,4 +226,5 @@ These are candidate techniques the design must compare, with measurements:
 | 2026-12-06 | Replication is sampled with the other Monitoring graphs, but only when the server is a replica or has replicas; otherwise no replication statement is sent. |
 | 2026-12-06 | The binary log, replica status, and replica list statements are chosen from the server version (8.0.x and older: `MASTER STATUS`, `REPLICA STATUS` from 8.0.22 else `SLAVE STATUS`, `SLAVE HOSTS`; later versions: `BINARY LOG STATUS`, `REPLICAS`). Only one is sent; no fallback by failing. |
 | 2026-12-06 | No parallel connect. Connections open in sequence as today. |
+| 2026-12-06 | "Is a replica" comes from `ServerInfo.role` (set at connect, shown in the status bar); no new probe. |
 | 2026-12-06 | The Aurora test can be repeated on request: the user starts it when asked, with `--log-level debug`. |

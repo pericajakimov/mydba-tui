@@ -61,6 +61,7 @@ order. Each becomes its own spec in `.kiro/specs/<name>/`. Items marked
 |---|---|---|---|---|
 | 1 | `app-logging` (user note) | Proper `app.log`: log in more detail what the app is working on (connections, screen changes, data loads, timings, errors). First, because it helps diagnose item 2 | `docs/12-security.md`, `docs/16-coding-standards.md` | M |
 | 2 | `workspace-exit-speed` (user note) | Going back to the Object Browser freezes the UI (the dependency graph and schema list are loaded on the UI thread on every resume: 0.4 s locally, 3.3 s over an SSH tunnel to Aurora); Administration opens 15 loads at once. Evidence from `app-logging` runs. Requirements drafted 2026-12-06 | `docs/06-object-browser.md`, `.kiro/specs/workspace-exit-speed/` | S-M |
+| 2a | `ui-thread-free` | The UI thread never sends a query; workers prepare the data, screens show loading or not-available states, a detector in `app.log` finds violations. Requirements drafted 2026-12-06 | `docs/02-architecture.md`, `.kiro/specs/ui-thread-free/` | M-L |
 | 2b | `remote-connection-speed` | Fewer round trips on slow links: combined Monitoring reads (one or two statements per tick instead of about 10), replication sampled only on replicas with version-based commands (no failing probes), one-statement session setup, no extra `SELECT DATABASE()` per run, `statements=N` in the log. Requirements drafted 2026-12-06 | `docs/10-monitoring.md`, `.kiro/specs/remote-connection-speed/` | M |
 | 3 | `keymap-review` (user note, merges old `terminal-compatible-keybindings`) | One review and one coherent plan for all key bindings in the SQL Workspace and the whole app. Keys must work in any terminal, without a list of supported terminals; some `Ctrl+Shift+` combinations (reconnect, format, export, save log) are not delivered by every terminal. The Workspace key set has grown messy (many `Ctrl+`, `Ctrl+Shift+`, and function keys with no clear scheme). Do it as one keymap, not key by key. Decide this before item 4 adds keys | `docs/04-navigation.md`, `docs/08-sql-workspace.md` | M |
 | 4 | `sql-editor-editing` (user note) | Standard editing in the SQL editor: undo, redo, cut, copy, paste, select all, and the like. Also a full-screen editor (no results) and a full-screen results view (no editor) | `docs/08-sql-workspace.md` | M |
@@ -110,10 +111,10 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-`app-logging` (0.9.0, backlog item 1): requirements approved 2026-12-06; design
-`workspace-exit-speed` (0.9.0, backlog item 2): requirements drafted 2026-12-06 in
-`.kiro/specs/workspace-exit-speed/`, waiting for the user's review. Then
-`design.md` and `tasks.md`.
+`ui-thread-free` (0.9.0, backlog item 2a): requirements drafted 2026-12-06 in
+`.kiro/specs/ui-thread-free/`, waiting for the user's review. Then `design.md` and
+`tasks.md`. The stalls still seen on Aurora (tree expansion, autocomplete, detail
+dialogs, sampler stop on exit) are its first targets.
 
 Queued after it: `remote-connection-speed` (requirements drafted and
 decisions recorded 2026-12-06).
@@ -122,6 +123,7 @@ decisions recorded 2026-12-06).
 
 | Spec | Finished | Notes |
 |---|---|---|
+| `workspace-exit-speed` | 2026-12-06 | Returning to the Object Browser no longer freezes the UI (3.3 s to 31-81 ms on Aurora over SSH): schema list merged and dependency graph built in the background (`ui/background.py`), server detection moved to the connect worker, Administration loads only the shown tab. `.kiro/specs/workspace-exit-speed/`. 750 tests. |
 | `app-logging` | 2026-12-06 | `app.log` with run id, thread, redaction, start and stop lines, `--log-level`, load and action timing, screen navigation timing, UI-thread stall watchdog; `.kiro/specs/app-logging/`. MDBA-0028. Checked on a local server and on Aurora over an SSH tunnel; the findings started `workspace-exit-speed` and `remote-connection-speed`. 725 tests. |
 | `connection-model` | 2026-12-06 | Three connections to one server (SQL Workspace, UI, Monitoring), background Monitoring sampling, Administration loading off the UI thread, auto-reconnect, `F9` cancel, session icons; `.kiro/specs/connection-model/`. ADR-0008, MDBA-0027. 689 tests. |
 | `error-handling-polish` | 2026-11-29 | Shared error classifier and format, lost-connection handling, unavailable vs. empty, working app log, connection guard after a segfault on concurrent use; `.kiro/specs/error-handling-polish/`. MDBA-0026. |

@@ -468,7 +468,7 @@ Present before this spec; the long statement only made it likely.
 exceptions in services), `docs/07-administration.md` (unavailable vs empty,
 reconnect key), `docs/04-navigation.md` (`X` on Administration and Monitoring),
 `README.md` key table, `ROADMAP.md` (Milestone 8 error handling), `CHANGELOG.md`,
-`docs/22-project-status.md`. No ADR: this is a convention, not an architecture
+`docs/21-project-status.md`. No ADR: this is a convention, not an architecture
 change. A decision-log entry (MDBA-0026) records "server messages are shown
 unchanged; hints are additive".
 

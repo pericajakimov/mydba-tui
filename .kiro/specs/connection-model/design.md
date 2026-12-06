@@ -415,7 +415,7 @@ is not used for cancel at all. Cancel is `F9`.
   `F10` are used) and, like `F5`, needs no special terminal support. This spec
   adds no new `Ctrl+Shift+` binding and leaves the existing ones as they are;
   the portability of those is a separate backlog item
-  (`terminal-compatible-keybindings`, see `docs/22-project-status.md`).
+  (`terminal-compatible-keybindings`, see `docs/21-project-status.md`).
 - `cancel_statement`:
   1. If no statement runs (`self._running` false): notify "No statement is
      running." and stop.
@@ -882,8 +882,8 @@ in part by ADR-0008" line on ADR-0002, `docs/02-architecture.md`,
 `04-navigation.md` (Multiple Sessions, Reconnect, the cancel key; remove the
 `Ctrl+C` interrupt claim), `05-connection-manager.md`, `07-administration.md`,
 `08-sql-workspace.md` (the old "Ctrl+C interrupts" section replaced),
-`10-monitoring.md`, `12-security.md`, `18-decision-log.md`, `README.md`,
-`ROADMAP.md`, `CHANGELOG.md`, and `docs/22-project-status.md`.
+`10-monitoring.md`, `12-security.md`, `17-decision-log.md`, `README.md`,
+`ROADMAP.md`, `CHANGELOG.md`, and `docs/21-project-status.md`.
 
 ## Decisions
 

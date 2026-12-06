@@ -326,7 +326,7 @@ Dependency sources:
 
 If the dependency graph has not been built yet, the tab displays a hint to use Refresh.
 
-See `docs/20-dependencies.md` for the full design of the Dependency Analysis Engine.
+See `docs/19-dependencies.md` for the full design of the Dependency Analysis Engine.
 
 ---
 

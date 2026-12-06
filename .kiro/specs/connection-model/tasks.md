@@ -219,7 +219,7 @@ written at close-out. Task 17 re-checks every doc against what was built.
     use of one connection.
   - Run `make format lint typecheck test`; fix everything.
   - Done when: all four pass; the test count and the result are recorded in
-    `docs/22-project-status.md`.
+    `docs/21-project-status.md`.
 - [x] 16. Manual checklist (you run `make all`; Kiro records findings)
   - Long statement: `SELECT SLEEP(60)` in the Workspace; browse the Object
     Browser, open Administration with Process List live on, and watch
@@ -249,12 +249,12 @@ written at close-out. Task 17 re-checks every doc against what was built.
 - [x] 17. Docs close-out (after you confirm)
   - Re-check every doc against the built behavior and fix drift: ADR-0008
     (status Accepted), `docs/adr/ADR-0002` status line, `docs/02`, `04`, `05`,
-    `07`, `08`, `10`, `12`, `13` if settings changed, `16`, `18`, `19`, `21`,
-    `README.md`, `ROADMAP.md`, `docs/22-project-status.md`.
+    `07`, `08`, `10`, `12`, `13` if settings changed, `16`, `17`, `18`, `20`,
+    `README.md`, `ROADMAP.md`, `docs/21-project-status.md`.
   - Write `CHANGELOG.md` entries under `[Unreleased]` (three connections,
     background Monitoring, Administration live refresh off the UI thread,
     `F9` cancel, session marking, auto-reconnect, single-connection mode,
     in-memory password handling).
   - Update the Active and Completed Specs sections of
-    `docs/22-project-status.md`; tick the boxes here.
+    `docs/21-project-status.md`; tick the boxes here.
   - Provide one commit message covering code and docs. Do not commit.

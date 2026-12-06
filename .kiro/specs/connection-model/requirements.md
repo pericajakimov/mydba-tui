@@ -272,8 +272,8 @@ without the password being easy to read from memory.
   marking, kill rules), `docs/08-sql-workspace.md` (session ID, `F9` cancel, leaving
   the Workspace during a run), `docs/10-monitoring.md` (background sampling),
   `docs/12-security.md` (password handling, Multiple Sessions),
-  `docs/18-decision-log.md`, `README.md`, `ROADMAP.md`, `CHANGELOG.md`,
-  `docs/22-project-status.md` (backlog item `monitoring-background-sampling`
+  `docs/17-decision-log.md`, `README.md`, `ROADMAP.md`, `CHANGELOG.md`,
+  `docs/21-project-status.md` (backlog item `monitoring-background-sampling`
   and Open Question 3 are covered by this spec).
 - Tests for: connection setup and each fallback, per-connection program names
   and limits, routing (which module uses which connection), autocomplete

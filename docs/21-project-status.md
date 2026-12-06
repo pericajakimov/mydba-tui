@@ -41,8 +41,8 @@ Milestone 8 (Polish) is partly done. The plan to 1.0 is in `ROADMAP.md`
   use `python -m`, so they work. Cleanest fix when convenient: delete `.venv`
   and run `make install-dev`.
 - **Single roadmap (2026-12-06):** `docs/17-roadmap.md` was merged into
-  `ROADMAP.md`, which is now the only roadmap. Note the gap at number 17 in
-  `docs/`.
+  `ROADMAP.md`, which is now the only roadmap. Docs 18 to 22 were renumbered to
+  17 to 21 to close the gap (decision log is `17`, project status is `21`).
 - **Release process:** when a release is cut, rename `[Unreleased]` in
   `CHANGELOG.md` to the version, add the compare links, bump the version in
   `pyproject.toml` and `src/mydba_tui/__init__.py`, update `ROADMAP.md`.
@@ -109,7 +109,9 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-None. Next in the backlog: `app-logging`.
+`app-logging` (0.9.0, backlog item 1): requirements drafted 2026-12-06 in
+`.kiro/specs/app-logging/requirements.md`, waiting for the user's review. Its
+open questions are listed at the end of that file.
 
 # Completed Specs
 
@@ -149,7 +151,7 @@ Record questions here instead of in chat. Answer them by editing this file.
 
 | Date | Decision |
 |---|---|
-| 2026-11-21 | Adopt Spec-Driven Development for features; small fixes stay in normal chat. See `docs/21-spec-driven-development.md`. |
+| 2026-11-21 | Adopt Spec-Driven Development for features; small fixes stay in normal chat. See `docs/20-spec-driven-development.md`. |
 | 2026-11-21 | Specs live in `.kiro/specs/<kebab-name>/`; project memory lives in the docs, not in chat. |
 | 2026-11-29 | Supported servers: MySQL 8.0, 8.4, 9.7+ (incl. 26.x), Percona and Aurora variants first-class; MySQL 5.7 and MariaDB best-effort. See MDBA-0024. |
 | 2026-11-29 | `connection-model` requirements: three connections (`mydba [sql workspace]`, `mydba [tui]`, `mydba [monitoring]`); the SQL Workspace shows its session ID; the tool's sessions are marked in the Process List and the lock and transaction tabs; UI and Monitoring reconnect automatically; background Monitoring sampling is part of the spec. |

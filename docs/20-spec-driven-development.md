@@ -7,7 +7,7 @@ Kiro Specs, and how to resume work after a long break or a new chat session.
 
 **Chat history is disposable. These documents are the memory.** Anything
 important (goals, decisions, open questions) must be written into a spec file or
-into `docs/22-project-status.md`, never left only in a conversation.
+into `docs/21-project-status.md`, never left only in a conversation.
 
 ---
 
@@ -49,7 +49,7 @@ write a spec.
 
 # Step-by-Step: Your First Spec
 
-1. **Pick a feature** from the backlog in `docs/22-project-status.md`.
+1. **Pick a feature** from the backlog in `docs/21-project-status.md`.
 2. **Start a new Spec session** in Kiro (choose the *Spec* session type rather
    than *Vibe*).
 3. **Describe the feature in a few sentences** and tell Kiro to read the
@@ -57,7 +57,7 @@ write a spec.
 
    > Create a spec for "InnoDB Status" in Administration. Read
    > `docs/07-administration.md` (section InnoDB Status) and
-   > `docs/22-project-status.md` first. Follow the existing Administration tab
+   > `docs/21-project-status.md` first. Follow the existing Administration tab
    > patterns.
 
 4. **Review `requirements.md`.** Edit it directly in the file, or tell Kiro
@@ -81,7 +81,7 @@ nothing.
 
 A new chat knows nothing. Open it and say:
 
-> Read `docs/22-project-status.md` and `.kiro/specs/<feature>/tasks.md`, then
+> Read `docs/21-project-status.md` and `.kiro/specs/<feature>/tasks.md`, then
 > continue with the next unchecked task.
 
 Always-on steering (`.kiro/steering/spec-context.md`) already points Kiro at the
@@ -93,8 +93,8 @@ Rules that keep this reliable:
   record.
 - **Record decisions in the spec**, in a `## Decisions` section at the bottom of
   `design.md` (or `requirements.md` for scope decisions). Architecture-level
-  decisions also go to `docs/18-decision-log.md` (append-only).
-- **Record open questions** in `docs/22-project-status.md` under *Open
+  decisions also go to `docs/17-decision-log.md` (append-only).
+- **Record open questions** in `docs/21-project-status.md` under *Open
   Questions*, not in chat.
 - **Changing your mind mid-way:** edit the spec file first, then ask Kiro to
   re-plan the remaining tasks. The file stays the source of truth.
@@ -156,7 +156,7 @@ spec that violates them:
 - One spec per feature. Do not grow a spec into a catch-all.
 - Finished specs stay in the repository as history. Mark them done at the top of
   `tasks.md` (`Status: Done, <date>`) and in the *Completed Specs* table in
-  `docs/22-project-status.md`.
+  `docs/21-project-status.md`.
 
 ---
 

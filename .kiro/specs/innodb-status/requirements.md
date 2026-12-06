@@ -146,7 +146,7 @@ I can run it or keep the output.
 ### 9. Documentation and tests
 
 - `docs/07-administration.md`, `README.md`, `ROADMAP.md`, and `CHANGELOG.md`
-  SHALL be updated to describe the tab, and `docs/22-project-status.md` SHALL
+  SHALL be updated to describe the tab, and `docs/21-project-status.md` SHALL
   mark Administration complete.
 - The service layer (parsing, thresholds, fallbacks) and the view bindings
   SHALL have tests, following the existing `tests/services` and

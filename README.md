@@ -57,7 +57,7 @@ First-class:
 - AWS Aurora MySQL, all variants
 
 Best-effort (connects and degrades gracefully, not tested or designed for): MySQL 5.7 and earlier, MariaDB.
-See [`docs/18-decision-log.md`](docs/18-decision-log.md) (MDBA-0024).
+See [`docs/17-decision-log.md`](docs/17-decision-log.md) (MDBA-0024).
 
 Development runs on macOS; deployment targets Ubuntu 24.04.
 
@@ -120,7 +120,7 @@ interval. The footer always shows the keys for the current screen.
 | [`docs/08-sql-workspace.md`](docs/08-sql-workspace.md) | SQL Workspace |
 | [`docs/10-monitoring.md`](docs/10-monitoring.md) | Monitoring |
 | [`docs/11-export-framework.md`](docs/11-export-framework.md) | Export framework |
-| [`docs/18-decision-log.md`](docs/18-decision-log.md) | Decisions |
+| [`docs/17-decision-log.md`](docs/17-decision-log.md) | Decisions |
 | [`ROADMAP.md`](ROADMAP.md), [`CHANGELOG.md`](CHANGELOG.md) | Roadmap and changes |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to contribute |
 

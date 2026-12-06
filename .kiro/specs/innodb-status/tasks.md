@@ -100,7 +100,7 @@ first-class. Do not add MySQL 5.7 or MariaDB specific code.
     user, counters disabled.
   - Add captured real status-text samples to the parser tests.
   - Record findings (formats that differ, anything unavailable on Aurora) in
-    `design.md` under Decisions, and as a note in `docs/22-project-status.md`
+    `design.md` under Decisions, and as a note in `docs/21-project-status.md`
     if a new open question arises.
   - Done when: each target has been checked or explicitly marked "not
     verified" in the spec.
@@ -111,7 +111,7 @@ first-class. Do not add MySQL 5.7 or MariaDB specific code.
 - [x] 9. Documentation close-out (R9)
   - Update `docs/07-administration.md` (InnoDB Status section: tab, keys,
     thresholds, sources, degradation, tab list), `README.md`, `ROADMAP.md`,
-    `CHANGELOG.md` (Unreleased > Added), and `docs/22-project-status.md`
+    `CHANGELOG.md` (Unreleased > Added), and `docs/21-project-status.md`
     (Administration "Done", spec moved to Completed Specs, Active Spec set to
     "None").
   - Mark this file `Status: Done, <date>`.

@@ -179,8 +179,8 @@ first-class. Do not add MySQL 5.7 or MariaDB specific code.
   - Update `docs/12-security.md`, `docs/13-configuration.md`,
     `docs/16-coding-standards.md`, `docs/07-administration.md`,
     `docs/04-navigation.md` (`X` on Administration and Monitoring), `README.md`
-    key table, `ROADMAP.md`, `CHANGELOG.md`, `docs/22-project-status.md`; add
-    MDBA-0026 to `docs/18-decision-log.md`.
+    key table, `ROADMAP.md`, `CHANGELOG.md`, `docs/21-project-status.md`; add
+    MDBA-0026 to `docs/17-decision-log.md`.
   - Mark this file `Status: Done, <date>`.
   - Run `make format lint typecheck test`.
   - Done when: docs match behavior and all gates pass. Kiro then proposes one

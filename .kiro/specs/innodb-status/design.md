@@ -413,7 +413,7 @@ Percona and Aurora; check the SQL log shows all tagged statements.
 
 `docs/07-administration.md` (expand the InnoDB Status section to describe the
 tab, keys, thresholds, sources, degradation), `README.md`, `ROADMAP.md`,
-`CHANGELOG.md` (Unreleased), `docs/22-project-status.md` (Administration done,
+`CHANGELOG.md` (Unreleased), `docs/21-project-status.md` (Administration done,
 spec moved to Completed). No ADR needed: no architecture-level decision.
 
 ## Decisions

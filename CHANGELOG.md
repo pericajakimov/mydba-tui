@@ -7,7 +7,7 @@ the project uses [Semantic Versioning](https://semver.org/) (see
 `docs/14-packaging.md`, Versioning).
 
 This file records what has been built. Planned work lives in
-[`ROADMAP.md`](ROADMAP.md) and the backlog in `docs/22-project-status.md`.
+[`ROADMAP.md`](ROADMAP.md) and the backlog in `docs/21-project-status.md`.
 
 `[Unreleased]` collects changes made since the last release. `[0.8.0]` is the
 first feature release: it describes the tool by module and does not list the
@@ -187,8 +187,8 @@ visible screen queries the server. All tabs are filterable (`/`).
   5.7 and MariaDB are best-effort.
 - MIT license (MDBA-0025).
 - `make all` runs format, lint, type check, and tests, then starts the app.
-- Spec-driven development with Kiro (`docs/21-spec-driven-development.md`) and a
-  living project status (`docs/22-project-status.md`).
+- Spec-driven development with Kiro (`docs/20-spec-driven-development.md`) and a
+  living project status (`docs/21-project-status.md`).
 
 ---
 

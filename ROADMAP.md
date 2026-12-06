@@ -5,8 +5,8 @@ and what each version needs before it is released.
 
 - What has been built, release by release: [`CHANGELOG.md`](CHANGELOG.md).
 - Current state, active spec, and the detailed backlog:
-  [`docs/22-project-status.md`](docs/22-project-status.md).
-- How features are specified and built: `docs/21-spec-driven-development.md`.
+  [`docs/21-project-status.md`](docs/21-project-status.md).
+- How features are specified and built: `docs/20-spec-driven-development.md`.
 
 ---
 
@@ -50,7 +50,7 @@ the server, and watch it live.
 
 Each version is a small set of specs. Order inside a version is the suggested
 build order. Versions and their content can be adjusted; changes are recorded in
-`docs/22-project-status.md`.
+`docs/21-project-status.md`.
 
 ## 0.9.0: Daily Use
 

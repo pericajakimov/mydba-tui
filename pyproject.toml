@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mydba-tui"
-version = "0.1.0"
+version = "0.8.0"
 description = "A keyboard-driven terminal MySQL database administration tool"
 readme = "README.md"
 requires-python = ">=3.12"

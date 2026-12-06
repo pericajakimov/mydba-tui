@@ -4,15 +4,16 @@
 > Keep it short and current. Update it whenever a spec starts, finishes, or a
 > decision is made.
 
-Last reviewed: 2026-11-29
+Last reviewed: 2026-12-06
 
 ---
 
 # Where We Stand
 
 `mydba` is a keyboard-first Textual TUI for professional MySQL DBAs.
-Milestones 1 to 7 are implemented. Milestone 8 (Polish) and the path to 1.0
-remain.
+**Version 0.8.0** (cut 2026-12-06). Milestones 1 to 7 are implemented and
+Milestone 8 (Polish) is partly done. The plan to 1.0 is in `ROADMAP.md`
+(versions 0.9.0, 0.10.0, 0.11.0, 0.12.0, then 1.0.0).
 
 | Area | State |
 |---|---|
@@ -23,57 +24,83 @@ remain.
 | Export Framework (10 formats, interactive and streaming) | Done |
 | Administration (Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication, Performance) | Done |
 | Monitoring (Overview, InnoDB, Throughput, Locks, Replication) | Done |
-| Polish | In progress: error handling (`error-handling-polish`) and the connection model (`connection-model`) done; next per the backlog |
+| Polish | Error handling and the connection model done; the rest is in the backlog below |
 
-## Health Snapshot (2026-11-21, test count updated 2026-11-29)
+## Health Snapshot
 
-- 79 source files, about 17.7k lines of Python; 44 test files (as of 2026-11-21).
-- `ruff check`: pass. `mypy src`: pass. `pytest`: 438 passed on 2026-11-21;
-  567 passed after `innodb-status` and `error-handling-polish`; 689 passed after
-  `connection-model` (2026-12-06).
-- Working tree clean; last commit `8dd7578` (monitoring dashboard).
-- Version in `pyproject.toml` is still `0.1.0`; the only git tag is `v0.1.0`.
-  All work since then sits under `[Unreleased]` in `CHANGELOG.md`.
+- `pytest`: 689 passed after `connection-model` (2026-12-06).
+- Version `0.8.0` in `pyproject.toml` and `src/mydba_tui/__init__.py`. The git
+  tag `v0.8.0` is created by the user when committing the release.
+- Release 0.8.0 contents are in `CHANGELOG.md`; new work goes under
+  `[Unreleased]`.
 
 ## Known Housekeeping
 
-- **Venv path (fixed 2026-11-21):** the project was moved from
-  `~/Development/github/mydba-tui`; the `.venv` console scripts
-  (`.venv/bin/pytest`, `mypy`, `ruff`) still have the old path in their
-  shebang. The editable install was refreshed, and tools work with
-  `.venv/bin/python -m pytest` and `-m mypy`. The `make` targets already use
-  `python -m`, so they work. Cleanest fix when convenient: delete `.venv` and
-  run `make install-dev`.
-- **CHANGELOG (reworked 2026-11-29):** the planned `0.1.0` to `1.0.0` sections
-  were removed (planned work lives in `ROADMAP.md`); `[0.1.0]` now records the
-  real 2026-07-17 skeleton tag; `[Unreleased]` describes the current feature
-  set by module. When a release is cut, rename `[Unreleased]` to the version
-  and add the compare link.
-- **Docs vs reality:** `docs/17-roadmap.md` still lists "Version 0.x" steps that map to
-  finished milestones. Align when the next release is cut.
+- **Venv path:** the `.venv` console scripts (`.venv/bin/pytest`, `mypy`,
+  `ruff`) still have the old project path in their shebang. The `make` targets
+  use `python -m`, so they work. Cleanest fix when convenient: delete `.venv`
+  and run `make install-dev`.
+- **Single roadmap (2026-12-06):** `docs/17-roadmap.md` was merged into
+  `ROADMAP.md`, which is now the only roadmap. Note the gap at number 17 in
+  `docs/`.
+- **Release process:** when a release is cut, rename `[Unreleased]` in
+  `CHANGELOG.md` to the version, add the compare links, bump the version in
+  `pyproject.toml` and `src/mydba_tui/__init__.py`, update `ROADMAP.md`.
 
 ---
 
 # Backlog (Candidate Specs)
 
-Ordered by suggested priority. Pick one at a time. Each becomes its own spec in
-`.kiro/specs/<name>/`.
+Grouped by target version, as in `ROADMAP.md`. Pick one at a time, in the listed
+order. Each becomes its own spec in `.kiro/specs/<name>/`. Items marked
+"(user note)" come from the user's own review on 2026-12-06.
 
-| # | Candidate | Why | Source doc | Size |
+## 0.9.0: Daily Use
+
+| # | Candidate | What and why | Source doc | Size |
 |---|---|---|---|---|
-| 1 | ~~`connection-model`~~ (done 2026-12-06) | Three connections to the same server: SQL Workspace (`mydba [sql workspace]`, the user's session), UI (`mydba [tui]`: browser, Administration details and kills, autocomplete), and Monitoring (`mydba [monitoring]`: background sampling and all Administration data loading). Removes "Connection busy" waits, keeps tool queries out of the user's transaction and session settings, and fills Monitoring graphs in the background. ADR-0008 (Proposed) changes ADR-0002 (see Open Question 5) | `docs/adr/ADR-0002-one-process-one-connection.md` | M-L |
-| 2 | `performance-and-rendering` | Large result sets, big schemas, startup time, redraw cost; measure first | `ROADMAP.md` M8 | M |
-| 3 | `themes-and-config-polish` | Additional themes, configurable colours (`docs/13-configuration.md`) | `docs/13-configuration.md` | S-M |
-| 4 | `query-history` | Persist SQL history across sessions; search it | `ROADMAP.md` Future Ideas | M |
-| 5 | `search-and-command-palette` | Find objects quickly; central command access | `ROADMAP.md` Future Ideas | M |
-| 6 | `grid-alignment` | All numbers in all grids (Administration, Performance, results) right-aligned; today most are left-aligned. Do it as one pass over the table renderers and the `DataTable` columns | `docs/09-rendering.md`, `docs/03-ui-principles.md` | S |
-| 7 | `terminal-compatible-keybindings` | The app must work in any terminal, without a list of supported terminals. Some `Ctrl+Shift+` combinations (reconnect, format, export, save log) are not delivered by every terminal, so they should be replaced by keys that are. Deferred on purpose; `connection-model` adds none (cancel is `F9`). Must also rework the whole SQL Workspace key set, which has grown messy (many `Ctrl+`, `Ctrl+Shift+`, and function keys with no clear scheme); do it as one coherent keymap, not key by key | `docs/04-navigation.md`, `docs/08-sql-workspace.md` | S-M |
-| 8 | `release-1-0-readiness` | Stable config and plugin API, single-file executables for Linux and macOS, offline install, cross-platform checks, README screenshots and demo GIFs, docs pass | `docs/14-packaging.md`, `docs/15-plugin-architecture.md` | L |
+| 1 | `app-logging` (user note) | Proper `app.log`: log in more detail what the app is working on (connections, screen changes, data loads, timings, errors). First, because it helps diagnose item 2 | `docs/12-security.md`, `docs/16-coding-standards.md` | M |
+| 2 | `workspace-exit-speed` (user note) | The UI feels slow when going out of the SQL Workspace. Measure first (use the log from item 1), then fix | `docs/08-sql-workspace.md` | S-M |
+| 3 | `keymap-review` (user note, merges old `terminal-compatible-keybindings`) | One review and one coherent plan for all key bindings in the SQL Workspace and the whole app. Keys must work in any terminal, without a list of supported terminals; some `Ctrl+Shift+` combinations (reconnect, format, export, save log) are not delivered by every terminal. The Workspace key set has grown messy (many `Ctrl+`, `Ctrl+Shift+`, and function keys with no clear scheme). Do it as one keymap, not key by key. Decide this before item 4 adds keys | `docs/04-navigation.md`, `docs/08-sql-workspace.md` | M |
+| 4 | `sql-editor-editing` (user note) | Standard editing in the SQL editor: undo, redo, cut, copy, paste, select all, and the like. Also a full-screen editor (no results) and a full-screen results view (no editor) | `docs/08-sql-workspace.md` | M |
+| 5 | `sql-copy` (user note) | Every window that shows SQL (DDL viewer, Process List, Performance, Transactions, and so on) can copy it to the clipboard: a button, or selecting part of it | `docs/09-rendering.md` | S |
+| 6 | `sql-comments-and-hints` (user note) | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; the highlighter and the DDL view must show them differently (example: the partitions part of a DDL) | `docs/09-rendering.md`, `docs/08-sql-workspace.md` | S-M |
+| 7 | `profile-order` (user note) | Connection profile environments in the order DEV, QA, Stage, Prod (the reverse of today). Check the current order and whether it is a sort rule or a config setting when specifying | `docs/05-connection-manager.md` | S |
+| 8 | `grid-alignment` | All numbers in all grids (Administration, Performance, results) right-aligned; today most are left-aligned. One pass over the table renderers and the `DataTable` columns | `docs/09-rendering.md`, `docs/03-ui-principles.md` | S |
 
-Suggested order rationale: `connection-model` first (an architecture fix that
-the rest builds on), then Polish items that make daily use better, then larger
-items. The former `monitoring-background-sampling` item is now part of
-`connection-model` (decided 2026-11-29).
+## 0.10.0: Insight
+
+| # | Candidate | What and why | Source doc | Size |
+|---|---|---|---|---|
+| 9 | `schema-details` (user note) | Enter on a database in the Object Browser shows only its own tree today. Show schema details: total size (data and index), collation and character set, object counts, and other facts a DBA wants | `docs/06-object-browser.md` | M |
+| 10 | `replication-channels` (user note) | Replication tab: support multiple channels and show more detail about the replication status | `docs/07-administration.md` | M |
+| 11 | `performance-query-highlight` (user note) | Performance tab, Queries: SQL highlighting in the grid, if the grid allows it | `docs/07-administration.md`, `docs/09-rendering.md` | S-M |
+
+## 0.11.0: Configuration and Performance
+
+| # | Candidate | What and why | Source doc | Size |
+|---|---|---|---|---|
+| 12 | `settings-editor` (user note) | A settings window: a UI to view and edit `settings.yaml` | `docs/13-configuration.md` | M |
+| 13 | `themes-and-config-polish` | Additional themes, configurable colours | `docs/13-configuration.md` | S-M |
+| 14 | `performance-and-rendering` | Large result sets, big schemas, startup time, redraw cost; measure first | `ROADMAP.md` | M |
+
+## 0.12.0: Workflow
+
+| # | Candidate | What and why | Source doc | Size |
+|---|---|---|---|---|
+| 15 | `query-history` | Persist SQL history across sessions; search it | `ROADMAP.md` | M |
+| 16 | `search-and-command-palette` | Find objects quickly; central command access | `ROADMAP.md` | M |
+
+## 1.0.0
+
+| # | Candidate | What and why | Source doc | Size |
+|---|---|---|---|---|
+| 17 | `release-1-0-readiness` | Stable config and plugin API, single-file executables for Linux and macOS, offline install, cross-platform checks, README screenshots and demo GIFs, docs pass | `docs/14-packaging.md`, `docs/15-plugin-architecture.md` | L |
+
+Order rationale: logging first so the slowness can be measured; the keymap before
+any feature that adds keys; editing and copy next because they are used all day;
+Object Browser and Administration detail after that; settings and performance
+once there is more to configure and measure; history and search last.
 
 Not planned (see `ROADMAP.md` Out of Scope): a full IDE, replacing PMM or
 Grafana, deployment or migration tooling, automation platform.
@@ -82,7 +109,7 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-None. Pick the next one from the backlog.
+None. Next in the backlog: `app-logging`.
 
 # Completed Specs
 
@@ -99,9 +126,8 @@ None. Pick the next one from the backlog.
 
 Record questions here instead of in chat. Answer them by editing this file.
 
-1. **Release plan.** Do we cut `0.2.0` (or similar) now to capture everything in
-   `[Unreleased]`, or keep going to `1.0`? This decides the next version heading
-   in `CHANGELOG.md` and the `pyproject.toml` version (still `0.1.0`).
+1. ~~**Release plan.**~~ Answered 2026-12-06: cut `0.8.0` now, then reach 1.0 in
+   small versions (0.9.0 to 0.12.0). See `ROADMAP.md`.
 2. **Test coverage targets.** UI tests exist; is there a minimum coverage goal
    before 1.0?
 3. ~~**Background Monitoring sampling.**~~ Answered 2026-11-29: yes, a
@@ -111,14 +137,11 @@ Record questions here instead of in chat. Answer them by editing this file.
    8.0, 8.4, 9.7 and later (incl. 26.x) with Percona and Aurora variants are
    first-class; MySQL 5.7 and MariaDB are best-effort. Still open: the exact
    Percona and Aurora versions in the CI/test matrix.
-5. **Connection model.** Direction agreed 2026-11-29: keep "one server per
-   process" from ADR-0002, but use three connections to it, recorded in a new
-   ADR-0008: SQL Workspace (`mydba [sql workspace]`, the user's session, manual
-   reconnect only), UI (`mydba [tui]`, browser, Administration, autocomplete), and
-   Monitoring (`mydba [monitoring]`, background sampling and Administration data loading). UI and Monitoring reconnect automatically and fall back to single-connection mode if they
-   cannot. The SQL Workspace shows its session ID; the Process List and the
-   lock and transaction tabs mark the tool's sessions. All questions answered
-   2026-12-06; see the spec and the Active Spec section.
+5. ~~**Connection model.**~~ Answered 2026-12-06 and implemented (ADR-0008).
+6. **Snippets, saved queries, favorites.** Moved to "After 1.0" in `ROADMAP.md`
+   (proposed 2026-12-06). Confirm or pull them into a version.
+7. **ADR-0008 and MDBA-0027 status.** Still marked Proposed although
+   `connection-model` is done. Decide whether to mark them Accepted.
 
 ---
 
@@ -129,7 +152,7 @@ Record questions here instead of in chat. Answer them by editing this file.
 | 2026-11-21 | Adopt Spec-Driven Development for features; small fixes stay in normal chat. See `docs/21-spec-driven-development.md`. |
 | 2026-11-21 | Specs live in `.kiro/specs/<kebab-name>/`; project memory lives in the docs, not in chat. |
 | 2026-11-29 | Supported servers: MySQL 8.0, 8.4, 9.7+ (incl. 26.x), Percona and Aurora variants first-class; MySQL 5.7 and MariaDB best-effort. See MDBA-0024. |
-| 2026-11-29 | The single shared connection is to be replaced by two connections to the same server (Workspace and tool), as its own spec `connection-model` after `error-handling-polish`. Until then the connection guard (error-handling-polish task 12a) keeps the single connection safe. See Open Question 5. |
-| 2026-11-29 | `connection-model` requirements: three connections (`mydba [sql workspace]`, `mydba [tui]`, `mydba [monitoring]`); the SQL Workspace shows its session ID; the tool's sessions are marked in the Process List and the lock and transaction tabs; UI and Monitoring reconnect automatically; background Monitoring sampling is part of the spec. Goal: run a long statement and use the rest of the tool at the same time. |
-| 2026-12-06 | `connection-model` design review: cancel is `F9` only (`Ctrl+C` stays copy; `Ctrl+Shift+C` is not delivered by many terminals); Monitoring samples in the background after the first open and stays on; the Monitoring connection also runs all Administration data loading (first load, `R`, live refresh) on worker threads (details and kills stay on the UI connection); manual reconnect always drops and reopens all three connections (`X` outside the Workspace asks first while the SQL session is alive: proposed, R5); tool limits are documented only. ADR-0008 and MDBA-0027 added as Proposed. |
+| 2026-11-29 | `connection-model` requirements: three connections (`mydba [sql workspace]`, `mydba [tui]`, `mydba [monitoring]`); the SQL Workspace shows its session ID; the tool's sessions are marked in the Process List and the lock and transaction tabs; UI and Monitoring reconnect automatically; background Monitoring sampling is part of the spec. |
+| 2026-12-06 | `connection-model` design review: cancel is `F9` only (`Ctrl+C` stays copy); Monitoring samples in the background after the first open; the Monitoring connection also runs all Administration data loading; manual reconnect always drops and reopens all three connections; tool limits are documented only. ADR-0008 and MDBA-0027 added as Proposed. |
 | 2026-11-29 | License is MIT (MDBA-0025). Distribution will be a self-contained single-file executable for Linux and macOS, built when 1.0 is ready to ship. README screenshots (PNG) and demo GIFs are added after the product is stable. |
+| 2026-12-06 | Cut `0.8.0` now (the roadmap's old 0.9 label was not reached). One roadmap file only: `docs/17-roadmap.md` merged into `ROADMAP.md`. Path to 1.0 is 0.9.0 Daily Use, 0.10.0 Insight, 0.11.0 Configuration and Performance, 0.12.0 Workflow. `terminal-compatible-keybindings` merged into `keymap-review`. |

@@ -128,9 +128,9 @@ interval. The footer always shows the keys for the current screen.
 
 ## Project status
 
-Milestones 1 to 7 (foundation, connection manager, Object Browser, SQL
-Workspace, Administration, Monitoring, Export) are implemented. Polish and the
-path to 1.0 are in progress. See [`ROADMAP.md`](ROADMAP.md) for details.
+Version 0.8.0. Milestones 1 to 7 (foundation, connection manager, Object Browser,
+SQL Workspace, Administration, Monitoring, Export) are implemented, and Polish is
+partly done. The path to 1.0 is in [`ROADMAP.md`](ROADMAP.md).
 
 ---
 

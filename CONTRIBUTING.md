@@ -23,10 +23,10 @@ docs/
     02-architecture.md
     03-ui-principles.md
     16-coding-standards.md
-    17-roadmap.md
 ```
 
-These documents describe the project's long-term direction and design philosophy.
+These documents describe the project's long-term direction and design
+philosophy. The plan for upcoming versions is in `ROADMAP.md`.
 
 ---
 

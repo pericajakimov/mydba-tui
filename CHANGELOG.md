@@ -9,15 +9,21 @@ the project uses [Semantic Versioning](https://semver.org/) (see
 This file records what has been built. Planned work lives in
 [`ROADMAP.md`](ROADMAP.md) and the backlog in `docs/22-project-status.md`.
 
-Until the first feature release is cut, `[Unreleased]` describes the current
-behavior of the tool. It does not list intermediate changes to features that
-were never released; that history is in git.
+`[Unreleased]` collects changes made since the last release. `[0.8.0]` is the
+first feature release: it describes the tool by module and does not list the
+intermediate changes made on the way; that history is in git.
 
 ---
 
 ## [Unreleased]
 
+---
+
+## [0.8.0] - 2026-12-06
+
 Everything since the `0.1.0` skeleton: the first usable version of `mydba`.
+Milestones 1 to 7 are complete; Milestone 8 (Polish) is partly done (error
+handling and the connection model).
 
 ### Added
 
@@ -198,5 +204,6 @@ visible screen queries the server. All tabs are filterable (`/`).
   log.
 - Contribution guidelines.
 
-[Unreleased]: https://github.com/pericajakimov/mydba-tui/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/pericajakimov/mydba-tui/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/pericajakimov/mydba-tui/compare/v0.1.0...v0.8.0
 [0.1.0]: https://github.com/pericajakimov/mydba-tui/releases/tag/v0.1.0

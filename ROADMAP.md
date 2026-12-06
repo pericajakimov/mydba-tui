@@ -1,235 +1,142 @@
 # mydba Roadmap
 
-This document provides a high-level overview of the planned evolution of **mydba**.
+This is the single roadmap for **mydba**. It says what is built, what comes next,
+and what each version needs before it is released.
 
-Detailed implementation plans are documented in `docs/17-roadmap.md`. This file serves as a quick reference for contributors and users.
+- What has been built, release by release: [`CHANGELOG.md`](CHANGELOG.md).
+- Current state, active spec, and the detailed backlog:
+  [`docs/22-project-status.md`](docs/22-project-status.md).
+- How features are specified and built: `docs/21-spec-driven-development.md`.
 
 ---
 
 # Vision
 
-The long-term goal of `mydba` is:
+> Build the best terminal-based MySQL administration tool for professional MySQL
+> DBAs.
 
-> Build the best terminal-based MySQL administration tool for professional MySQL DBAs.
+`mydba` makes experienced DBAs more productive through a fast, keyboard-first,
+metadata-first terminal interface.
 
-The project focuses on making experienced DBAs more productive through a fast, keyboard-first, metadata-first terminal interface.
+Development principles:
 
----
-
-# Current Status
-
-**Project Phase:** Active development
-
-The core interactive workflow is implemented. A DBA can connect to a server,
-browse metadata, and write and run SQL end to end.
-
-Implemented:
-
-- Foundation — TUI application, logging, configuration, theme support
-- Connection Manager — profiles, environment grouping, backend detection,
-  `.my.cnf` / `.mylogin.cnf`, SSL, SSH tunnel, explicit Reconnect
-- Object Browser — schemas, tables, views, routines, events, triggers, DDL,
-  dependencies, grants, sample data
-- SQL Workspace — editor, MySQL syntax highlighting, execution, EXPLAIN,
-  vertical output, JSON rendering, session logging, autocomplete, formatter
-- Export Framework — pluggable, auto-discovered exporters (CSV, CSV-semicolon,
-  TSV, SQL INSERT/batch, JSONL, JSON, XML, HTML, Markdown), interactive and
-  streaming direct export
-
-Implemented (continued):
-
-- Administration — tabbed screen with Process List (live, filterable, kill
-  sessions, open query in workspace), Connections (grouped counts), Transactions
-  (active InnoDB transactions with statement history), InnoDB Locks and Metadata
-  Locks (blocking waits with kill-blocker), InnoDB Status (history list
-  length trend, transaction summary, latest deadlock), Users (SQL-driven grouping with
-  grants on demand), Variables, Status, Replication (a role/vendor-aware
-  cockpit with a live lag graph), and Performance (sys-schema diagnostics: top
-  queries, users/hosts, waits, I/O, tables/indexes, full scans, memory, each
-  with row drill-down). The live-capable tabs load once and offer opt-in live
-  updates with a configurable, shared refresh interval.
-
-Implemented (continued):
-
-- Monitoring — a live dashboard of curated braille graphs organized into
-  sub-tabs (Overview, InnoDB, Throughput, Locks, Replication), each a 2×2 grid
-  plus an instant-metrics strip. Metrics come from SHOW GLOBAL STATUS deltas;
-  graphs use a fixed 30-minute window that fills from the right; live by default
-  with a shared, cyclable refresh interval.
-
-Implemented (continued):
-- Connection model — three connections to one server (SQL Workspace, UI,
-  Monitoring) with background Monitoring sampling, Administration data loading off
-  the UI thread, automatic reconnect for the tool's connections, `F9` cancel, and
-  icons for the tool's own sessions (ADR-0008).
-In progress / next:
-- Polish (performance, rendering, additional themes). Error handling and the
-  connection model are done.
+- Start small, deliver working software early, avoid over-engineering.
+- Prioritize DBA workflows; prefer refinement over feature accumulation.
+- Keep the architecture extensible and simple.
 
 ---
 
-# Milestones
+# Current Version: 0.8.0
 
-## Milestone 1 — Foundation ✅ Done
+Released 2026-12-06. Milestones 1 to 7 are complete and Milestone 8 (Polish) is
+partly done. A DBA can connect, browse metadata, write and run SQL, administer
+the server, and watch it live.
 
-- Repository bootstrap
-- Project documentation
-- Build system
-- Logging framework
-- Configuration framework
-- Basic TUI application
-- Theme support
-
----
-
-## Milestone 2 — Connection Manager ✅ Done
-
-- Connection profiles
-- Environment grouping
-- Backend detection
-- `.my.cnf` integration
-- `.mylogin.cnf` integration
-- SSL support
-- SSH tunnel support
-- Reconnect
+| Area | State |
+|---|---|
+| Foundation: TUI application, logging, configuration, themes | Done |
+| Connection Manager: profiles, environment grouping, backend detection, `.my.cnf` and `.mylogin.cnf`, SSL, SSH tunnel, reconnect | Done |
+| Object Browser: schemas, tables, views, routines, events, triggers, DDL, dependencies, grants, sample data | Done |
+| SQL Workspace: editor, highlighting, execution, EXPLAIN, vertical and JSON output, session log, autocomplete, formatter | Done |
+| Administration: Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication, Performance | Done |
+| Monitoring: live braille graphs in sub-tabs (Overview, InnoDB, Throughput, Locks, Replication), background sampling | Done |
+| Export Framework: CSV, CSV-semicolon, TSV, SQL INSERT and batch, JSONL, JSON, XML, HTML, Markdown; interactive and streaming; plugin-based | Done |
+| Polish: error handling and the connection model (three connections, `F9` cancel, auto-reconnect, ADR-0008) | Done |
+| Polish: everything else | Planned, see below |
 
 ---
 
-## Milestone 3 — Object Browser ✅ Done
+# Path to 1.0
 
-- Schemas
-- Tables
-- Views
-- Procedures
-- Functions
-- Events
-- Triggers
-- DDL viewer
-- Dependencies
-- Grants
-- Sample data
+Each version is a small set of specs. Order inside a version is the suggested
+build order. Versions and their content can be adjusted; changes are recorded in
+`docs/22-project-status.md`.
 
----
+## 0.9.0: Daily Use
 
-## Milestone 4 — SQL Workspace ✅ Done
+**Goal:** remove the daily friction in the SQL Workspace and the app keys.
 
-- SQL editor
-- Syntax highlighting
-- Query execution
-- Result history
-- Vertical output
-- JSON rendering
-- EXPLAIN support
-- SQL logging
-- SQL autocomplete
-- SQL formatter
+| Spec (planned) | Scope | Size |
+|---|---|---|
+| `app-logging` | Proper `app.log`: log what the app is doing, in detail (connections, screens, loads, timings, errors). Built first because it helps diagnose the next item | M |
+| `workspace-exit-speed` | The UI feels slow when leaving the SQL Workspace. Measure, find the cause, fix | S-M |
+| `keymap-review` | One review and one coherent plan for all key bindings in the SQL Workspace and the whole app; keys that work in any terminal (no `Ctrl+Shift+` dependence) | M |
+| `sql-editor-editing` | Standard editing in the SQL editor: undo, redo, cut, copy, paste, select all, and so on; full-screen editor (no results) and full-screen results (no editor) | M |
+| `sql-copy` | Every window that shows SQL can copy it: a copy button or selecting part of it | S |
+| `sql-comments-and-hints` | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; show them differently (for example the partitions part of a DDL) | S-M |
+| `profile-order` | Environment order in the connection list reversed: DEV, QA, Stage, Prod | S |
+| `grid-alignment` | Numbers right-aligned in every grid | S |
 
----
+## 0.10.0: Insight
 
-## Milestone 5 — Administration ✅ Done
+**Goal:** show more of what a DBA needs to know.
 
-- Process List ✅
-- Connections ✅
-- Transactions ✅
-- InnoDB Locks ✅
-- Metadata Locks ✅
-- InnoDB Status ✅
-- Users ✅
-- Variables ✅
-- Status ✅
-- Replication ✅
-- Performance (sys schema diagnostics) ✅
+| Spec (planned) | Scope | Size |
+|---|---|---|
+| `schema-details` | Enter on a database in the Object Browser shows schema details: total size, collation, object counts, and other useful DBA facts, not only its own tree | M |
+| `replication-channels` | Replication tab: multiple channels, and more detail about the replication status | M |
+| `performance-query-highlight` | Performance tab, Queries: SQL highlighting in the grid, if the grid allows it | S-M |
 
+## 0.11.0: Configuration and Performance
 
----
+**Goal:** make the tool configurable from the UI and fast on large servers.
 
-## Milestone 6 — Monitoring ✅ Done
+| Spec (planned) | Scope | Size |
+|---|---|---|
+| `settings-editor` | A settings window: a UI to view and edit `settings.yaml` | M |
+| `themes-and-config-polish` | Additional themes and configurable colours | S-M |
+| `performance-and-rendering` | Large result sets, big schemas, startup time, redraw cost; measure first | M |
 
-- Overview (QPS, connections, InnoDB rows) ✅
-- InnoDB (buffer pool, flushing, row activity, lock waits) ✅
-- Throughput & Traffic (statement mix, network bytes) ✅
-- Locks & Contention (lock-wait rates, blocked sessions) ✅
-- Replication lag graph ✅
-- Fixed-window braille graphs, live by default, shared refresh interval ✅
+## 0.12.0: Workflow
 
-> Future: background collection while working elsewhere in the app (likely on a
-> dedicated sampling connection) so returning to Monitoring shows already-filled
-> graphs.
+**Goal:** find things and get back to earlier work quickly.
 
----
+| Spec (planned) | Scope | Size |
+|---|---|---|
+| `query-history` | Persist SQL history across sessions; search it | M |
+| `search-and-command-palette` | Find objects quickly; central command access | M |
 
-## Milestone 7 — Export Framework ✅ Done
+## 1.0.0: Stable Release
 
-- CSV (comma and semicolon)
-- TSV
-- SQL INSERT (single and batch)
-- JSONL
-- JSON
-- XML
-- HTML
-- Markdown
-- Streaming (direct) exports
-- Plugin-based, auto-discovered exporter interface
+**Goal:** suitable for daily use by professional DBAs.
 
----
+`release-1-0-readiness` (L) covers:
 
-## Milestone 8 — Polish 🔜 Planned
-
-- UI improvements
-- Performance tuning
-- Better rendering
-- Error handling refinements ✅ (consistent errors with errno and hints,
-  lost-connection handling, unavailable vs. empty, working application log,
-  crash fix for concurrent connection use)
-- Connection model ✅ (one server, three connections: SQL Workspace, UI,
-  Monitoring; background Monitoring sampling; automatic reconnect for the tool's
-  connections; `F9` cancel; own-session marking; ADR-0008)
-- Additional themes
-- Configuration enhancements
-
----
-
-## Version 1.0
-
-The first stable release will include:
-
-- Stable architecture
-- Stable configuration
-- Stable plugin interface
-- Cross-platform support
-- Offline installation
+- Stable architecture, configuration, and plugin API
+- Single-file executables for Linux and macOS (built when 1.0 is ready to ship)
+- Offline installation and cross-platform checks
+- Comprehensive testing, with a coverage target (open question)
+- README screenshots and demo GIFs
 - Complete documentation
-- Production-ready workflows
 
 ---
 
-# Future Ideas
+# After 1.0 (Ideas)
 
-Potential future enhancements include:
+Not scheduled. Each needs a reason that passes the guiding principle below.
 
-- Search
-- Command palette
-- Query history across sessions
+- Snippets, saved queries, favorite objects, advanced filtering
 - Additional exporters (Excel, Parquet, compressed output)
-- Advanced dependency analysis
-- Vendor-specific plugins
-- Performance improvements
-
-These features are intentionally deferred until the core workflow is complete.
+- Enhanced dependency analysis
+- Plugin ecosystem: third-party exporters, custom monitoring modules, utility
+  extensions, vendor-specific integrations
+- Server-specific features, shown only when the server supports them: Aurora,
+  Percona Server, Percona XtraDB Cluster, Group Replication
+- More MySQL-compatible platforms, as long as the core stays simple
+- Developer features: schema comparison, object diff viewer
+- Performance: metadata caching, background loading, lazy rendering
 
 ---
 
 # Out of Scope
 
-The project does **not** aim to become:
+`mydba` is an interactive DBA tool. It does not aim to become:
 
 - A full database IDE
-- A monitoring platform
-- A deployment tool
-- A migration framework
+- A replacement for PMM or Grafana, or a monitoring platform
+- A deployment tool or migration framework
 - An automation platform
-
-Its focus remains interactive MySQL database administration.
+- A multi-database abstraction layer
 
 ---
 
@@ -237,8 +144,8 @@ Its focus remains interactive MySQL database administration.
 
 Every new feature should answer one question:
 
-> **Does this make a professional MySQL DBA faster and more effective during day-to-day work?**
+> **Does this make a professional MySQL DBA faster and more effective during
+> day-to-day work?**
 
-If the answer is **yes**, it belongs in `mydba`.
-
-If not, it should be reconsidered or postponed.
+If the answer is **yes**, it belongs in `mydba`. If not, reconsider or postpone
+it.

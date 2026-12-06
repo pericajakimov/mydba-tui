@@ -18,12 +18,17 @@ from textual.widgets import Button, Footer, Header, Static, TabbedContent, TabPa
 from textual.widgets.tree import TreeNode
 
 from mydba_tui.logging import log_error
+from mydba_tui.logging.nav import LoggedScreen, log_tab_shown
+from mydba_tui.logging.timing import timed
 from mydba_tui.services.errors import DbError, ErrorCategory, classify
 from mydba_tui.ui.errors import error_markup, notify_failure, reconnect_hint, report_view_error
 from mydba_tui.ui.widgets import StatusBar
 
+# Object Browser loads run on the UI thread over the UI connection.
+_UI_ROLE = "ui"
 
-class MainWorkspaceScreen(Screen[None]):
+
+class MainWorkspaceScreen(LoggedScreen, Screen[None]):
     """Main workspace with split-pane layout."""
 
     BINDINGS = [
@@ -192,7 +197,9 @@ class MainWorkspaceScreen(Screen[None]):
             return
 
         try:
-            schemas = get_schemas(conn_result.connection)
+            with timed("browser.schemas", _UI_ROLE) as load:
+                schemas = get_schemas(conn_result.connection)
+                load.rows = len(schemas)
         except Exception as exc:
             notify_failure(self, "Failed to load schemas", exc, "browser.schemas")
             return
@@ -232,7 +239,8 @@ class MainWorkspaceScreen(Screen[None]):
             return
 
         try:
-            counts = get_object_counts(conn_result.connection, schema_name)
+            with timed("browser.object_counts", _UI_ROLE):
+                counts = get_object_counts(conn_result.connection, schema_name)
         except Exception as exc:
             notify_failure(
                 self, f"Failed to load objects for {schema_name}", exc, "browser.object_counts"
@@ -278,7 +286,9 @@ class MainWorkspaceScreen(Screen[None]):
             return
 
         try:
-            objects = get_objects(conn_result.connection, schema, category)
+            with timed("browser.objects", _UI_ROLE) as load:
+                objects = get_objects(conn_result.connection, schema, category)
+                load.rows = len(objects)
         except Exception as exc:
             notify_failure(self, f"Failed to load {category}", exc, "browser.objects")
             return
@@ -350,7 +360,13 @@ class MainWorkspaceScreen(Screen[None]):
         is raised to the caller.
         """
         try:
-            return loader(), None
+            with timed(source, _UI_ROLE) as load:
+                value = loader()
+                try:
+                    load.rows = len(value)
+                except TypeError:
+                    pass
+            return value, None
         except Exception as exc:
             err = classify(exc, source)
             if err.category in (ErrorCategory.ACCESS_DENIED, ErrorCategory.UNAVAILABLE):
@@ -424,6 +440,7 @@ class MainWorkspaceScreen(Screen[None]):
 
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         """Render tab content from cached data."""
+        log_tab_shown(self, "main_workspace", event.pane.id or "-")
         if not self._selected_schema or not self._selected_object:
             return
 
@@ -1473,10 +1490,12 @@ class MainWorkspaceScreen(Screen[None]):
         sql = tag_sql(sql)
         start = time.perf_counter()
         try:
-            cursor = conn_result.connection.cursor(buffered=True)
-            cursor.execute(sql)
-            row = cursor.fetchone()
-            cursor.close()
+            with timed("browser.ddl", _UI_ROLE) as load:
+                cursor = conn_result.connection.cursor(buffered=True)
+                cursor.execute(sql)
+                row = cursor.fetchone()
+                cursor.close()
+                load.rows = 1 if row else 0
             duration = time.perf_counter() - start
             log_sql(sql, duration, "browser.ddl")
             self._table_ddl_error = None

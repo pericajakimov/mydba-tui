@@ -24,6 +24,8 @@ from textual.widgets import Footer, Header, Input, Static, TextArea
 
 from mydba_tui.connection.roles import ConnectionRole
 from mydba_tui.logging import log_error, log_event
+from mydba_tui.logging.actions import log_export
+from mydba_tui.logging.nav import LoggedScreen
 from mydba_tui.renderers.table import S_BORDER as _S_BORDER
 from mydba_tui.renderers.table import S_HEADER as _S_HEADER
 from mydba_tui.renderers.table import format_cell as _format_cell
@@ -46,7 +48,7 @@ _ROW_LIMITS = [100, 500, 1000, 5000, 10000, 50000, 100000, 0]  # 0 = no limit
 _ROW_LIMIT_LABELS = ["100", "500", "1K", "5K", "10K", "50K", "100K", "No limit"]
 
 
-class WorkspaceScreen(Screen[None]):
+class WorkspaceScreen(LoggedScreen, Screen[None]):
     """SQL Workspace — interactive SQL editor and results viewer."""
 
     BINDINGS = [
@@ -1053,17 +1055,33 @@ class WorkspaceScreen(Screen[None]):
         # Get the last result set
         col_names, rows = self._results_store[-1]
 
+        started = _time.perf_counter()
         try:
             exporter = exporter_cls()
             count = export_result_set(col_names, rows, path, exporter)
             self.notify(f"Exported {count:,} rows to {path}")
+            log_export(
+                fmt=fmt,
+                rows=count,
+                ms=(_time.perf_counter() - started) * 1000,
+                path=path,
+                result="ok",
+            )
         except FileExistsError:
             self.notify(
                 f"File already exists: {path}. Choose another name.",
                 severity="error",
             )
+            log_export(fmt=fmt, rows=None, ms=0, path=path, result="error")
         except Exception as e:
             notify_failure(self, "Export failed", e, "workspace.export")
+            log_export(
+                fmt=fmt,
+                rows=None,
+                ms=(_time.perf_counter() - started) * 1000,
+                path=path,
+                result="error",
+            )
 
     # --- Direct Export (stream to file) ---
 
@@ -1219,10 +1237,24 @@ class WorkspaceScreen(Screen[None]):
                 f"Duration: {_format_duration(duration_total)}"
             )
             self._log_to_session(sql, log_text, duration_total)
+            log_export(
+                fmt=fmt,
+                rows=row_count,
+                ms=duration_total * 1000,
+                path=path,
+                result="ok",
+            )
 
         except Exception as e:
             self.app.call_from_thread(self._remove_status)
             self._report_exec_error(e, sql, "workspace.direct_export")
+            log_export(
+                fmt=fmt,
+                rows=None,
+                ms=(_time.perf_counter() - start) * 1000,
+                path=path,
+                result="error",
+            )
 
     def _append_direct_export_result(self, msg: str) -> None:
         """Show direct export result in the results panel."""
@@ -1784,7 +1816,7 @@ def _build_vertical_plain(col_names: list[str], rows: list[Any]) -> list[str]:
     return lines
 
 
-class _ExportFormatScreen(Screen[str]):
+class _ExportFormatScreen(LoggedScreen, Screen[str]):
     """Modal dialog for selecting export format."""
 
     BINDINGS = [
@@ -1850,7 +1882,7 @@ class _ExportFormatScreen(Screen[str]):
         self.dismiss("")
 
 
-class _FilePromptScreen(Screen[str]):
+class _FilePromptScreen(LoggedScreen, Screen[str]):
     """Modal file browser for selecting or entering file paths."""
 
     BINDINGS = [

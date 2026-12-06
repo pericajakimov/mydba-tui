@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from mydba_tui.logging import log_sql
+from mydba_tui.logging.actions import log_kill
 from mydba_tui.services.sql_loader import load_sql, tag_sql
 
 if TYPE_CHECKING:
@@ -248,9 +249,14 @@ def kill_session(
     sql = tag_sql(f"KILL {'QUERY ' if query_only else ''}{int(process_id)}")
     start = time.perf_counter()
     cursor = connection.cursor()
+    result = "error"
     try:
         cursor.execute(sql)
+        result = "ok"
     finally:
         duration = time.perf_counter() - start
         log_sql(sql, duration, source)
         cursor.close()
+        # A statement cancel from the SQL Workspace has its own "Cancel requested" line.
+        if source != "workspace.cancel":
+            log_kill(int(process_id), query_only=query_only, result=result)

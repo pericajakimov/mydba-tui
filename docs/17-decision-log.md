@@ -461,6 +461,20 @@ One connection let a long statement block the whole tool, ran the tool's queries
 
 ---
 
+# MDBA-0028
+
+**Status:** Accepted (2026-12-06)
+
+## Decision
+
+The application log is made self-describing and measurable. One redacting formatter masks password-like text in every line, so no log call has to remember to. Every line carries a run id and the thread name. A UI-thread stall detector (a 0.1 s heartbeat on the UI thread and a small daemon thread that only reads timestamps and the UI thread's stack) logs stalls longer than 250 ms at `WARNING`, with the stack at `DEBUG`. Loads, actions, and screen changes are timed through helpers that have no parameter for SQL. See `.kiro/specs/app-logging/`.
+
+## Rationale
+
+"The UI feels slow" could not be diagnosed from a log that held a few lifecycle lines. With timing and stall stacks, the first real runs showed that every return to the Object Browser rebuilt the dependency graph on the UI thread (0.4 s locally, 3.3 s over an SSH tunnel). A watchdog thread was chosen over a timer alone because a timer on the blocked event loop reports a stall only after it ends and cannot say what the loop was doing.
+
+---
+
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

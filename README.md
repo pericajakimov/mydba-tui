@@ -82,6 +82,7 @@ connection screen:
 ```bash
 mydba -h 127.0.0.1 -P 3306 -u root -p
 mydba --help
+mydba --log-level debug   # more detail in ~/.config/mydba/logs/app.log, this run only
 ```
 
 A self-contained single-file executable for Linux and macOS is planned for the

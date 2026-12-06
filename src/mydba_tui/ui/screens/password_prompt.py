@@ -13,6 +13,8 @@ from textual.containers import Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Label, Static
 
+from mydba_tui.logging.nav import LoggedScreen
+
 
 @dataclass(slots=True)
 class Credentials:
@@ -22,7 +24,7 @@ class Credentials:
     password: str
 
 
-class CredentialsPromptScreen(ModalScreen[Credentials | None]):
+class CredentialsPromptScreen(LoggedScreen, ModalScreen[Credentials | None]):
     """Modal credentials prompt.
 
     Pre-populates username and password from the profile.

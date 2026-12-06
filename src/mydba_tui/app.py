@@ -22,10 +22,22 @@ from textual.widgets import Footer, Header
 
 from mydba_tui import __version__
 from mydba_tui.config import Settings, load_settings, save_settings
+from mydba_tui.config.paths import get_settings_path
 from mydba_tui.connection import ConnectionMode, ConnectionRole, ConnectionSet
 from mydba_tui.connection.roles import ROLE_LABEL
 from mydba_tui.connection.supervisor import ReconnectSupervisor
-from mydba_tui.logging import install_crash_hooks, log_event, setup_app_logging
+from mydba_tui.logging import (
+    install_crash_hooks,
+    log_event,
+    log_run_start,
+    log_run_stop,
+    register_exit_fallback,
+    setup_app_logging,
+)
+from mydba_tui.logging.actions import log_theme
+from mydba_tui.logging.nav import current_screen_name, last_nav_label, record_nav
+from mydba_tui.logging.timing import worker_span
+from mydba_tui.logging.watchdog import StallWatchdog
 from mydba_tui.services.monitoring_sampler import MonitoringSampler
 from mydba_tui.services.sessions import SessionRegistry
 from mydba_tui.ui.errors import notify_failure
@@ -199,12 +211,17 @@ class MyDBAApp(App[None]):
         # Background Monitoring sampler: created the first time the Monitoring
         # screen opens, then runs until disconnect or reconnect.
         self.sampler: MonitoringSampler | None = None
+        self._log_level: str = ""
+        self._watchdog: StallWatchdog | None = None
         super().__init__()
         self.theme = self.settings.theme
         self._setup_logging()
 
     def on_mount(self) -> None:
         """Push the main workspace and open profiles if not connected."""
+        size = self.size
+        log_event("Terminal: columns=%s rows=%s", size.width, size.height)
+        self._start_watchdog()
         self.push_screen(MainWorkspaceScreen())
 
         # If CLI provided connection params, connect directly
@@ -213,6 +230,45 @@ class MyDBAApp(App[None]):
         else:
             # No connection yet — open profiles modal
             self.push_screen("profiles")
+
+    def on_unmount(self) -> None:
+        """Write the stop line when the app shuts down.
+
+        Checked with the test pilot (Textual 8.2.8): ``on_unmount`` fires for
+        ``exit()``, ``q``, and ``Ctrl+Q``. After an exception or a kill the
+        ``atexit`` fallback registered in ``_setup_logging`` writes the line (a
+        hard kill writes none, which is the signal for "not a clean exit").
+        ``log_run_stop`` writes only once.
+        """
+        if self._watchdog is not None:
+            self._watchdog.stop()
+        log_run_stop()
+
+    def _start_watchdog(self) -> None:
+        """Start the UI-thread stall detector (not at ``ERROR``: a warning would be dropped)."""
+        if self._log_level == "ERROR":
+            return
+        self._watchdog = StallWatchdog(
+            label=lambda: f"last_screen={current_screen_name()} last_nav={last_nav_label()}"
+        )
+        self._watchdog.start(self.set_interval)
+
+    # --- Navigation timing (logging only; behavior and return values are unchanged) ---
+
+    def push_screen(self, screen: Any, *args: Any, **kwargs: Any) -> Any:
+        """Record the request for the log, then push the screen as Textual does."""
+        record_nav("push", screen)
+        return super().push_screen(screen, *args, **kwargs)
+
+    def pop_screen(self) -> Any:
+        """Record the request for the log, then pop the screen as Textual does."""
+        record_nav("pop")
+        return super().pop_screen()
+
+    def switch_screen(self, screen: Any) -> Any:
+        """Record the request for the log, then switch the screen as Textual does."""
+        record_nav("switch", screen)
+        return super().switch_screen(screen)
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """Show the dismiss key in the footer only while there is a message to dismiss."""
@@ -234,6 +290,7 @@ class MyDBAApp(App[None]):
     def watch_theme(self, theme: str) -> None:
         """Persist theme selection when the user changes it."""
         if theme != self.settings.theme:
+            log_theme(self.settings.theme, theme)
             self.settings.theme = theme
             save_settings(self.settings)
 
@@ -255,7 +312,21 @@ class MyDBAApp(App[None]):
 
     def _setup_logging(self) -> None:
         """Initialize application logging based on settings."""
-        setup_app_logging(level=self.settings.log_level)
+        override = self.cli_options.log_level
+        level = override or self.settings.log_level
+        setup_app_logging(level=level)
+        self._log_level = level.upper()
+        register_exit_fallback()
+        log_run_start(
+            version=__version__,
+            settings_path=get_settings_path(),
+            theme=self.settings.theme,
+            log_level=level.upper(),
+            level_source="cli" if override else "settings",
+            sql_log=self.settings.sql_log_enabled,
+            refresh_interval=self.settings.refresh_interval,
+            export_format=self.settings.export_format,
+        )
         log_event("Application started (version %s)", __version__)
 
     def _cli_connect(self) -> None:
@@ -321,7 +392,8 @@ class MyDBAApp(App[None]):
     def _cli_connect_worker(self, profile: Profile, password: str) -> None:
         """Open the three connections off the UI thread."""
         try:
-            cset = ConnectionSet.open(profile, password)
+            with worker_span("app.connect"):
+                cset = ConnectionSet.open(profile, password)
         except Exception as e:
             self.call_from_thread(
                 notify_failure, self, "Connection failed", e, "app.connect", mark_lost=False
@@ -763,7 +835,8 @@ class MyDBAApp(App[None]):
         vault = self.connections.vault if self.connections is not None else None
         password = vault.reveal() if vault is not None else ""
         try:
-            cset = ConnectionSet.open(profile, password or profile.password)
+            with worker_span("app.reconnect"):
+                cset = ConnectionSet.open(profile, password or profile.password)
         except Exception as e:
             self.call_from_thread(
                 notify_failure, self, "Reconnect failed", e, "app.reconnect", mark_lost=False

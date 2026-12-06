@@ -17,6 +17,28 @@ intermediate changes made on the way; that history is in git.
 
 ## [Unreleased]
 
+### Added
+
+#### Application log (`app-logging`, MDBA-0028)
+
+- Every `app.log` line carries a run id and the thread name; a start block
+  records version, Python, Textual, mysql-connector, operating system, terminal
+  size, and the settings in effect, and a stop line records the run duration.
+- `mydba --log-level LEVEL` sets the log level for one run (not saved).
+- Screen changes are logged with the time until the screen is shown; loads in
+  Administration, the Object Browser, and Monitoring are logged with source,
+  role, row count, and duration (`DEBUG`, or `INFO` when slow or failed); kill,
+  export, live updates, interval, theme, and settings saves are logged.
+- A UI-thread stall detector logs a `WARNING` when the interface does not
+  respond for more than 250 ms, and the UI thread's stack at `DEBUG`.
+- A redacting formatter masks password-like text in every line and traceback; a
+  log file that cannot be written no longer stops the application.
+
+### Changed
+
+- The `app.log` line format now includes the run id and thread name.
+- The `log_level` comment in `settings.yaml` describes what each level records.
+
 ---
 
 ## [0.8.0] - 2026-12-06

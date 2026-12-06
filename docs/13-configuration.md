@@ -224,10 +224,27 @@ Two independent logging systems are configured via `settings.yaml`:
 - File: `~/.config/mydba/logs/app.log`
 - Controlled by: `log_level` setting (DEBUG, INFO, WARNING, ERROR). Default for
   new settings files: `INFO`.
-- `INFO` records application start, connect (profile, host, port, vendor,
-  version), disconnect, reconnect, connection lost, and every handled error.
-  `WARNING` records only handled errors and crashes.
-- Handled errors are one line each:
+- Every line has the form
+  `time [LEVEL] run-id thread-name logger: message`. The run id (6 characters)
+  is new for each start, so one run can be found with `grep`.
+- Levels:
+
+  | Level | Records |
+  |---|---|
+  | `ERROR` | Unclassified errors with a traceback, and crashes |
+  | `WARNING` | Also handled errors, UI stalls (longer than 250 ms), tool limits not applied |
+  | `INFO` (default) | Also run start and stop, environment, connect, disconnect, reconnect, screen changes with `elapsed_ms`, slow (500 ms and more) or failed loads, kill, export, settings save, theme, live-update and interval changes |
+  | `DEBUG` | Also every load (start and finish, with source, role, rows, duration), tab switches, worker start and finish, Monitoring ticks, screen unmounts, and the UI thread stack during a stall |
+
+- `mydba --log-level LEVEL` (DEBUG, INFO, WARNING, ERROR; any case) overrides
+  `log_level` for one run. It is never written to `settings.yaml`. The start
+  block says whether the level came from the command line or the settings.
+- The file is not rotated; it grows. Rotation with a configurable size is
+  planned if it turns out to be needed. The thresholds (slow load 500 ms, stall
+  250 ms) are constants for now and become settings with the settings editor.
+- Load source names (for example `administration.locks`) are the same as in the
+  SQL log, so the two files can be matched by source and time.
+- The application log never contains SQL or data. Handled errors are one line each:
   `source=… category=… errno=… sqlstate=… message=…` (password-like patterns
   masked). Unclassified errors and uncaught exceptions, including in worker
   threads, are written with a traceback.

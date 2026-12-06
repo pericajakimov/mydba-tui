@@ -17,6 +17,8 @@ from textual.screen import ModalScreen
 from textual.widgets import Label, ListItem, ListView, Static
 
 from mydba_tui.config.profiles import load_profiles, remove_profile, save_profiles
+from mydba_tui.logging.nav import LoggedScreen
+from mydba_tui.logging.timing import worker_span
 from mydba_tui.models.profile import Profile
 from mydba_tui.ui.errors import notify_failure
 from mydba_tui.ui.screens.password_prompt import Credentials, CredentialsPromptScreen
@@ -38,7 +40,7 @@ ENVIRONMENT_COLORS = {
 }
 
 
-class ProfilesScreen(ModalScreen[None]):
+class ProfilesScreen(LoggedScreen, ModalScreen[None]):
     """Connection profile list and management screen."""
 
     BINDINGS = [
@@ -365,7 +367,8 @@ class ProfilesScreen(ModalScreen[None]):
         from mydba_tui.connection import ConnectionSet
 
         try:
-            result = ConnectionSet.open(profile, password)
+            with worker_span("profiles.connect"):
+                result = ConnectionSet.open(profile, password)
         except MySQLError as e:
             # Schedule UI update on the main thread
             self.app.call_from_thread(self._on_connect_failure, profile, e)

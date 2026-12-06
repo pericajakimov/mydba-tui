@@ -5,7 +5,8 @@ Handles loading, saving, and accessing application settings stored
 in settings.yaml. The settings file is created with defaults on first run.
 """
 
-from dataclasses import dataclass
+import logging
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,26 @@ from mydba_tui.config.defaults import (
 )
 from mydba_tui.config.paths import ensure_config_dir, get_settings_path
 
+_log = logging.getLogger("mydba.config")
+
+# Values as last loaded or saved; ``save_settings`` compares with them to log what changed.
+_last_known: dict[str, Any] | None = None
+
+
+def settings_changes(old: dict[str, Any] | None, new: dict[str, Any]) -> list[str]:
+    """Describe the keys whose value differs, as ``key:old->new`` (settings hold no secrets).
+
+    Args:
+        old: Earlier values, or None when nothing is known (first save).
+        new: Current values.
+
+    Returns:
+        One entry per changed key, in key order; empty when nothing changed.
+    """
+    if old is None:
+        return [f"{key}:{value}" for key, value in new.items()]
+    return [f"{key}:{old.get(key)}->{value}" for key, value in new.items() if old.get(key) != value]
+
 
 @dataclass(slots=True)
 class Settings:
@@ -28,7 +49,9 @@ class Settings:
 
     Attributes:
         theme: Textual theme name (e.g. "textual-dark", "nord", "dracula").
-        log_level: Application log verbosity (DEBUG, INFO, WARNING, ERROR).
+        log_level: Application log verbosity (DEBUG, INFO, WARNING, ERROR). The
+            ``--log-level`` command-line option overrides it for one run and is
+            never written back here.
         sql_log_enabled: Whether SQL statements are written to the SQL log.
         refresh_interval: Auto-refresh interval in seconds for live
             Administration tabs (one of 5, 10, 30, 60; cycled with the I key).
@@ -76,7 +99,7 @@ def load_settings(path: Path | None = None) -> Settings:
     with settings_path.open("r", encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
 
-    return Settings(
+    settings = Settings(
         theme=data.get("theme", DEFAULT_THEME),
         log_level=data.get("log_level", DEFAULT_LOG_LEVEL),
         sql_log_enabled=data.get("sql_log_enabled", DEFAULT_SQL_LOG_ENABLED),
@@ -85,6 +108,9 @@ def load_settings(path: Path | None = None) -> Settings:
         result_format=data.get("result_format", DEFAULT_RESULT_FORMAT),
         format_rules=data.get("format_rules", None),
     )
+    global _last_known
+    _last_known = asdict(settings)
+    return settings
 
 
 def save_settings(settings: Settings, path: Path | None = None) -> None:
@@ -110,8 +136,15 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
         "",
         "# log_level: Application log verbosity.",
         "#   Values: DEBUG, INFO, WARNING, ERROR",
-        "#   INFO records start, connect, reconnect, and errors; WARNING records only",
-        "#   handled errors and crashes.",
+        "#   ERROR:   unclassified errors with a traceback, and crashes.",
+        "#   WARNING: also handled errors, UI stalls, and tool limits not applied.",
+        "#   INFO:    also run start and stop, connect and reconnect, screen changes with",
+        "#            timing, slow or failed loads, kill, export, settings save, theme,",
+        "#            and live-update changes. (default)",
+        "#   DEBUG:   also every load, tab switch, worker start and finish, monitoring",
+        "#            ticks, and the UI thread's stack during a stall.",
+        "#   The application log never contains SQL or data. Override for one run with",
+        "#   mydba --log-level LEVEL (not saved).",
         f"log_level: {settings.log_level}",
         "",
         "# sql_log_enabled: Whether executed SQL is written to the SQL log file.",
@@ -144,3 +177,10 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
 
     with settings_path.open("w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
+
+    global _last_known
+    current = asdict(settings)
+    changed = settings_changes(_last_known, current)
+    _last_known = current
+    if changed:
+        _log.info("Settings saved: path=%s changed=%s", settings_path, ",".join(changed))

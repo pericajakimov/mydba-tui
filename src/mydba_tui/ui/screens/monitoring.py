@@ -26,6 +26,8 @@ from textual.timer import Timer
 from textual.widgets import Footer, Header, Static, TabbedContent, TabPane
 
 from mydba_tui.connection.roles import ConnectionRole
+from mydba_tui.logging.actions import log_interval, log_live
+from mydba_tui.logging.nav import LoggedScreen, log_tab_shown
 from mydba_tui.renderers.chart import render_timeseries
 from mydba_tui.services.monitoring import Snapshot
 from mydba_tui.services.monitoring_sampler import HistoryView, MonitoringSampler
@@ -406,7 +408,7 @@ class ReplicationMonView(MonitoringSubView):
             pass
 
 
-class MonitoringScreen(Screen[None]):
+class MonitoringScreen(LoggedScreen, Screen[None]):
     """Monitoring — a lightweight live dashboard, organized into sub-tabs."""
 
     BINDINGS = [
@@ -566,6 +568,10 @@ class MonitoringScreen(Screen[None]):
 
     # --- Actions ---
 
+    def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
+        """Log which Monitoring tab was shown (``DEBUG``)."""
+        log_tab_shown(self, "monitoring", event.pane.id or "-")
+
     def stop_live(self) -> None:
         """Pause sampling (used when the connection is lost)."""
         sampler = self._sampler
@@ -596,6 +602,7 @@ class MonitoringScreen(Screen[None]):
             sampler.pause()
         self._push_context()
         self.notify("Live updates on." if self._live else "Live updates paused.")
+        log_live("monitoring", "on" if self._live else "off")
         self.redraw()
 
     def action_cycle_interval(self) -> None:
@@ -608,6 +615,7 @@ class MonitoringScreen(Screen[None]):
         self._restart_fallback_timer()
         self.redraw()
         self.notify(f"Interval: {self._interval:g}s.")
+        log_interval("monitoring", self._interval)
 
     def _sync_status_bar(self) -> None:
         """Sync the status bar with the current connection state."""

@@ -339,6 +339,29 @@ for debugging.
 
 Application logs and SQL logs are intentionally separate.
 
+- **Never put SQL, row data, or credentials in the application log.** SQL goes to
+  the SQL log (`log_sql`). The `app.log` formatter masks password-like text as a
+  safety net, but do not rely on it.
+- **Time loads with `timed()`** (`mydba_tui.logging.timing`), using the same
+  source name you pass to `log_sql`:
+
+  ```python
+  with timed("browser.tables", "ui") as load:
+      rows = get_tables(conn)
+      load.rows = len(rows)
+  ```
+
+  Fast loads write at `DEBUG`, slow or failed ones at `INFO`. Use
+  `worker_span(name)` around a worker's blocking call. The helpers have no
+  parameter for SQL on purpose.
+- **Action lines** (kill, export, live, interval, theme) use the helpers in
+  `mydba_tui.logging.actions`; one `INFO` line per action.
+- **Screens** use the `LoggedScreen` mixin (`logging/nav.py`) so screen changes
+  are timed. Do not define handlers named `_on_screen_resume`,
+  `_on_screen_suspend`, or `_on_unmount` on a screen that uses it.
+- **Logging never changes behavior.** No extra query, no blocking work on the UI
+  thread, and no use of a connection or widget from the logging code.
+
 ---
 
 # Comments

@@ -9,8 +9,10 @@ from textual.binding import Binding
 from textual.screen import Screen
 from textual.widgets import Footer, Header, Static
 
+from mydba_tui.logging.nav import LoggedScreen
 
-class BrowserScreen(Screen[None]):
+
+class BrowserScreen(LoggedScreen, Screen[None]):
     """Object Browser — browse database schemas and objects."""
 
     BINDINGS = [

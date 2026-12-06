@@ -29,6 +29,7 @@ from typing import Any
 from mydba_tui.connection.connector import ConnectionResult
 from mydba_tui.connection.guard import ConnectionBusyError
 from mydba_tui.logging import log_error
+from mydba_tui.logging.timing import timed
 from mydba_tui.services.errors import DbError, classify
 from mydba_tui.services.monitoring import Snapshot, fetch_snapshot
 from mydba_tui.services.monitoring_specs import HISTORY_SECONDS, VIEW_SPECS
@@ -278,8 +279,12 @@ class MonitoringSampler:
             True when a sample was recorded.
         """
         try:
-            with connection.guard.hold():
-                return self._sample_locked(connection)
+            with connection.guard.hold(), timed("monitoring.tick", connection.role.value) as tick:
+                # DEBUG per tick; INFO only when slow or not recorded (see timing.timed).
+                recorded = self._sample_locked(connection)
+                if not recorded:
+                    tick.result = "unavailable"
+                return recorded
         except ConnectionBusyError:
             return False
 

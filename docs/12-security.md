@@ -230,12 +230,27 @@ Typical entries include:
   vendor, version; never credentials)
 - Handled errors (source, category, errno, SQLSTATE, original message)
 - Uncaught Python exceptions, including in worker threads, with a traceback
+- Run start (version, run id, Python, Textual, mysql-connector, operating
+  system, terminal size, and the settings in effect, which contain no secrets)
+  and run stop (duration)
+- Screen changes with timing, slow or failed data loads (source name, role, row
+  count, duration), kill (session id, never the statement), export (format, row
+  count, duration, file path), live-update changes, theme, and settings saves
+  (changed keys and values)
+- UI-thread stalls (length, last screen) and, at `DEBUG`, the Python stack of
+  the UI thread
 - Debug messages
+
+The application log contains **no SQL text and no row data**. The logging
+helpers have no parameter for SQL. Object names and file paths the user chose
+are allowed, because they are metadata.
 
 Application logs must never contain passwords. Error messages are passed
 through a redaction step that masks `password=`, `pwd=`, and URL user-info
-patterns before they are written; connection keyword arguments are never
-logged.
+patterns before they are written, by the log formatter itself, so every line and
+traceback is covered and a new log call cannot forget it. Connection keyword
+arguments are never logged. A failure to open or write the log file is reported
+once on `stderr` and never stops the application.
 
 ---
 

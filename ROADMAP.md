@@ -58,8 +58,9 @@ build order. Versions and their content can be adjusted; changes are recorded in
 
 | Spec (planned) | Scope | Size |
 |---|---|---|
-| `app-logging` | Proper `app.log`: log what the app is doing, in detail (connections, screens, loads, timings, errors). Built first because it helps diagnose the next item | M |
-| `workspace-exit-speed` | The UI feels slow when leaving the SQL Workspace. Measure, find the cause, fix | S-M |
+| `app-logging` | Proper `app.log`: log what the app is doing, in detail (connections, screens, loads, timings, errors). Built first because it helps diagnose the next item. **Done** | M |
+| `workspace-exit-speed` | Going back to the Object Browser must not freeze the UI (dependency graph and schema list off the UI thread, built once); Administration loads only the shown tab | S-M |
+| `remote-connection-speed` | Fewer round trips on slow links (SSH tunnel, Aurora): combined Monitoring reads, replication sampled only on replicas with version-based commands, one-statement session setup, no extra statement per run | M |
 | `keymap-review` | One review and one coherent plan for all key bindings in the SQL Workspace and the whole app; keys that work in any terminal (no `Ctrl+Shift+` dependence) | M |
 | `sql-editor-editing` | Standard editing in the SQL editor: undo, redo, cut, copy, paste, select all, and so on; full-screen editor (no results) and full-screen results (no editor) | M |
 | `sql-copy` | Every window that shows SQL can copy it: a copy button or selecting part of it | S |

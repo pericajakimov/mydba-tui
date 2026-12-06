@@ -23,12 +23,15 @@ class CliOptions:
         connect_directly: True if connection params were provided on CLI.
         cli_profile: Profile built from CLI flags (if connect_directly).
         password_prompt: True if -p was given without a value.
+        log_level: Log level override for this run (--log-level); empty means
+            use the ``log_level`` setting. Never saved to ``settings.yaml``.
     """
 
     profile_name: str = ""
     connect_directly: bool = False
     cli_profile: Profile | None = None
     password_prompt: bool = False
+    log_level: str = ""
 
 
 def parse_args(argv: list[str] | None = None) -> CliOptions:
@@ -109,11 +112,19 @@ def parse_args(argv: list[str] | None = None) -> CliOptions:
     mydba = parser.add_argument_group("mydba options")
     mydba.add_argument("--profile", metavar="NAME", help="Connect using a saved profile")
     mydba.add_argument("--init-command", metavar="SQL", help="SQL to execute after connecting")
+    mydba.add_argument(
+        "--log-level",
+        type=str.upper,
+        choices=["DEBUG", "INFO", "WARNING", "ERROR"],
+        metavar="LEVEL",
+        help="Application log level for this run: DEBUG, INFO, WARNING, ERROR "
+        "(not saved to settings)",
+    )
     mydba.add_argument("-V", "--version", action="version", version=f"mydba {__version__}")
 
     args = parser.parse_args(argv)
 
-    options = CliOptions()
+    options = CliOptions(log_level=args.log_level or "")
 
     # Named profile mode
     if args.profile:

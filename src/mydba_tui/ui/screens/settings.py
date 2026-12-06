@@ -9,8 +9,10 @@ from textual.binding import Binding
 from textual.screen import Screen
 from textual.widgets import Footer, Header, Static
 
+from mydba_tui.logging.nav import LoggedScreen
 
-class SettingsScreen(Screen[None]):
+
+class SettingsScreen(LoggedScreen, Screen[None]):
     """Settings — application configuration."""
 
     BINDINGS = [

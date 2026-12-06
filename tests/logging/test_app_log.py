@@ -105,7 +105,8 @@ def test_default_setup_level_records_lifecycle_events(tmp_path: Path) -> None:
         log_event("Connected: profile=%s", "prod")
     content = _read(logger, log_file)
     assert DEFAULT_LOG_LEVEL == "INFO"
-    assert "[INFO] mydba.app: Connected: profile=prod" in content
+    assert " mydba.app: Connected: profile=prod" in content
+    assert "[INFO] " in content
 
 
 def test_log_error_known_category_is_warning_without_traceback(tmp_path: Path) -> None:
@@ -120,7 +121,7 @@ def test_log_error_known_category_is_warning_without_traceback(tmp_path: Path) -
         exc = me.DatabaseError("Access denied; password=hunter2", errno=1227, sqlstate="42000")
         log_error(classify(exc, "administration.locks"), exc)
     content = _read(logger, log_file)
-    assert "[WARNING] mydba.errors:" in content
+    assert "[WARNING] " in content and " mydba.errors:" in content
     assert "source=administration.locks category=access_denied errno=1227 sqlstate=42000" in content
     assert "hunter2" not in content
     assert "password=***" in content
@@ -139,7 +140,7 @@ def test_log_error_other_logs_traceback_and_truncates(tmp_path: Path) -> None:
         except ValueError as exc:
             log_error(classify(exc, "t"), exc)
     content = _read(logger, log_file)
-    assert "[ERROR] mydba.errors:" in content
+    assert "[ERROR] " in content and " mydba.errors:" in content
     assert "category=other" in content
     assert "Traceback (most recent call last)" in content
     first_line = next(line for line in content.splitlines() if "category=other" in line)
@@ -179,3 +180,86 @@ def test_crash_hooks_log_and_chain(tmp_path: Path) -> None:
     assert "main boom" in content and "worker boom" in content
     assert "Uncaught exception in thread probe-worker" in content
     assert called == ["sys", "thread"]
+
+
+# --- Run id, thread name, redaction, safe setup, start and stop lines --------
+
+
+def test_lines_carry_run_id_and_thread_name(tmp_path: Path) -> None:
+    from mydba_tui.logging.app_log import RUN_ID
+
+    log_file = tmp_path / "logs" / "app.log"
+    with patch("mydba_tui.logging.app_log.get_app_log_path", return_value=log_file):
+        logger = setup_app_logging("INFO")
+        logging.getLogger("mydba.child").info("from child")
+        import threading
+
+        thread = threading.Thread(
+            target=lambda: logging.getLogger("mydba.load").info("from worker"),
+            name="probe-worker",
+        )
+        thread.start()
+        thread.join()
+    content = _read(logger, log_file)
+    assert len(RUN_ID) == 6
+    assert f"[INFO] {RUN_ID} MainThread mydba.child: from child" in content
+    assert f"[INFO] {RUN_ID} probe-worker mydba.load: from worker" in content
+
+
+def test_formatter_masks_secrets_in_message_and_traceback(tmp_path: Path) -> None:
+    log_file = tmp_path / "logs" / "app.log"
+    with patch("mydba_tui.logging.app_log.get_app_log_path", return_value=log_file):
+        logger = setup_app_logging("INFO")
+        logging.getLogger("mydba.x").info("login password=hunter2 url mysql://root:pw123@db/x")
+        try:
+            raise ValueError("bad passwd=topsecret")
+        except ValueError:
+            logging.getLogger("mydba.x").error("failed", exc_info=True)
+    content = _read(logger, log_file)
+    assert "hunter2" not in content and "pw123" not in content and "topsecret" not in content
+    assert "password=***" in content and "root:***@" in content
+    # Newlines of the traceback are kept.
+    assert "Traceback (most recent call last)" in content
+    assert content.count("\n") > 4
+
+
+def test_unwritable_directory_does_not_raise(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file, not a directory")
+    log_file = blocker / "logs" / "app.log"
+    with patch("mydba_tui.logging.app_log.get_app_log_path", return_value=log_file):
+        logger = setup_app_logging("INFO")
+        logger.info("goes nowhere")
+    err = capsys.readouterr().err
+    assert err.count("cannot write the application log") == 1
+    assert len(err.strip().splitlines()) == 1
+    assert isinstance(logger.handlers[0], logging.NullHandler)
+
+
+def test_run_start_block_and_single_stop_line(tmp_path: Path) -> None:
+    from mydba_tui.logging import log_run_start, log_run_stop
+
+    log_file = tmp_path / "logs" / "app.log"
+    with patch("mydba_tui.logging.app_log.get_app_log_path", return_value=log_file):
+        logger = setup_app_logging("INFO")
+        log_run_start(
+            version="1.2.3",
+            settings_path=tmp_path / "settings.yaml",
+            theme="nord",
+            log_level="DEBUG",
+            level_source="cli",
+            sql_log=True,
+            refresh_interval=5,
+            export_format="csv",
+        )
+        log_run_stop()
+        log_run_stop()
+    content = _read(logger, log_file)
+    assert "Run start: version=1.2.3 run=" in content
+    assert "Environment: python=" in content and "textual=" in content
+    assert "mysql-connector=" in content
+    assert "log_level=DEBUG (source=cli)" in content
+    assert content.count("Run stop: run=") == 1
+    assert "duration_s=" in content

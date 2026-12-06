@@ -127,3 +127,50 @@ def test_default_values_when_only_host() -> None:
     assert options.cli_profile.compress is False
     assert options.cli_profile.connect_timeout == 10
     assert options.cli_profile.ssl is None
+
+
+def test_log_level_default_is_empty() -> None:
+    assert parse_args([]).log_level == ""
+
+
+def test_log_level_is_upper_cased() -> None:
+    assert parse_args(["--log-level", "debug"]).log_level == "DEBUG"
+    assert parse_args(["--log-level", "Warning", "-h", "db"]).log_level == "WARNING"
+
+
+def test_log_level_with_named_profile() -> None:
+    options = parse_args(["--profile", "prod", "--log-level", "error"])
+    assert options.profile_name == "prod"
+    assert options.log_level == "ERROR"
+
+
+def test_log_level_invalid_value_rejected() -> None:
+    import pytest
+
+    with pytest.raises(SystemExit):
+        parse_args(["--log-level", "verbose"])
+
+
+def test_log_level_override_is_used_but_not_saved() -> None:
+    import logging
+
+    from mydba_tui.app import MyDBAApp
+    from mydba_tui.cli import CliOptions
+    from mydba_tui.config import save_settings
+    from mydba_tui.config.paths import get_settings_path
+
+    logger = logging.getLogger("mydba")
+    saved_level, saved_handlers = logger.level, logger.handlers[:]
+    logger.handlers.clear()
+    try:
+        app = MyDBAApp(cli_options=CliOptions(log_level="DEBUG"))
+        assert logger.level == logging.DEBUG
+        assert app.settings.log_level == "INFO"
+        save_settings(app.settings)
+        assert "log_level: INFO" in get_settings_path().read_text(encoding="utf-8")
+    finally:
+        for handler in logger.handlers[:]:
+            handler.close()
+            logger.removeHandler(handler)
+        logger.handlers.extend(saved_handlers)
+        logger.setLevel(saved_level)

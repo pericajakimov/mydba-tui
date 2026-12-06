@@ -14,6 +14,7 @@ from typing import Any
 from rich.markup import escape as rich_escape
 
 from mydba_tui.logging import log_error
+from mydba_tui.logging.actions import log_live
 from mydba_tui.services.errors import DbError, ErrorCategory, classify
 
 ERROR_TIMEOUT = 8
@@ -197,4 +198,5 @@ def report_view_error(view: Any, exc: BaseException, source: str, role: Any = No
         if callable(stop) and getattr(view, "_live", False):
             stop()
             view.notify("Live updates stopped: connection lost.", severity="warning")
+            log_live(type(view).__name__, "stopped")
     return err

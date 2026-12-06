@@ -8,9 +8,14 @@ statements — those belong exclusively in the SQL log.
 
 from __future__ import annotations
 
+import atexit
 import logging
+import platform
 import sys
 import threading
+import time
+import uuid
+from importlib import metadata
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING
@@ -23,11 +28,35 @@ if TYPE_CHECKING:
 APP_LOG_FILENAME = "app.log"
 """Default application log filename."""
 
-LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
-"""Log line format."""
+LOG_FORMAT = "%(asctime)s [%(levelname)s] %(run_id)s %(threadName)s %(name)s: %(message)s"
+"""Log line format: time, level, run id, thread name, logger, message."""
+
+RUN_ID = uuid.uuid4().hex[:6]
+"""Short id of this run; every line carries it so one run can be grepped out."""
 
 LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 """Timestamp format for log entries."""
+
+
+class RunIdFilter(logging.Filter):
+    """Add the run id to every record that reaches the handler.
+
+    Attached to the handler (not the logger) so records from every child
+    logger (``mydba.app``, ``mydba.load``, ...) get the attribute.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.run_id = RUN_ID
+        return True
+
+
+class RedactingFormatter(logging.Formatter):
+    """Formatter that masks password-like text in every line, tracebacks included."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        from mydba_tui.services.errors import redact
+
+        return redact(super().format(record))
 
 
 def get_app_log_path() -> Path:
@@ -51,19 +80,100 @@ def setup_app_logging(level: str = "INFO") -> logging.Logger:
     Returns:
         The root application logger.
     """
-    log_path = get_app_log_path()
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-
     logger = logging.getLogger("mydba")
     logger.setLevel(getattr(logging, level.upper(), logging.WARNING))
 
     # Avoid adding duplicate handlers on repeated calls.
     if not logger.handlers:
-        handler = logging.FileHandler(log_path, encoding="utf-8")
-        handler.setFormatter(logging.Formatter(LOG_FORMAT, datefmt=LOG_DATE_FORMAT))
+        handler: logging.Handler
+        try:
+            log_path = get_app_log_path()
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            handler = logging.FileHandler(log_path, encoding="utf-8")
+        except OSError as exc:
+            # Logging must never stop the app: one line on stderr, then no-op.
+            print(f"mydba: cannot write the application log ({exc})", file=sys.stderr)
+            handler = logging.NullHandler()
+        else:
+            handler.setFormatter(RedactingFormatter(LOG_FORMAT, datefmt=LOG_DATE_FORMAT))
+            handler.addFilter(RunIdFilter())
+            # A full disk later must not print tracebacks over the TUI.
+            handler.handleError = lambda record: None  # type: ignore[method-assign]
         logger.addHandler(handler)
 
     return logger
+
+
+def _version_of(package: str) -> str:
+    """Installed version of ``package``, or ``?`` when unknown."""
+    try:
+        return metadata.version(package)
+    except metadata.PackageNotFoundError:
+        return "?"
+
+
+_run_started: float = time.perf_counter()
+_run_stopped: bool = False
+_stop_lock = threading.Lock()
+
+
+def log_run_start(
+    *,
+    version: str,
+    settings_path: Path | None,
+    theme: str,
+    log_level: str,
+    level_source: str,
+    sql_log: bool,
+    refresh_interval: int,
+    export_format: str,
+) -> None:
+    """Write the start block: run id, versions, operating system, and settings.
+
+    Contains no credentials. ``level_source`` is ``cli`` or ``settings``.
+    """
+    global _run_started, _run_stopped
+    _run_started = time.perf_counter()
+    _run_stopped = False
+    logger = logging.getLogger("mydba.app")
+    logger.info("Run start: version=%s run=%s", version, RUN_ID)
+    logger.info(
+        "Environment: python=%s textual=%s mysql-connector=%s os=%s-%s arch=%s",
+        platform.python_version(),
+        _version_of("textual"),
+        _version_of("mysql-connector-python"),
+        platform.system(),
+        platform.release(),
+        platform.machine(),
+    )
+    logger.info(
+        "Settings: path=%s theme=%s log_level=%s (source=%s) sql_log=%s "
+        "refresh_interval=%s export_format=%s",
+        settings_path or "-",
+        theme,
+        log_level,
+        level_source,
+        str(sql_log).lower(),
+        refresh_interval,
+        export_format,
+    )
+
+
+def log_run_stop() -> None:
+    """Write the stop line with the run duration. Written once per run."""
+    global _run_stopped
+    with _stop_lock:
+        if _run_stopped:
+            return
+        _run_stopped = True
+    logging.getLogger("mydba.app").info(
+        "Run stop: run=%s duration_s=%.1f", RUN_ID, time.perf_counter() - _run_started
+    )
+
+
+def register_exit_fallback() -> None:
+    """Write the stop line at interpreter exit if the App did not (once)."""
+    atexit.register(log_run_stop)
 
 
 # Longest message written to the log for a single error (characters).

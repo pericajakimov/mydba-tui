@@ -34,6 +34,9 @@ from textual.widgets import (
 
 from mydba_tui.config.defaults import DEFAULT_REFRESH_INTERVAL, REFRESH_INTERVAL_CHOICES
 from mydba_tui.connection.connection_set import ConnectionMode
+from mydba_tui.logging.actions import log_interval, log_live
+from mydba_tui.logging.nav import LoggedScreen, log_tab_shown
+from mydba_tui.logging.timing import timed
 from mydba_tui.services.connections import ConnectionStat, fetch_connection_stats
 from mydba_tui.services.errors import DbError, ErrorCategory
 from mydba_tui.services.innodb_status import (
@@ -406,6 +409,7 @@ def _start_load(
     fetch: Callable[[], Any],
     on_done: Callable[[Any], None],
     on_fail: Callable[[BaseException], None],
+    source: str = "",
 ) -> bool | None:
     """Run a data load for a view: on a worker thread over the Monitoring connection.
 
@@ -424,6 +428,8 @@ def _start_load(
         fetch: Reads the data (may run on a worker thread; must not touch widgets).
         on_done: Gets the result, on the UI thread.
         on_fail: Gets the exception, on the UI thread.
+        source: Source name for the application log (default: from the view's
+            ``id_prefix``), the same name the SQL log uses.
 
     Returns:
         None when not connected (the caller says so), False when a load for this
@@ -440,10 +446,22 @@ def _start_load(
         return None
     view._load_conn = conn
     view._load_role = conn.role
+    source = source or f"administration.{getattr(view, 'id_prefix', 'view')}"
+    role = str(getattr(conn.role, "value", conn.role))
+
+    def timed_fetch() -> Any:
+        """Run ``fetch`` and log its source, role, thread, duration, and row count."""
+        with timed(source, role) as timer:
+            result = fetch()
+            try:
+                timer.rows = len(result)
+            except TypeError:
+                pass
+            return result
 
     if background is None:
         try:
-            result = fetch()
+            result = timed_fetch()
         except Exception as exc:
             on_fail(exc)
         else:
@@ -460,7 +478,7 @@ def _start_load(
     def work() -> None:
         try:
             with conn.guard.hold():
-                result = fetch()
+                result = timed_fetch()
         except Exception as exc:
             app.call_from_thread(finish, on_fail, exc)
         else:
@@ -959,10 +977,12 @@ class LiveTableView(Vertical):
             self._start_timer()
             self.action_refresh()  # refresh at once so the data is current
             self.notify(f"Live updates on — every {_current_interval(self.app)}s.")
+            log_live(self.id_prefix, "on")
         else:
             self._stop_live()
             self._render_table(self._items)
             self.notify("Live updates off.")
+            log_live(self.id_prefix, "off")
 
     def action_cycle_interval(self) -> None:
         """Cycle the live-update interval through the fixed choices."""
@@ -973,6 +993,7 @@ class LiveTableView(Vertical):
             self._start_timer()
         self._render_table(self._items)  # refresh the info-line "every Ns"
         self.notify(f"Live interval: {new_interval}s.")
+        log_interval(self.id_prefix, new_interval)
 
     def action_filter(self) -> None:
         """Reveal the filter input and focus it."""
@@ -1891,10 +1912,12 @@ class ReplicationView(Vertical):
         self._live = not self._live
         if self._live:
             self.notify(f"Live updates on — refreshing every {self._interval}s.")
+            log_live("replication", "on")
             # Fetch immediately so the graph starts moving without waiting a tick.
             self.action_refresh()
         else:
             self.notify("Live updates off.")
+            log_live("replication", "off")
         self._render_status_line()
 
     def action_cycle_interval(self) -> None:
@@ -1903,6 +1926,7 @@ class ReplicationView(Vertical):
         self._start_timer()
         self._render_status_line()
         self.notify(f"Auto-refresh interval: {new_interval}s.")
+        log_interval("replication", new_interval)
 
     def action_refresh(self) -> None:
         """Reload replication state.
@@ -1943,6 +1967,7 @@ class ReplicationView(Vertical):
             lambda: fetch_replication(self._load_conn.connection, server_info),
             self._on_fetched,
             self._on_fetch_failed,
+            source="administration.replication",
         )
         if not started:
             self._fetching = False
@@ -2290,9 +2315,11 @@ class InnoDbStatusView(Vertical):
         self._live = not self._live
         if self._live:
             self.notify(f"Live updates on — refreshing every {self._interval}s.")
+            log_live("innodb_status", "on")
             self.action_refresh()
         else:
             self.notify("Live updates off.")
+            log_live("innodb_status", "off")
         self._render_status_line()
 
     def action_cycle_interval(self) -> None:
@@ -2301,6 +2328,7 @@ class InnoDbStatusView(Vertical):
         self._start_timer()
         self._render_status_line()
         self.notify(f"Auto-refresh interval: {new_interval}s.")
+        log_interval("innodb_status", new_interval)
 
     def action_refresh(self) -> None:
         """Reload the status (worker thread over the Monitoring connection).
@@ -2333,6 +2361,7 @@ class InnoDbStatusView(Vertical):
             lambda: fetch_innodb_status(self._load_conn.connection),
             self._on_fetched,
             self._on_fetch_failed,
+            source="administration.innodb_status",
         )
         if not started:
             self._fetching = False
@@ -4208,7 +4237,7 @@ class PerformanceView(Vertical):
             live.refresh_data()
 
 
-class AdministrationScreen(Screen[None]):
+class AdministrationScreen(LoggedScreen, Screen[None]):
     """Administration — tabbed operational views (Process List, Variables, ...)."""
 
     BINDINGS = [
@@ -4279,6 +4308,7 @@ class AdministrationScreen(Screen[None]):
         pane = event.tabbed_content.get_pane(event.tab)
         if pane is None:
             return
+        log_tab_shown(self, "administration", pane.id or "-")
         # The Performance tab manages its own sub-tabs; refresh only its active
         # sub-tab (and don't also match its inner grids via walk_children).
         perf = list(pane.walk_children(PerformanceView))

@@ -15,6 +15,9 @@ from mydba_tui.logging.app_log import (
     install_crash_hooks,
     log_error,
     log_event,
+    log_run_start,
+    log_run_stop,
+    register_exit_fallback,
     setup_app_logging,
 )
 from mydba_tui.logging.sql_log import collapse_sql, get_sql_log_path, log_sql
@@ -26,6 +29,9 @@ __all__ = [
     "install_crash_hooks",
     "log_error",
     "log_event",
+    "log_run_start",
+    "log_run_stop",
     "log_sql",
+    "register_exit_fallback",
     "setup_app_logging",
 ]

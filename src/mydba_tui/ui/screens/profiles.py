@@ -26,6 +26,7 @@ from mydba_tui.ui.widgets import ConfirmDialog
 if TYPE_CHECKING:
     from mysql.connector.errors import Error as MySQLError
 
+    from mydba_tui.connection import ConnectionSet
     from mydba_tui.server import ServerInfo
 
 # Environment colors as documented in 05-connection-manager.md
@@ -361,10 +362,10 @@ class ProfilesScreen(ModalScreen[None]):
         """Background worker that performs the actual connection."""
         from mysql.connector.errors import Error as MySQLError
 
-        from mydba_tui.connection import connect
+        from mydba_tui.connection import ConnectionSet
 
         try:
-            result = connect(profile, password)
+            result = ConnectionSet.open(profile, password)
         except MySQLError as e:
             # Schedule UI update on the main thread
             self.app.call_from_thread(self._on_connect_failure, profile, e)
@@ -372,21 +373,12 @@ class ProfilesScreen(ModalScreen[None]):
 
         self.app.call_from_thread(self._on_connect_success, profile, result)
 
-    def _on_connect_success(self, profile: Profile, result: object) -> None:
+    def _on_connect_success(self, profile: Profile, cset: ConnectionSet) -> None:
         """Handle successful connection (called on main thread)."""
-        from mydba_tui.connection import ConnectionResult
-
-        conn_result = (
-            ConnectionResult(
-                connection=result.connection,  # type: ignore[attr-defined]
-                tunnel=result.tunnel,  # type: ignore[attr-defined]
-            )
-            if not isinstance(result, ConnectionResult)
-            else result
-        )
-        # Centralized: closes the old connection, sets shared state, builds
-        # status, and rotates the session log if the profile changed.
-        self.app.apply_connection(profile, conn_result)  # type: ignore[attr-defined]
+        # Centralized: closes the old connections, sets shared state, builds
+        # status, starts the reconnect supervisor, and rotates the session log
+        # if the profile changed.
+        self.app.apply_connection(profile, cset)  # type: ignore[attr-defined]
         self.notify(f"Connected to {profile.name}", severity="information")
 
         # Pop profiles screen — workspace underneath will refresh

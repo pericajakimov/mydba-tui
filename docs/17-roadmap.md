@@ -194,6 +194,7 @@ Possible improvements:
 - Better status indicators
 - Performance optimizations
 - Error handling improvements
+- Connection model: three connections to one server (SQL Workspace, UI, Monitoring), background Monitoring sampling, automatic reconnect for the tool's connections, `F9` cancel (ADR-0008)
 - Additional configuration options
 
 Outcome:

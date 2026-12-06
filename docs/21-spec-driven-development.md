@@ -134,8 +134,8 @@ spec that violates them:
   `src/mydba_tui/sql/*.sql`, is tagged `/* mydba */`, and is written to the SQL
   log.
 - **Metadata-first** (ADR-0003) and **keyboard-first** (ADR-0005).
-- **One connection per process** (ADR-0002), one endpoint per profile
-  (ADR-0006).
+- **One server per process** (ADR-0002, ADR-0008: three connections to it),
+  one endpoint per profile (ADR-0006).
 - **Read-only by default.** Destructive actions (kill, drop) need confirmation.
 - **Target MySQL 8.0, 8.4, 9.7 and later (including 26.x), with Percona and
   Aurora variants** (MDBA-0024). Never assume a maximum major version. Compare

@@ -22,7 +22,8 @@ from textual.containers import ScrollableContainer, Vertical
 from textual.screen import Screen
 from textual.widgets import Footer, Header, Input, Static, TextArea
 
-from mydba_tui.logging import log_error
+from mydba_tui.connection.roles import ConnectionRole
+from mydba_tui.logging import log_error, log_event
 from mydba_tui.renderers.table import S_BORDER as _S_BORDER
 from mydba_tui.renderers.table import S_HEADER as _S_HEADER
 from mydba_tui.renderers.table import format_cell as _format_cell
@@ -34,6 +35,11 @@ from mydba_tui.ui.widgets import StatusBar
 from mydba_tui.ui.widgets.sql_editor import SQLEditor
 
 _SESSIONS_DIR = Path.home() / ".config" / "mydba" / "logs" / "sessions"
+
+# A "statement finished" toast must still be there when the user comes back, hours
+# later, on whatever screen is open. Toasts disappear only on a timeout or a click, so
+# this one gets a timeout of a week and the user dismisses it with Ctrl+N (any screen).
+_STICKY_TOAST_SECONDS = 7 * 24 * 3600
 
 # Display row limits (cycle through with Ctrl+R)
 _ROW_LIMITS = [100, 500, 1000, 5000, 10000, 50000, 100000, 0]  # 0 = no limit
@@ -58,6 +64,13 @@ class WorkspaceScreen(Screen[None]):
             "explain_analyze",
             "Analyze",
             key_display="F8",
+            priority=True,
+        ),
+        Binding(
+            "f9",
+            "cancel_statement",
+            "Cancel",
+            key_display="F9",
             priority=True,
         ),
         Binding(
@@ -178,6 +191,14 @@ class WorkspaceScreen(Screen[None]):
         self._row_limit_idx: int = 2  # Default: 1000
         self._results_store: list[tuple[list[str], list[Any]]] = []
         self._pending_query: str | None = None
+        # Run state: a statement (or direct export) is running on the user's
+        # session; F9 asks the server to cancel it.
+        self._statement_running: bool = False
+        self._cancel_requested: bool = False
+        self._batch_failed: int = 0
+        self._batch_lost: bool = False
+        self._run_started: float = 0.0
+        self._left_notice_shown: bool = False
 
     def compose(self) -> ComposeResult:
         """Build the workspace layout."""
@@ -425,6 +446,8 @@ class WorkspaceScreen(Screen[None]):
 
     def _run_in_worker(self, sql: str) -> None:
         """Run SQL execution in a background thread to keep UI responsive."""
+        if not self._begin_run():
+            return
         self._append_status("Executing...")
         self.run_worker(
             lambda: self._execute_in_thread(sql),
@@ -433,32 +456,191 @@ class WorkspaceScreen(Screen[None]):
             thread=True,
         )
 
+    # --- Run state, cancel, and finish notification ---
+
+    def _begin_run(self) -> bool:
+        """Mark a statement as running. False (with a message) if one already is."""
+        if self._statement_running:
+            self.notify(
+                "A statement is already running. Press F9 to cancel it.",
+                severity="warning",
+            )
+            return False
+        self._statement_running = True
+        self._cancel_requested = False
+        self._batch_failed = 0
+        self._batch_lost = False
+        self._left_notice_shown = False
+        self._run_started = _time.perf_counter()
+        return True
+
+    def on_screen_suspend(self) -> None:
+        """The user left the Workspace: say a running statement keeps running."""
+        if self._statement_running and not self._left_notice_shown:
+            # The new screen is not on the stack yet; look once things settled.
+            self.call_later(self._announce_left_while_running)
+
+    def _announce_left_while_running(self) -> None:
+        """Tell the user, once per run, that the statement continues in the background."""
+        if not self._statement_running or self._left_notice_shown:
+            return
+        current = self.app.screen
+        # Opening this screen's own dialogs (export format, file prompt) is not leaving.
+        if current is self or isinstance(current, _ExportFormatScreen | _FilePromptScreen):
+            return
+        self._left_notice_shown = True
+        self.app.notify(
+            "A statement is still running in the SQL Workspace. It keeps running while you "
+            "use other screens, and you will get a message here when it is done, wherever "
+            "you are.",
+            title="SQL Workspace",
+            severity="information",
+            timeout=15,
+        )
+
+    def _finish_run(self) -> None:
+        """A run ended (UI thread): reset the flags and tell the user if they left."""
+        was_cancelled = self._cancel_requested
+        failed = self._batch_failed
+        self._statement_running = False
+        self._cancel_requested = False
+        if getattr(self.app, "screen", self) is self:
+            return
+        seconds = _time.perf_counter() - self._run_started
+        took = _format_duration(seconds)
+        # These stay until dismissed (Ctrl+N), so they are still there on return.
+        dismiss = "\n(Press Ctrl+N to dismiss.)"
+        if was_cancelled:
+            self.app.notify(
+                f"Statement cancelled after {took}.{dismiss}",
+                title="SQL Workspace",
+                severity="warning",
+                timeout=_STICKY_TOAST_SECONDS,
+            )
+        elif failed:
+            self.app.notify(
+                f"Statement failed after {took}. See the Workspace for details.{dismiss}",
+                title="SQL Workspace",
+                severity="error",
+                timeout=_STICKY_TOAST_SECONDS,
+            )
+        else:
+            self.app.notify(
+                f"Statement finished after {took}. Results are in the Workspace.{dismiss}",
+                title="SQL Workspace",
+                severity="information",
+                timeout=_STICKY_TOAST_SECONDS,
+            )
+
+    def action_cancel_statement(self) -> None:
+        """Cancel the running statement (F9).
+
+        Sends ``KILL QUERY <workspace session id>`` from the UI connection, so the
+        user's session is untouched except for the running statement. In
+        single-connection mode (no UI connection) a short-lived control connection
+        sends it, like the ``mysql`` client does.
+        """
+        if not self._statement_running:
+            self.notify("No statement is running.")
+            return
+        if self._cancel_requested:
+            self.notify("Cancel already requested.")
+            return
+        workspace = getattr(self.app, "workspace_connection", None)
+        session_id = getattr(workspace, "session_id", 0)
+        if not session_id:
+            self.notify("Cannot cancel: the session ID is unknown.", severity="warning")
+            return
+        self._cancel_requested = True
+        log_event("Cancel requested: session=%s", session_id)
+        cset = getattr(self.app, "connections", None)
+        ui = getattr(cset, "ui", None)
+        if ui is not None:
+            try:
+                self._send_kill_query(ui, session_id)
+                self.notify("Cancelling the statement ...")
+                return
+            except Exception as exc:
+                log_error(classify(exc, "workspace.cancel"), exc)
+        # No UI connection (single-connection mode), or it failed: control connection.
+        self.run_worker(
+            lambda: self._cancel_with_control_connection(session_id),
+            name="cancel",
+            thread=True,
+        )
+
+    @staticmethod
+    def _send_kill_query(connection_result: Any, session_id: int) -> None:
+        """Run ``KILL QUERY`` for the user's session on the given connection."""
+        from mydba_tui.services.processlist import kill_session
+
+        with connection_result.guard.hold():
+            kill_session(
+                connection_result.connection,
+                session_id,
+                query_only=True,
+                source="workspace.cancel",
+            )
+
+    def _cancel_with_control_connection(self, session_id: int) -> None:
+        """Open a short-lived connection just for the ``KILL QUERY`` (worker thread)."""
+        cset = getattr(self.app, "connections", None)
+        control = None
+        try:
+            if cset is None:
+                raise RuntimeError("not connected")
+            control = cset.open_role(ConnectionRole.UI)
+            self._send_kill_query(control, session_id)
+        except Exception as exc:
+            self._cancel_requested = False
+            log_error(classify(exc, "workspace.cancel"), exc)
+            self.app.call_from_thread(
+                self.notify,
+                "Cannot cancel: the server accepts no extra connection for this account. "
+                "Wait for the statement to finish, or kill it from another client.",
+                severity="error",
+                timeout=12,
+            )
+        else:
+            self.app.call_from_thread(self.notify, "Cancelling the statement ...")
+        finally:
+            if control is not None:
+                try:
+                    control.close()
+                except Exception:
+                    pass
+
     def _execute_in_thread(self, sql: str) -> None:
         """Execute SQL statements (runs in background thread)."""
         from mydba_tui.connection import ConnectionResult
 
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            self.app.call_from_thread(self._remove_status)
-            self.app.call_from_thread(self._append_error, "Not connected to a database.")
-            return
+        try:
+            conn_result = getattr(self.app, "workspace_connection", None)
+            if conn_result is None or not isinstance(conn_result, ConnectionResult):
+                self.app.call_from_thread(self._remove_status)
+                self.app.call_from_thread(self._append_error, "Not connected to a database.")
+                return
 
-        # Split into individual statements (handles ; and \G)
-        statements = self._split_statements(sql)
-        # Own the shared connection for the whole batch. UI-thread queries
-        # (timers, autocomplete, other tabs) get "connection busy" instead of
-        # using the connection concurrently, which crashes the C driver.
-        with conn_result.guard.hold():
-            self._execute_statements(conn_result, statements)
+            # Split into individual statements (handles ; and \G)
+            statements = self._split_statements(sql)
+            # Own the Workspace connection for the whole batch. In single-connection
+            # mode the UI thread shares it and gets "connection busy" instead of
+            # using it concurrently, which crashes the C driver.
+            with conn_result.guard.hold():
+                self._execute_statements(conn_result, statements)
+        finally:
+            self.app.call_from_thread(self._finish_run)
 
     def _execute_statements(self, conn_result: Any, statements: list[tuple[str, bool]]) -> None:
-        """Run the split statements sequentially on the shared connection."""
+        """Run the split statements sequentially on the user's session."""
         from mydba_tui.logging import log_sql
 
         for stmt, vertical in statements:
             stmt = stmt.strip()
             if not stmt:
                 continue
+            if self._cancel_requested:
+                break  # the user cancelled: skip the rest of the batch
 
             self.app.call_from_thread(self._update_status, f"Executing: {stmt[:60]}...")
 
@@ -523,6 +705,39 @@ class WorkspaceScreen(Screen[None]):
                 self.app.call_from_thread(self._remove_status)
                 self._report_exec_error(e, stmt, "workspace.execute")
                 self._log_to_session(stmt, f"ERROR: {e}", duration)
+
+        # The database of the user's session may have changed (USE, a procedure
+        # call). Autocomplete runs on the UI connection and follows this value.
+        if not self._batch_lost:
+            self._read_workspace_database(conn_result)
+
+    def _read_workspace_database(self, conn_result: Any) -> None:
+        """Read the session's current database (still holding the connection)."""
+        from mydba_tui.logging import log_sql
+
+        sql = tag_sql("SELECT DATABASE()")
+        start = _time.perf_counter()
+        try:
+            cursor = conn_result.connection.cursor()
+            try:
+                cursor.execute(sql)
+                row = cursor.fetchone()
+            finally:
+                cursor.close()
+        except Exception:
+            return  # best effort: autocomplete keeps the previous database
+        log_sql(sql, _time.perf_counter() - start, "workspace.session")
+        database = str(row[0]) if row and row[0] else ""
+        self.app.call_from_thread(self._set_workspace_database, database)
+
+    def _set_workspace_database(self, database: str) -> None:
+        """Remember the session's database; reload autocomplete when it changed."""
+        if database == getattr(self.app, "workspace_database", ""):
+            return
+        self.app.workspace_database = database  # type: ignore[attr-defined]
+        invalidate = getattr(self.app, "_invalidate_metadata_caches", None)
+        if callable(invalidate):
+            invalidate()
 
     def _split_statements(self, sql: str) -> list[tuple[str, bool]]:
         r"""Split SQL text into individual statements.
@@ -681,9 +896,21 @@ class WorkspaceScreen(Screen[None]):
 
         err = classify(exc, source)
         hint = ""
+        if getattr(self, "_cancel_requested", False) and err.errno == 1317:
+            # The user pressed F9: this is the cancelled statement, not a failure.
+            self.app.call_from_thread(self._append_info, sql, "Statement cancelled", 0.0)
+            return
+        if hasattr(self, "_batch_failed"):
+            self._batch_failed += 1
         if err.is_connection_lost:
             log_error(err, exc)
-            self.app.call_from_thread(self.app.mark_connection_lost, err)  # type: ignore[attr-defined]
+            if hasattr(self, "_batch_lost"):
+                self._batch_lost = True
+            self.app.call_from_thread(
+                self.app.mark_connection_lost,  # type: ignore[attr-defined]
+                err,
+                ConnectionRole.WORKSPACE,
+            )
             hint = reconnect_hint(self)
         elif not isinstance(exc, mysql_errors.Error):
             log_error(err, exc)
@@ -880,6 +1107,8 @@ class WorkspaceScreen(Screen[None]):
         sql = getattr(self, "_direct_export_sql", "")
         fmt = getattr(self, "_direct_export_format", "csv")
 
+        if not self._begin_run():
+            return
         self._append_status("Direct export: executing...")
         self.run_worker(
             lambda: self._direct_export_thread(sql, path, fmt),
@@ -897,12 +1126,15 @@ class WorkspaceScreen(Screen[None]):
         """
         from mydba_tui.connection import ConnectionResult
 
-        conn_result = getattr(self.app, "db_connection", None)
-        if isinstance(conn_result, ConnectionResult):
-            with conn_result.guard.hold():
+        try:
+            conn_result = getattr(self.app, "workspace_connection", None)
+            if isinstance(conn_result, ConnectionResult):
+                with conn_result.guard.hold():
+                    self._direct_export_locked(sql, path, fmt)
+            else:
                 self._direct_export_locked(sql, path, fmt)
-        else:
-            self._direct_export_locked(sql, path, fmt)
+        finally:
+            self.app.call_from_thread(self._finish_run)
 
     def _direct_export_locked(self, sql: str, path: Path, fmt: str) -> None:
         """Body of the direct export (the caller holds the connection)."""
@@ -910,7 +1142,7 @@ class WorkspaceScreen(Screen[None]):
         from mydba_tui.exporters import EXPORTERS
         from mydba_tui.logging import log_sql
 
-        conn_result = getattr(self.app, "db_connection", None)
+        conn_result = getattr(self.app, "workspace_connection", None)
         if conn_result is None or not isinstance(conn_result, ConnectionResult):
             self.app.call_from_thread(self._remove_status)
             self.app.call_from_thread(self._append_error, "Not connected to a database.")
@@ -1181,10 +1413,9 @@ class WorkspaceScreen(Screen[None]):
             cursor.execute(load_sql("workspace/schema_names.sql"))
             schemas = [str(r[0]) for r in cursor.fetchall()]  # type: ignore[index]
 
-            # Get current database
-            cursor.execute(tag_sql("SELECT DATABASE()"))
-            row = cursor.fetchone()
-            current_db = str(row[0]) if row and row[0] else ""  # type: ignore[index]
+            # Current database of the user's session (tracked after each batch;
+            # these lookups run on the UI connection, which has its own default).
+            current_db = str(getattr(self.app, "workspace_database", "") or "")
 
             # Get tables/views in current db
             tables: list[str] = []
@@ -1301,7 +1532,7 @@ class WorkspaceScreen(Screen[None]):
 
     def action_reconnect(self) -> None:
         """Reconnect to the current profile (preserves session log/editor)."""
-        self.app.reconnect()  # type: ignore[attr-defined]
+        self.app.reconnect(from_workspace=True)  # type: ignore[attr-defined]
 
     def action_quit(self) -> None:
         """Exit the application."""

@@ -60,7 +60,8 @@ across backends:
 On the `performance_schema` path the client program name is sourced from
 `performance_schema.session_connect_attrs` (`program_name`), the same way MySQL
 Workbench does it. On the other paths the Program column is empty. mydba's own
-connections report `program_name = mydba`, so the tool identifies itself here.
+connections report `program_name = mydba [sql workspace]`, `mydba [tui]`, or
+`mydba [monitoring]`, so the tool identifies itself here (see Own sessions below).
 
 All statements mydba runs internally are tagged with a `/* mydba */` marker in
 their text, making them easy to spot in the Info column; queries you run from
@@ -84,7 +85,7 @@ once at any time, and `I` cycles the refresh interval through a fixed set of
 choices (5, 10, 30, 60 seconds; the choice is shared by every live tab and
 persisted to `refresh_interval`). While live, the cursor position is preserved
 across refreshes by session id, and the info line shows the live state and
-interval. Only the visible tab queries the server.
+interval. Only the visible tab queries the server. Every load (first load, `R`, live refresh) runs on a background thread over the Monitoring connection, so it never blocks the interface; detail views and kills use the UI connection.
 
 ## Filtering
 
@@ -101,8 +102,30 @@ when the session has one.
 ## Terminating sessions
 
 A selected session's running query can be terminated with `KILL QUERY`, or the
-whole session with `KILL`. Both require confirmation, and the tool refuses to
-kill the application's own session.
+whole session with `KILL`. Both require confirmation.
+
+- The tool's own UI and Monitoring sessions cannot be killed.
+- `KILL QUERY` on your own SQL Workspace session is allowed (it cancels the
+  running statement; `F9` in the SQL Workspace does the same) and says so in the
+  confirmation.
+- `KILL` on your own SQL Workspace session is allowed with a strong
+  confirmation: it ends your SQL session, rolls back an open transaction, and
+  loses session settings and temporary tables.
+
+## Own sessions
+
+`mydba` marks its own three sessions so you never confuse them with
+application sessions. Every session gets an icon in its own narrow column (so
+the ID columns stay aligned): an orange `▶` for your SQL Workspace session, an
+orange `◆` for the UI and Monitoring sessions, and a gray `●` for any other
+session, with a legend in the info line. The Program column reads
+`mydba [sql workspace]`, `mydba [tui]`, or `mydba [monitoring]`. The
+detail view says which one it is ("your SQL Workspace session", "mydba UI
+session", "mydba Monitoring session"). The same marks appear in Transactions,
+InnoDB Locks, and Metadata Locks (one icon column in front of each session ID).
+The icons use
+the session IDs the app knows, so they work even when the Program column is
+empty.
 
 ## Open in SQL Workspace
 
@@ -248,7 +271,7 @@ unsupported feature yields empty data rather than an error.
 ## Live updates
 
 Like the other operational tabs, Replication loads once when opened and does
-not poll on its own. Press `L` to start live updates (the graph then samples on
+not poll on its own (loading uses the Monitoring connection). Press `L` to start live updates (the graph then samples on
 the refresh interval), `L` again to stop, `R` to refresh once, and `I` to cycle
 the refresh interval. A status line under the banner shows whether live updates
 are on and at what interval.
@@ -406,8 +429,8 @@ Actions:
   has gone idle reports no current query (a known InnoDB limitation), so the
   detail view also shows the blocking session's recent statement history from
   performance_schema — revealing what it ran to acquire the lock.
-- `k` kills the blocking connection to release the wait (with confirmation and
-  a guard against killing the tool's own session).
+- `k` kills the blocking connection to release the wait (with confirmation; the
+  tool's own UI and Monitoring sessions are refused, see Own sessions).
 
 The healthy default is an empty list (nothing blocked). The section relies on
 the sys schema; where it is unavailable (an uninstalled sys schema, a missing
@@ -439,8 +462,8 @@ Actions:
 - `Enter` opens a detail view with every field in full plus the transaction's
   statement history (see below).
 - `w` opens the transaction's query in the SQL Workspace with a metadata header.
-- `k` kills the connection holding the transaction (with confirmation and a
-  guard against killing the tool's own session).
+- `k` kills the connection holding the transaction (with confirmation; the
+  tool's own UI and Monitoring sessions are refused, see Own sessions).
 
 ## Current statement, statement history, and rows locked
 
@@ -510,8 +533,8 @@ Actions:
   types explained in full (e.g. `EXCLUSIVE (Exclusive)`), and — because the MDL
   view carries no blocking query — the blocking session's recent statement
   history from performance_schema (which reveals what it ran to hold the lock).
-- `k` kills the blocking connection to release the wait (with confirmation and
-  a guard against killing the tool's own session).
+- `k` kills the blocking connection to release the wait (with confirmation; the
+  tool's own UI and Monitoring sessions are refused, see Own sessions).
 
 The section relies on the sys schema. Where it is unavailable (an uninstalled
 sys schema, a missing privilege, or MariaDB) the table shows a single
@@ -616,8 +639,10 @@ Metadata Locks, InnoDB Status, and Replication) additionally offer opt-in **live
 - Only the visible tab queries the server; a background tab never refreshes.
   This also holds when you leave Administration (for example for the SQL
   Workspace): its live tabs stop querying until the screen is shown again.
-- While a statement runs in the SQL Workspace, live tabs skip their refresh;
-  pressing `R` shows "Connection busy" until the statement finishes.
+- A statement running in the SQL Workspace does not affect the live tabs or
+  `R`: the SQL Workspace has its own connection. Only in single-connection mode
+  (the server refused extra connections) do the tabs skip a refresh and show
+  "Connection busy" until the statement finishes.
 
 Manual-only tabs (Users, Variables, Status) load once and refresh with `R`;
 they have no live-update option. Status additionally reloads each time its tab
@@ -634,11 +659,13 @@ Reporting).
 - **Unavailable or access denied** (missing sys schema, missing privilege such
   as `PROCESS`): the table shows one "unavailable" row with the reason. An
   empty table always means the query worked and found nothing.
-- **Connection lost**: the last rows stay visible so they can still be read,
-  live updates stop, the status bar shows "Connection lost", and the message
-  names the reconnect key. Press `X` to reconnect; the visible tab reloads.
-- **Connection busy**: a statement is running in the SQL Workspace; refresh
-  again when it finishes.
+- **Connection lost**: the last rows stay visible so they can still be read.
+  The UI and Monitoring connections reconnect by themselves: the status bar
+  shows "reconnecting (n/10)". While the Monitoring connection is down, loads
+  use the UI connection, and the tab reloads when the connection is back. If it cannot be restored, the tool falls back to
+  single-connection mode, or the message names the reconnect key (`X`).
+- **Connection busy**: only in single-connection mode, while a statement runs
+  in the SQL Workspace; refresh again when it finishes.
 - `X` reconnects from any Administration tab (it is also available in the
   Object Browser and Monitoring; `Ctrl+Shift+X` in the SQL Workspace).
 

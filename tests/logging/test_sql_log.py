@@ -158,3 +158,34 @@ class TestLogSql:
 
         content = log_file.read_text(encoding="utf-8")
         assert "1.500s" in content
+
+
+class TestConnectionRoleInSource:
+    """The SQL log names which of the three connections ran a statement (ADR-0008)."""
+
+    def test_source_gets_the_role_of_the_connection_last_used(self, tmp_path: Path) -> None:
+        from unittest.mock import MagicMock
+
+        from mydba_tui.connection.connector import ConnectionResult
+        from mydba_tui.connection.roles import ConnectionRole
+
+        log_file = tmp_path / "logs" / "sql.log"
+        monitoring = ConnectionResult(MagicMock(), None, ConnectionRole.MONITORING)
+        ui = ConnectionResult(MagicMock(), None, ConnectionRole.UI)
+        workspace = ConnectionResult(MagicMock(), None, ConnectionRole.WORKSPACE)
+        with patch("mydba_tui.logging.sql_log.get_sql_log_path", return_value=log_file):
+            with ui.guard.hold():
+                pass
+            log_sql("SELECT 1", 0.001, "administration.kill")
+            with monitoring.guard.hold():
+                pass
+            log_sql("SHOW GLOBAL STATUS", 0.001, "monitoring.status")
+            log_sql("SHOW PROCESSLIST", 0.001, "administration.processlist")
+            with workspace.guard.hold():
+                pass
+            log_sql("SELECT 2", 0.001, "workspace")
+        lines = log_file.read_text(encoding="utf-8").strip().splitlines()
+        assert "| administration.kill@ui |" in lines[0]
+        assert "| monitoring.status |" in lines[1]  # already names its connection
+        assert "| administration.processlist@monitoring |" in lines[2]
+        assert "| workspace |" in lines[3]

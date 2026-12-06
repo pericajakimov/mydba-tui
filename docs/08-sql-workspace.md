@@ -127,15 +127,46 @@ Results remain available until:
 
 # Query Cancellation
 
-Long-running queries behave similarly to the MySQL client.
+A statement runs on the SQL Workspace's own connection (`mydba [sql workspace]`,
+your session), so the rest of the tool stays usable while it runs.
 
-The user may interrupt execution using:
+Press `F9` to cancel the running statement. `mydba` sends `KILL QUERY` for your
+session from its UI connection, without a confirmation, skips the remaining
+statements of the batch, and shows "Statement cancelled" in the results.
+`Ctrl+C` is not used for cancel: in the editor it copies the selection.
 
-```
-Ctrl+C
-```
+In single-connection mode (the server refused extra connections) `mydba` opens a
+short-lived connection just for the `KILL QUERY`, like the `mysql` client. If
+the server refuses that too, it says so and you wait for the statement to
+finish.
 
-Query timeouts continue to be managed by MySQL session settings.
+Query timeouts continue to be managed by MySQL session settings of your
+session.
+
+## Leaving the Workspace during a run
+
+You can leave the SQL Workspace while a statement runs (to browse, watch
+Monitoring, or look at the Process List). When you leave, a message tells you
+that the statement keeps running and that you will be told when it is done. The
+results appear in the Workspace when it finishes.
+
+When it finishes (or fails, or is cancelled) while you are on another screen, a
+message appears on whatever screen is open. It does **not** disappear by itself:
+it stays until you dismiss it with `Ctrl+N` (on any screen, also inside the
+editor), so you still see it when you come back hours later from a long export. If you are in the Workspace when it finishes, the results
+are right there and no message is shown.
+
+## Session ID
+
+The status bar shows your session ID (`SQL session #123`, the MySQL connection
+ID), updated after a reconnect. It matches the `Id` in the Process List, where
+the session is marked `▶`.
+
+## Current database
+
+The editor's autocomplete uses the database of your session: after
+`USE other_db` the completion offers `other_db`'s objects. `mydba` reads it with
+one `SELECT DATABASE()` after each batch.
 
 ---
 
@@ -348,10 +379,12 @@ The log is deleted on a clean exit (F10) unless you explicitly save it
 The lifetime of the editor contents and session log depends on how the
 connection changes:
 
-- **Reconnect to the same endpoint (`X`)** — a fresh MySQL session against the
-  same host, port, and user. The editor contents and session log are
+- **Reconnect to the same endpoint (`Ctrl+Shift+X`)** — a fresh MySQL session
+  against the same host, port, and user. The editor contents and session log are
   **preserved**; only server metadata (schema tree, autocomplete cache) is
-  reloaded.
+  reloaded. Server-side session state (open transaction, session variables,
+  temporary tables) is reset, and `mydba` tells you so. The SQL Workspace
+  connection is never reconnected automatically.
 - **Switching to a different profile endpoint** — treated as a new work
   session. The session log is rotated (the old one removed unless saved) and the
   editor and results are cleared.
@@ -376,6 +409,7 @@ The following keybindings are available in the SQL Workspace:
 | Ctrl+Shift+E | Direct export (stream to file) |
 | Ctrl+R | Cycle row display limit |
 | Ctrl+Shift+S | Save session log |
+| F9 | Cancel the running statement |
 | Ctrl+Shift+X | Reconnect (same profile) |
 | F6 | Switch focus (editor / results) |
 | F10 | Exit application |

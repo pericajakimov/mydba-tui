@@ -95,12 +95,33 @@ def _current_hint(widget: Any) -> str:
     return reconnect_hint(screen)
 
 
-def _mark_lost(widget: Any, err: DbError) -> None:
-    """Tell the app the connection is gone (status bar, live updates)."""
+def _mark_lost(widget: Any, err: DbError, role: Any = None) -> None:
+    """Tell the app a connection is gone (status bar, live updates, auto-reconnect).
+
+    Args:
+        widget: Any widget or screen.
+        err: The classified error.
+        role: The :class:`ConnectionRole` of the connection that failed. None
+            means the connection the UI thread uses.
+    """
     app = getattr(widget, "app", None)
     mark = getattr(app, "mark_connection_lost", None)
     if callable(mark):
-        mark(err)
+        if role is None:
+            mark(err)
+        else:
+            mark(err, role)
+
+
+def _reconnecting_by_itself(widget: Any, role: Any) -> bool:
+    """True when the app's supervisor is retrying the failed role in the background."""
+    app = getattr(widget, "app", None)
+    lost = getattr(app, "lost", None)
+    if not isinstance(lost, dict):
+        return False
+    role = role or getattr(app, "tool_role", None)
+    state = lost.get(role)
+    return getattr(state, "kind", "") == "reconnecting"
 
 
 def notify_error(widget: Any, err: DbError, *, context: str = "") -> None:
@@ -125,6 +146,7 @@ def notify_failure(
     source: str = "",
     *,
     mark_lost: bool = True,
+    role: Any = None,
 ) -> DbError:
     """Classify, log, and toast a failed action (kill, export, load, save).
 
@@ -143,22 +165,34 @@ def notify_failure(
     err = classify(exc, source)
     log_error(err, exc)
     if mark_lost and err.is_connection_lost:
-        _mark_lost(widget, err)
+        _mark_lost(widget, err, role)
     notify_error(widget, err, context=action)
     return err
 
 
-def report_view_error(view: Any, exc: BaseException, source: str) -> DbError:
+def report_view_error(view: Any, exc: BaseException, source: str, role: Any = None) -> DbError:
     """Shared failure path for views that load data.
 
     Classifies and logs the error. For a lost connection it marks the app,
     stops the view's live updates (if on), and says so. The caller renders the
     returned error with :func:`error_markup`.
+
+    When the app is already reconnecting that connection in the background (UI
+    and Monitoring roles), live updates stay on: the view skips ticks while the
+    connection is down and carries on by itself when it is restored.
+
+    Args:
+        view: The view that failed to load.
+        exc: The exception.
+        source: Where it happened, for the log.
+        role: The connection role the load used (None: the UI thread's).
     """
     err = classify(exc, source)
     log_error(err, exc)
     if err.is_connection_lost:
-        _mark_lost(view, err)
+        _mark_lost(view, err, role)
+        if _reconnecting_by_itself(view, role):
+            return err
         stop = getattr(view, "_stop_live", None)
         if callable(stop) and getattr(view, "_live", False):
             stop()

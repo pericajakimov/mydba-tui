@@ -17,14 +17,26 @@ from mysql.connector.errors import Error as MySQLError
 from mysql.connector.pooling import PooledMySQLConnection
 
 from mydba_tui.connection.guard import ConnectionBusyError, ConnectionGuard, GuardedConnection
+from mydba_tui.connection.roles import (
+    LIMITED_ROLES,
+    PROGRAM_NAME,
+    ConnectionRole,
+    apply_tool_limits,
+)
 from mydba_tui.models.profile import Profile
 
 
 class ConnectionResult:
     """Holds the MySQL connection and optional SSH tunnel.
 
-    The tunnel must be kept alive for the duration of the connection.
-    Call close() to cleanly shut down both.
+    The tunnel must be kept alive for the duration of the connection. A result
+    that was given a tunnel owns it and stops it on close(); the secondary
+    connections of a :class:`ConnectionSet` share the set's tunnel and are
+    created with ``tunnel=None``.
+
+    Attributes:
+        role: What the connection is used for (ADR-0008).
+        session_id: The MySQL connection ID (``CONNECTION_ID()``), 0 if unknown.
 
     ``connection`` is a guarded proxy (see :mod:`mydba_tui.connection.guard`):
     every use is serialized so the UI thread and the SQL Workspace worker thread
@@ -35,14 +47,20 @@ class ConnectionResult:
         self,
         connection: MySQLConnectionAbstract | PooledMySQLConnection,
         tunnel: Any = None,
+        role: ConnectionRole = ConnectionRole.WORKSPACE,
+        session_id: int = 0,
     ) -> None:
         """Initialize connection result.
 
         Args:
             connection: The MySQL connection.
-            tunnel: The SSH tunnel forwarder (if used).
+            tunnel: The SSH tunnel forwarder owned by this result (if any).
+            role: What the connection is used for.
+            session_id: The MySQL connection ID.
         """
-        self.guard = ConnectionGuard()
+        self.role = role
+        self.session_id = session_id
+        self.guard = ConnectionGuard(role.value)
         # The proxy is duck-type compatible with the driver connection.
         self.connection = cast(
             "MySQLConnectionAbstract | PooledMySQLConnection",
@@ -75,7 +93,12 @@ class ConnectionResult:
                 pass
 
 
-def connect(profile: Profile, password: str = "") -> ConnectionResult:
+def connect(
+    profile: Profile,
+    password: str = "",
+    role: ConnectionRole = ConnectionRole.WORKSPACE,
+    tunnel_port: int | None = None,
+) -> ConnectionResult:
     """Establish a MySQL connection using profile settings.
 
     If the profile has SSH tunnel configuration, establishes the tunnel
@@ -88,6 +111,10 @@ def connect(profile: Profile, password: str = "") -> ConnectionResult:
         profile: Connection profile with all settings.
         password: Password provided at runtime (overrides profile.password
             only if profile.password is empty).
+        role: What the connection is used for; sets ``program_name`` and decides
+            whether the tool limits are applied.
+        tunnel_port: Local port of an already running (shared) SSH tunnel. When
+            given, no tunnel is created and the result does not own one.
 
     Returns:
         ConnectionResult containing the connection and optional tunnel.
@@ -98,14 +125,14 @@ def connect(profile: Profile, password: str = "") -> ConnectionResult:
     """
     from mydba_tui.connection.tunnel import create_tunnel
 
-    tunnel = create_tunnel(profile)
-    tunnel_local_port: int | None = None
+    tunnel = None if tunnel_port is not None else create_tunnel(profile)
+    tunnel_local_port: int | None = tunnel_port
 
     if tunnel is not None:
         tunnel.start()
         tunnel_local_port = tunnel.local_port
 
-    kwargs = _build_connect_kwargs(profile, password, tunnel_local_port)
+    kwargs = _build_connect_kwargs(profile, password, tunnel_local_port, role)
 
     try:
         connection = mysql.connector.connect(**kwargs)
@@ -115,17 +142,44 @@ def connect(profile: Profile, password: str = "") -> ConnectionResult:
             tunnel.stop()
         raise
 
-    # Execute init command if configured
-    if profile.init_command:
-        cursor = connection.cursor()
-        cursor.execute(profile.init_command)
-        cursor.close()
+    try:
+        # Execute init command if configured (every role, as typed).
+        if profile.init_command:
+            cursor = connection.cursor()
+            cursor.execute(profile.init_command)
+            cursor.close()
 
-    return ConnectionResult(connection, tunnel)
+        # The tool limits come after the init command so they always win.
+        if role in LIMITED_ROLES:
+            apply_tool_limits(connection, role)
+
+        session_id = _read_session_id(connection)
+    except Exception:
+        # Do not leave a half-open connection or tunnel behind.
+        try:
+            connection.close()
+        except Exception:
+            pass
+        if tunnel is not None:
+            tunnel.stop()
+        raise
+
+    return ConnectionResult(connection, tunnel, role, session_id)
+
+
+def _read_session_id(connection: Any) -> int:
+    """Return the connection's MySQL session ID (0 when the driver has none)."""
+    try:
+        return int(connection.connection_id or 0)
+    except (AttributeError, TypeError, ValueError):
+        return 0
 
 
 def _build_connect_kwargs(
-    profile: Profile, runtime_password: str, tunnel_local_port: int | None = None
+    profile: Profile,
+    runtime_password: str,
+    tunnel_local_port: int | None = None,
+    role: ConnectionRole = ConnectionRole.WORKSPACE,
 ) -> dict[str, object]:
     """Build the keyword arguments for mysql.connector.connect().
 
@@ -138,6 +192,7 @@ def _build_connect_kwargs(
         profile: Connection profile.
         runtime_password: Password entered at the prompt.
         tunnel_local_port: Local port from SSH tunnel (overrides host/port).
+        role: Connection role; sets the ``program_name`` attribute.
 
     Returns:
         Dictionary of connection keyword arguments.
@@ -180,9 +235,9 @@ def _build_connect_kwargs(
         kwargs["connection_timeout"] = profile.connect_timeout
     kwargs["autocommit"] = True
 
-    # Identify ourselves to the server so mydba shows up in the process list's
-    # Program column (via performance_schema.session_connect_attrs).
-    kwargs["conn_attrs"] = {"program_name": "mydba"}
+    # Identify ourselves to the server so each mydba connection shows up in the
+    # process list's Program column (via performance_schema.session_connect_attrs).
+    kwargs["conn_attrs"] = {"program_name": PROGRAM_NAME[role]}
 
     if profile.username:
         kwargs["username"] = profile.username

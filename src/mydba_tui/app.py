@@ -8,19 +8,26 @@ dedicated service modules.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import partial
 from operator import attrgetter
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from rich.text import Text
 from textual import work
 from textual.app import App, ComposeResult
+from textual.binding import Binding
 from textual.command import DiscoveryHit, Hit, Hits, Provider
 from textual.widgets import Footer, Header
 
 from mydba_tui import __version__
 from mydba_tui.config import Settings, load_settings, save_settings
+from mydba_tui.connection import ConnectionMode, ConnectionRole, ConnectionSet
+from mydba_tui.connection.roles import ROLE_LABEL
+from mydba_tui.connection.supervisor import ReconnectSupervisor
 from mydba_tui.logging import install_crash_hooks, log_event, setup_app_logging
+from mydba_tui.services.monitoring_sampler import MonitoringSampler
+from mydba_tui.services.sessions import SessionRegistry
 from mydba_tui.ui.errors import notify_failure
 from mydba_tui.ui.screens import (
     AdministrationScreen,
@@ -39,6 +46,54 @@ if TYPE_CHECKING:
     from mydba_tui.server import ServerInfo
     from mydba_tui.services.errors import DbError
     from mydba_tui.ui.screens.password_prompt import Credentials
+
+
+@dataclass(frozen=True, slots=True)
+class LostState:
+    """Loss state of one connection role.
+
+    Attributes:
+        kind: ``ok``, ``reconnecting`` (the supervisor is retrying), or ``lost``.
+        attempt: Current reconnect attempt (0 before the first one).
+        maximum: Number of attempts the supervisor makes.
+    """
+
+    kind: str = "ok"
+    attempt: int = 0
+    maximum: int = 0
+
+
+_OK = LostState()
+
+
+def build_status_text(
+    base: str,
+    *,
+    session_id: int,
+    mode: ConnectionMode,
+    lost: dict[ConnectionRole, LostState],
+) -> str:
+    """Compose the status-bar text.
+
+    The base text (profile and server) is followed by the user's session ID and,
+    in single-connection mode, a warning. Each lost or reconnecting connection
+    gets its own marker in front, naming the connection.
+    """
+    parts: list[str] = []
+    for role in ConnectionRole:
+        state = lost.get(role, _OK)
+        label = ROLE_LABEL[role]
+        if state.kind == "reconnecting":
+            tries = f" ({state.attempt}/{state.maximum})" if state.attempt else ""
+            parts.append(f"[yellow]● {label} connection lost, reconnecting{tries}[/yellow]  ")
+        elif state.kind == "lost":
+            parts.append(f"[red]● {label} connection lost[/red]  ")
+    text = "".join(parts) + base
+    if base and session_id:
+        text += f" | SQL session #{session_id}"
+    if base and mode is ConnectionMode.SINGLE:
+        text += " | [yellow]single-connection mode[/yellow]"
+    return text
 
 
 class MyDBAThemeProvider(Provider):
@@ -97,6 +152,18 @@ class MyDBAApp(App[None]):
     }
     """
 
+    # Works on every screen (priority, so also inside the SQL editor): messages such as
+    # "statement finished" stay until dismissed, and dismissing must not need the mouse.
+    BINDINGS = [
+        Binding(
+            "ctrl+n",
+            "clear_messages",
+            "Dismiss Messages",
+            key_display="^N",
+            priority=True,
+        ),
+    ]
+
     SCREENS = {
         "browser": BrowserScreen,
         "workspace": WorkspaceScreen,
@@ -112,15 +179,26 @@ class MyDBAApp(App[None]):
 
         self.settings: Settings = load_settings()
         self.cli_options: CliOptions = cli_options or CliOptions()
-        # Shared connection state (set on connect / reconnect).
+        # Connection state (set on connect / reconnect), ADR-0008: three
+        # connections to one server. ``db_connection`` is the one the UI thread
+        # uses (the UI role; the Workspace connection in single-connection mode).
+        self.connections: ConnectionSet | None = None
         self.db_connection: ConnectionResult | None = None
+        self.workspace_connection: ConnectionResult | None = None
+        self.monitoring_connection: ConnectionResult | None = None
+        self.connection_mode: ConnectionMode = ConnectionMode.THREE
+        self.sessions: SessionRegistry = SessionRegistry()
+        # Database of the user's SQL session (autocomplete follows it).
+        self.workspace_database: str = ""
         self.active_profile: Profile | None = None
         self.server_info: ServerInfo | None = None
-        self.connection_status: str = ""
-        # Set when a query fails because the connection is gone; cleared on a
-        # successful (re)connect. Live views stop and show a "lost" marker.
-        self.connection_lost: bool = False
-        self._connection_status_ok: str = ""
+        # Per-role loss state; live views stop and the status bar names the role.
+        self.lost: dict[ConnectionRole, LostState] = {role: _OK for role in ConnectionRole}
+        self._status_base: str = ""
+        self.supervisor: ReconnectSupervisor | None = None
+        # Background Monitoring sampler: created the first time the Monitoring
+        # screen opens, then runs until disconnect or reconnect.
+        self.sampler: MonitoringSampler | None = None
         super().__init__()
         self.theme = self.settings.theme
         self._setup_logging()
@@ -135,6 +213,23 @@ class MyDBAApp(App[None]):
         else:
             # No connection yet — open profiles modal
             self.push_screen("profiles")
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """Show the dismiss key in the footer only while there is a message to dismiss."""
+        if action == "clear_messages":
+            return bool(self._notifications)
+        return super().check_action(action, parameters)
+
+    def action_clear_messages(self) -> None:
+        """Dismiss every message (toast) on screen."""
+        self.clear_notifications()
+        self.refresh_bindings()
+
+    def notify(self, *args: Any, **kwargs: Any) -> Any:
+        """Show a message, and update the footer so the dismiss key appears."""
+        result = super().notify(*args, **kwargs)
+        self.refresh_bindings()
+        return result
 
     def watch_theme(self, theme: str) -> None:
         """Persist theme selection when the user changes it."""
@@ -219,18 +314,27 @@ class MyDBAApp(App[None]):
 
     def _cli_do_connect(self, profile: Profile, password: str) -> None:
         """Perform the actual connection from CLI mode."""
-        from mydba_tui.connection import connect
+        self.notify(f"Connecting to {profile.name} ...", severity="information")
+        self._cli_connect_worker(profile, password)
 
+    @work(thread=True)
+    def _cli_connect_worker(self, profile: Profile, password: str) -> None:
+        """Open the three connections off the UI thread."""
         try:
-            result = connect(profile, password)
+            cset = ConnectionSet.open(profile, password)
         except Exception as e:
-            notify_failure(self, "Connection failed", e, "app.connect", mark_lost=False)
+            self.call_from_thread(
+                notify_failure, self, "Connection failed", e, "app.connect", mark_lost=False
+            )
             return
+        self.call_from_thread(self._on_cli_connected, profile, cset)
 
-        self.apply_connection(profile, result)
-
+    def _on_cli_connected(self, profile: Profile, cset: ConnectionSet) -> None:
+        """Adopt the connections opened from the command line."""
+        self.apply_connection(profile, cset)
         # Switch to main workspace
         self.pop_screen()  # Pop profiles if it's on top
+        self._reload_visible_screen()
 
     # --- Connection state management ---
 
@@ -247,17 +351,52 @@ class MyDBAApp(App[None]):
             return False
         return (a.host, a.port, a.username) == (b.host, b.port, b.username)
 
-    def apply_connection(self, profile: Profile, conn_result: ConnectionResult) -> None:
-        """Apply a freshly established connection as the active connection.
+    # --- Roles, accessors, and per-role state (ADR-0008) ---
 
-        Closes any existing connection (and its SSH tunnel) to avoid leaks,
-        updates all shared app state, and rebuilds the status string. If the
-        new profile targets a different endpoint than the previous one, the
-        SQL workspace session log is rotated and its editor/results cleared.
+    @property
+    def tool_role(self) -> ConnectionRole:
+        """The role the UI thread's connection plays (Workspace in single mode)."""
+        if self.connection_mode is ConnectionMode.SINGLE:
+            return ConnectionRole.WORKSPACE
+        return ConnectionRole.UI
+
+    @property
+    def connection_lost(self) -> bool:
+        """True when the connection the UI thread uses is lost or reconnecting."""
+        return self.is_lost(self.tool_role)
+
+    def is_lost(self, role: ConnectionRole) -> bool:
+        """True when a role's connection is lost or being reconnected."""
+        return self.lost[role].kind != "ok"
+
+    def _sync_connections(self) -> None:
+        """Point the accessors at the current set (call after any change to it)."""
+        cset = self.connections
+        if cset is None:
+            self.db_connection = None
+            self.workspace_connection = None
+            self.monitoring_connection = None
+            self.connection_mode = ConnectionMode.THREE
+            self.sessions.clear()
+            return
+        self.connection_mode = cset.mode
+        self.workspace_connection = cset.workspace
+        self.db_connection = cset.tool_connection()
+        self.monitoring_connection = cset.monitoring
+        self.sessions.set(cset.session_ids())
+
+    def apply_connection(self, profile: Profile, cset: ConnectionSet) -> None:
+        """Apply freshly opened connections as the active ones.
+
+        Closes any previous set (and its SSH tunnel) to avoid leaks, stops the
+        background threads of the old set, updates all shared app state, builds
+        the status, and starts the reconnect supervisor. If the new profile
+        targets a different endpoint than the previous one, the SQL workspace
+        session log is rotated and its editor/results cleared.
 
         Args:
             profile: The connected profile.
-            conn_result: The live connection result to adopt.
+            cset: The opened connections to adopt.
         """
         from mydba_tui.server import detect
         from mydba_tui.ui.screens.profiles import build_connection_status
@@ -271,50 +410,74 @@ class MyDBAApp(App[None]):
             previous_profile, profile
         )
 
-        # Close the previous connection/tunnel before replacing it.
-        previous = getattr(self, "db_connection", None)
-        if previous is not None and previous is not conn_result:
-            try:
-                previous.close()
-            except Exception:
-                pass
+        # Stop background work and close the previous set before replacing it. A
+        # sampler that was running restarts on the new connection (fresh history).
+        previous = self.connections
+        sampler_was_running = self.sampler is not None
+        self._stop_background()
+        self.sampler = None
+        if previous is not None and previous is not cset:
+            previous.close(raise_if_busy=False)
 
-        self.db_connection = conn_result
+        self.connections = cset
         self.active_profile = profile
-        self.connection_lost = False
+        self.lost = {role: _OK for role in ConnectionRole}
+        self._sync_connections()
 
-        server_info = detect(conn_result.connection)
+        tool = self.db_connection
+        server_info = detect(tool.connection) if tool is not None else None
         self.server_info = server_info
-        self.connection_status = build_connection_status(profile, server_info)
-        log_event(
-            "Connected: profile=%s host=%s port=%s vendor=%s version=%s",
-            profile.name,
-            profile.host,
-            profile.port,
-            server_info.vendor or "unknown",
-            server_info.version or "unknown",
-        )
+        if server_info is not None:
+            self._status_base = build_connection_status(profile, server_info)
+            self.workspace_database = server_info.current_database or ""
+            log_event(
+                "Connected: profile=%s host=%s port=%s vendor=%s version=%s mode=%s",
+                profile.name,
+                profile.host,
+                profile.port,
+                server_info.vendor or "unknown",
+                server_info.version or "unknown",
+                cset.mode.value,
+            )
 
         # Any new connection invalidates cached metadata used by autocomplete,
         # since the server catalog may differ (fresh session or new endpoint).
         self._invalidate_metadata_caches()
 
+        self._start_supervisor(cset)
+        if sampler_was_running:
+            self.ensure_monitoring_sampler()
+        for notice in cset.notices:
+            self.notify(notice, severity="warning", timeout=12)
+        cset.notices = []
+        self._push_status_text()
+
         # Rotate the SQL workspace session log only when the endpoint changed.
         if endpoint_changed:
             self._reset_workspace_for_new_connection()
 
-    def refuse_if_connection_busy(self, action: str) -> bool:
-        """Refuse an action that would replace the connection while it is in use.
+    @property
+    def connection_status(self) -> str:
+        """The status-bar text: profile and server, session ID, mode, and any loss."""
+        return build_status_text(
+            self._status_base,
+            session_id=self.workspace_connection.session_id if self.workspace_connection else 0,
+            mode=self.connection_mode,
+            lost=self.lost,
+        )
 
-        Closing the connection while the SQL Workspace runs a statement on it
-        would pull it out from under the worker thread. Returns True (and tells
-        the user) when the action must wait.
+    def refuse_if_connection_busy(self, action: str) -> bool:
+        """Refuse an action that would replace the connections while they are in use.
+
+        Closing the Workspace connection while the SQL Workspace runs a statement
+        on it would pull it out from under the worker thread. Returns True (and
+        tells the user) when the action must wait.
 
         Args:
             action: What was attempted, for the message (for example "reconnecting").
         """
-        current = getattr(self, "db_connection", None)
-        if current is not None and current.is_busy():
+        cset = self.connections
+        if cset is not None and cset.is_busy():
             self.notify(
                 f"A statement is still running in the SQL Workspace. "
                 f"Wait for it to finish before {action}.",
@@ -325,37 +488,193 @@ class MyDBAApp(App[None]):
             return True
         return False
 
-    _LOST_MARKER = "[red]● Connection lost[/red]  "
+    def mark_connection_lost(self, err: DbError, role: ConnectionRole | None = None) -> None:
+        """Record that a connection is gone and reflect it in the status bar.
 
-    def mark_connection_lost(self, err: DbError) -> None:
-        """Record that the connection is gone and reflect it in the status bar.
-
-        Logged once per loss (a state change), not once per failed query. Does
-        not reconnect; the user does that with the reconnect key.
+        Logged once per loss (a state change), not once per failed query. For the
+        UI and Monitoring connections the supervisor starts retrying at once; the
+        SQL Workspace connection waits for the user's manual reconnect.
 
         Args:
             err: The classified error that revealed the loss.
+            role: Which connection failed. Defaults to the UI thread's connection.
         """
-        if self.connection_lost:
+        role = role or self.tool_role
+        if self.connection_mode is ConnectionMode.SINGLE and role is ConnectionRole.UI:
+            role = ConnectionRole.WORKSPACE
+        if self.is_lost(role):
             return
-        self.connection_lost = True
-        self._connection_status_ok = self.connection_status
-        self.connection_status = f"{self._LOST_MARKER}{self.connection_status}"
         log_event(
-            "Connection lost: source=%s errno=%s",
+            "Connection lost: role=%s source=%s errno=%s",
+            role.value,
             err.source or "-",
             err.errno if err.errno is not None else "-",
         )
+        supervisor = self.supervisor
+        if supervisor is not None and supervisor.notify_lost(role):
+            self.lost[role] = LostState("reconnecting")
+        else:
+            self.lost[role] = LostState("lost")
         self._push_status_text()
+
+    def on_reconnect_state(self, role: ConnectionRole, attempt: int, maximum: int) -> None:
+        """A background reconnect attempt is starting (UI thread)."""
+        if self.is_lost(role):
+            self.lost[role] = LostState("reconnecting", attempt, maximum)
+            self._push_status_text()
+
+    def on_role_restored(self, role: ConnectionRole, result: ConnectionResult) -> None:
+        """A lost UI or Monitoring connection was reopened (UI thread).
+
+        The new connection replaces the role's slot here, on the UI thread, so no
+        widget ever sees a half-swapped connection.
+        """
+        cset = self.connections
+        if cset is None or self.supervisor is None:
+            result.close()
+            return
+        old = cset.replace(role, result)
+        self._close_quietly(old)
+        self.lost[role] = _OK
+        self._sync_connections()
+        if role is ConnectionRole.MONITORING:
+            self._monitoring_connection_changed()
+        else:
+            self._invalidate_metadata_caches()
+        self.notify(f"{ROLE_LABEL[role]} connection restored.", severity="information")
+        self._push_status_text()
+        self._reload_visible_screen()
+
+    def on_role_gave_up(self, role: ConnectionRole, err: DbError | None) -> None:
+        """Automatic reconnect gave up on a role (UI thread)."""
+        cset = self.connections
+        if cset is None:
+            return
+        reason = f" ({err.short_reason()})" if err is not None else ""
+        if role is ConnectionRole.MONITORING:
+            self._close_quietly(cset.replace(ConnectionRole.MONITORING, None))
+            self.lost[role] = _OK
+            self._sync_connections()
+            self._monitoring_connection_changed()
+            self.notify(
+                f"Monitoring connection could not be restored{reason}. "
+                "Monitoring samples on the UI connection while its screen is open.",
+                severity="warning",
+                timeout=12,
+            )
+        elif self.is_lost(ConnectionRole.WORKSPACE):
+            self.lost[role] = LostState("lost")
+            self.notify(
+                f"The server is unreachable{reason}. Press X to reconnect.",
+                severity="error",
+                timeout=12,
+            )
+        else:
+            self._close_quietly(cset.fall_back_to_single())
+            self.lost[role] = _OK
+            self._sync_connections()
+            self._invalidate_metadata_caches()
+            self.notify(
+                f"UI connection could not be restored{reason}. "
+                "Running in single-connection mode; X starts fresh connections.",
+                severity="warning",
+                timeout=12,
+            )
+        log_event("Mode after give-up: role=%s mode=%s", role.value, self.connection_mode.value)
+        self._push_status_text()
+        self._reload_visible_screen()
+
+    @staticmethod
+    def _close_quietly(conn: ConnectionResult | None) -> None:
+        if conn is None:
+            return
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    def _monitoring_connection_changed(self) -> None:
+        """The Monitoring slot changed (restored or given up): point the sampler at it."""
+        if self.sampler is not None:
+            self.sampler.set_connection(self.monitoring_connection)
+
+    def ensure_monitoring_sampler(self, interval: float | None = None) -> MonitoringSampler:
+        """Start the background sampler if it is not running yet.
+
+        Called when the Monitoring screen opens. From then on sampling continues
+        whichever screen is shown, until disconnect, reconnect (it restarts on the
+        new connection), or exit. Without a Monitoring connection the thread idles
+        and the screen samples on the UI connection while it is shown (fallback).
+        """
+        from mydba_tui.ui.screens.administration import _current_interval
+
+        if self.sampler is None:
+            self.sampler = MonitoringSampler(
+                on_update=lambda: self._post_ui(self.on_monitoring_updated),
+                on_lost=lambda err, role: self._post_ui(self.mark_connection_lost, err, role),
+                is_blocked=lambda: self.is_lost(ConnectionRole.MONITORING),
+                server_info=lambda: self.server_info,
+            )
+        if not self.sampler.running:
+            self.sampler.start(
+                self.monitoring_connection,
+                interval if interval is not None else _current_interval(self),
+            )
+        return self.sampler
+
+    def on_monitoring_updated(self) -> None:
+        """The sampler recorded a tick (UI thread): redraw Monitoring if it is shown."""
+        try:
+            screen = self.get_screen("monitoring", MonitoringScreen)
+        except Exception:
+            return
+        screen.on_sampled()
+
+    def _post_ui(self, fn: Any, *args: Any) -> None:
+        """Run ``fn`` on the UI thread from a background thread (ignored on exit)."""
+        try:
+            self.call_from_thread(fn, *args)
+        except Exception:
+            pass
+
+    def _start_supervisor(self, cset: ConnectionSet) -> None:
+        self.supervisor = ReconnectSupervisor(
+            cset,
+            post=self._post_ui,
+            on_state=self.on_reconnect_state,
+            on_restored=self.on_role_restored,
+            on_gave_up=self.on_role_gave_up,
+        )
+
+    def _stop_background(self) -> None:
+        """Stop the supervisor and the Monitoring sampler (before replacing the set)."""
+        if self.supervisor is not None:
+            self.supervisor.stop()
+            self.supervisor = None
+        if self.sampler is not None:
+            self.sampler.stop()
+
+    def _reload_visible_screen(self) -> None:
+        """Ask the visible screen to reload (same hooks as after a manual reconnect)."""
+        screen = self.screen
+        for hook in ("reload_after_reconnect", "on_screen_resume"):
+            method = getattr(screen, hook, None)
+            if callable(method):
+                try:
+                    method()
+                except Exception:
+                    pass
+                break
 
     def _push_status_text(self) -> None:
         """Copy the current status text into every mounted status bar."""
         from mydba_tui.ui.widgets import StatusBar
 
+        text = self.connection_status
         for screen in list(self.screen_stack):
             try:
                 for bar in screen.query(StatusBar):
-                    bar.status_text = self.connection_status
+                    bar.status_text = text
             except Exception:
                 continue
 
@@ -371,15 +690,15 @@ class MyDBAApp(App[None]):
                 setattr(self, attr, None)
 
     def disconnect(self) -> None:
-        """Close and clear the active connection, if any."""
-        previous = getattr(self, "db_connection", None)
+        """Close and clear the active connections, if any."""
+        self._stop_background()
+        self.sampler = None
+        previous = self.connections
         if previous is not None:
-            try:
-                previous.close()
-            except Exception:
-                pass
+            previous.close(raise_if_busy=False)
             log_event("Disconnected")
-        self.db_connection = None
+        self.connections = None
+        self._sync_connections()
 
     def _reset_workspace_for_new_connection(self) -> None:
         """Clear the SQL workspace state when switching connection endpoints."""
@@ -389,14 +708,22 @@ class MyDBAApp(App[None]):
             return
         workspace.reset_for_new_connection()
 
-    def reconnect(self) -> None:
-        """Reconnect to the current profile, refreshing the session context.
+    def reconnect(self, *, from_workspace: bool = False, confirmed: bool = False) -> None:
+        """Start fresh: drop all three connections and open three new ones.
 
-        Tears down the existing connection and re-establishes it using the
-        active profile. Because the endpoint is unchanged, the session log and
-        editor contents are preserved while all metadata (schema tree, object
-        browser) reloads on resume. If there is no active profile, opens the
-        profiles screen instead.
+        Reconnect is about the user's main session. The UI and Monitoring
+        connections heal themselves, so a manual reconnect always rebuilds all
+        three (and leaves single-connection mode). The server-side session state
+        of the SQL Workspace (transaction, variables, temporary tables) is reset.
+        The editor contents and session log are kept (same endpoint).
+
+        Outside the SQL Workspace the user gets no hint that their session is
+        affected, so while the Workspace connection is alive that case asks first.
+        If there is no active profile, opens the profiles screen instead.
+
+        Args:
+            from_workspace: Called from the SQL Workspace (no confirmation).
+            confirmed: The confirmation dialog was already answered "yes".
         """
         profile: Profile | None = getattr(self, "active_profile", None)
         if profile is None:
@@ -404,40 +731,57 @@ class MyDBAApp(App[None]):
             return
         if self.refuse_if_connection_busy("reconnecting"):
             return
+        if (
+            not from_workspace
+            and not confirmed
+            and self.workspace_connection is not None
+            and not self.is_lost(ConnectionRole.WORKSPACE)
+        ):
+            from mydba_tui.ui.widgets.confirm_dialog import ConfirmDialog
+
+            def on_answer(answer: bool | None) -> None:
+                if answer:
+                    self.reconnect(confirmed=True)
+
+            self.push_screen(
+                ConfirmDialog(
+                    "Reconnect ends your SQL session: an open transaction is rolled back, "
+                    "and session settings and temporary tables are lost. Continue?"
+                ),
+                callback=on_answer,
+            )
+            return
         log_event("Reconnecting: profile=%s", profile.name)
         self.notify(f"Reconnecting to {profile.name} ...", severity="information")
         self._reconnect_worker(profile)
 
     @work(thread=True)
     def _reconnect_worker(self, profile: Profile) -> None:
-        """Background worker that re-establishes the connection."""
-        from mydba_tui.connection import connect
-
-        password = profile.password
+        """Background worker that opens three new connections."""
+        # The vault of the current set holds the password for reconnects (typed at
+        # the prompt or stored in the profile); it is revealed only to connect.
+        vault = self.connections.vault if self.connections is not None else None
+        password = vault.reveal() if vault is not None else ""
         try:
-            result = connect(profile, password)
+            cset = ConnectionSet.open(profile, password or profile.password)
         except Exception as e:
             self.call_from_thread(
                 notify_failure, self, "Reconnect failed", e, "app.reconnect", mark_lost=False
             )
             return
-        self.call_from_thread(self._on_reconnect_success, profile, result)
+        self.call_from_thread(self._on_reconnect_success, profile, cset)
 
-    def _on_reconnect_success(self, profile: Profile, result: ConnectionResult) -> None:
-        """Adopt the reconnected session and refresh visible screens."""
-        self.apply_connection(profile, result)
+    def _on_reconnect_success(self, profile: Profile, cset: ConnectionSet) -> None:
+        """Adopt the new connections and refresh visible screens."""
+        self.apply_connection(profile, cset)
         log_event("Reconnect finished: profile=%s", profile.name)
-        self.notify(f"Reconnected to {profile.name}", severity="information")
-        # Refresh whichever screen is on top (browser tree / workspace status).
-        screen = self.screen
-        for hook in ("reload_after_reconnect", "on_screen_resume"):
-            method = getattr(screen, hook, None)
-            if callable(method):
-                try:
-                    method()
-                except Exception:
-                    pass
-                break
+        self.notify(
+            f"Reconnected to {profile.name}. Your SQL session is new: transaction, session "
+            "variables, and temporary tables were reset.",
+            severity="information",
+            timeout=10,
+        )
+        self._reload_visible_screen()
 
 
 def main() -> None:

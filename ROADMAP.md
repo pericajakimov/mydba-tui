@@ -57,9 +57,14 @@ Implemented (continued):
   graphs use a fixed 30-minute window that fills from the right; live by default
   with a shared, cyclable refresh interval.
 
+Implemented (continued):
+- Connection model — three connections to one server (SQL Workspace, UI,
+  Monitoring) with background Monitoring sampling, Administration data loading off
+  the UI thread, automatic reconnect for the tool's connections, `F9` cancel, and
+  icons for the tool's own sessions (ADR-0008).
 In progress / next:
-
-- Polish (performance, rendering, error handling, additional themes)
+- Polish (performance, rendering, additional themes). Error handling and the
+  connection model are done.
 
 ---
 
@@ -176,6 +181,9 @@ In progress / next:
 - Error handling refinements ✅ (consistent errors with errno and hints,
   lost-connection handling, unavailable vs. empty, working application log,
   crash fix for concurrent connection use)
+- Connection model ✅ (one server, three connections: SQL Workspace, UI,
+  Monitoring; background Monitoring sampling; automatic reconnect for the tool's
+  connections; `F9` cancel; own-session marking; ADR-0008)
 - Additional themes
 - Configuration enhancements
 

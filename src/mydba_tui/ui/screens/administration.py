@@ -10,7 +10,9 @@ All SQL executed here is written to the SQL log for transparency.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from rich.markup import escape as rich_escape
 from rich.text import Text
@@ -31,6 +33,7 @@ from textual.widgets import (
 )
 
 from mydba_tui.config.defaults import DEFAULT_REFRESH_INTERVAL, REFRESH_INTERVAL_CHOICES
+from mydba_tui.connection.connection_set import ConnectionMode
 from mydba_tui.services.connections import ConnectionStat, fetch_connection_stats
 from mydba_tui.services.errors import DbError, ErrorCategory
 from mydba_tui.services.innodb_status import (
@@ -71,6 +74,7 @@ from mydba_tui.services.replication import (
     fetch_replication,
     lag_trend,
 )
+from mydba_tui.services.sessions import LEGEND, KillDecision, check_kill
 from mydba_tui.services.status import fetch_status
 from mydba_tui.services.transactions import (
     TRANSACTION_COLUMNS,
@@ -356,22 +360,196 @@ def _screen_is_visible(widget: object) -> bool:
     return all(isinstance(s, ModalScreen) for s in above)
 
 
+def _background_connection(app: object) -> Any:
+    """The Monitoring (background) connection when it can take a load, else None.
+
+    Administration loads run there on a worker thread (ADR-0008), so the UI never
+    waits on a query. It is None when there is no Monitoring connection (refused
+    or given up) or while it is being reconnected; loads then fall back to the UI
+    connection on the UI thread.
+    """
+    from mydba_tui.connection import ConnectionResult, ConnectionRole
+
+    conn = getattr(app, "monitoring_connection", None)
+    if not isinstance(conn, ConnectionResult):
+        return None
+    is_lost = getattr(app, "is_lost", None)
+    if callable(is_lost) and is_lost(ConnectionRole.MONITORING):
+        return None
+    return conn
+
+
 def _can_poll(widget: object) -> bool:
     """Return True if a live timer may query the server right now.
 
-    False while the widget's screen is hidden, while the connection is marked
-    lost, or while another thread (a running SQL Workspace statement) owns the
-    shared connection. Manual refresh (R) does not use this check.
+    False while the widget's screen is hidden. With a Monitoring connection the
+    load runs on a worker thread, so nothing else blocks it (not a running SQL
+    Workspace statement, not a lost UI connection). Without one (fallback) the
+    load runs on the UI thread, so it also needs the connection not lost and not
+    busy. Manual refresh (R) does not use this check.
     """
     from mydba_tui.connection import ConnectionResult
 
     if not _screen_is_visible(widget):
         return False
     app = getattr(widget, "app", None)
+    if _background_connection(app) is not None:
+        return True
     if getattr(app, "connection_lost", False):
         return False
     conn_result = getattr(app, "db_connection", None)
     return not (isinstance(conn_result, ConnectionResult) and conn_result.is_busy())
+
+
+def _start_load(
+    view: Any,
+    fetch: Callable[[], Any],
+    on_done: Callable[[Any], None],
+    on_fail: Callable[[BaseException], None],
+) -> bool | None:
+    """Run a data load for a view: on a worker thread over the Monitoring connection.
+
+    Every Administration data load (first load, ``R``, live tick) goes through
+    here. With a Monitoring connection the fetch runs on a worker thread holding
+    that connection's guard, and the result is handed back to the UI thread; the
+    interface never waits for the query. Without one (fallback) it runs on the UI
+    thread over the UI connection, as before. Detail dialogs and kills do not use
+    this: they stay on the UI connection.
+
+    The view sets ``view._load_conn`` and ``view._load_role`` before ``fetch`` runs
+    so its ``_fetch`` can read the right connection with ``view._conn()``.
+
+    Args:
+        view: The widget loading data.
+        fetch: Reads the data (may run on a worker thread; must not touch widgets).
+        on_done: Gets the result, on the UI thread.
+        on_fail: Gets the exception, on the UI thread.
+
+    Returns:
+        None when not connected (the caller says so), False when a load for this
+        view is already running (skipped), True when started or finished.
+    """
+    from mydba_tui.connection import ConnectionResult
+
+    if getattr(view, "_loading", False):
+        return False
+    app = view.app
+    background = _background_connection(app)
+    conn = background or getattr(app, "db_connection", None)
+    if not isinstance(conn, ConnectionResult):
+        return None
+    view._load_conn = conn
+    view._load_role = conn.role
+
+    if background is None:
+        try:
+            result = fetch()
+        except Exception as exc:
+            on_fail(exc)
+        else:
+            on_done(result)
+        return True
+
+    view._loading = True
+
+    def finish(callback: Callable[[Any], None], payload: Any) -> None:
+        view._loading = False
+        if view.is_attached:
+            callback(payload)
+
+    def work() -> None:
+        try:
+            with conn.guard.hold():
+                result = fetch()
+        except Exception as exc:
+            app.call_from_thread(finish, on_fail, exc)
+        else:
+            app.call_from_thread(finish, on_done, result)
+
+    view.run_worker(work, name="admin-load", thread=True, exit_on_error=False)
+    return True
+
+
+# --- The tool's own sessions (ADR-0008): marking and kill rules ----------------
+
+
+def _app_of(widget: Any) -> object | None:
+    """The widget's app, or None when it is not attached to one (unit tests)."""
+    try:
+        return widget.app  # type: ignore[no-any-return]
+    except Exception:
+        return None
+
+
+# Header of the icon column. Icons live in their own column so the ID columns keep
+# their normal alignment.
+ICON_HEADER = " "
+
+
+def _icon_cell(app: object | None, session_id: int) -> Text:
+    """The icon-column cell for a session.
+
+    The tool's own sessions get an orange glyph (``▶`` the user's SQL Workspace
+    session, ``◆`` the UI and Monitoring sessions); every other session gets a gray
+    circle. The glyph differs by kind, so the mark does not depend on color alone.
+    Display only: row keys, filtering, and sorting keep using the plain ID.
+    """
+    registry = getattr(app, "sessions", None)
+    if registry is None:
+        return Text("")
+    glyph, style = registry.icon(session_id)
+    return Text(glyph, style=style)
+
+
+def _with_icon_columns(columns: list[str], *before: str) -> tuple[str, ...]:
+    """Insert an icon column in front of each named ID column."""
+    out: list[str] = []
+    for col in columns:
+        if col in before:
+            out.append(ICON_HEADER)
+        out.append(col)
+    return tuple(out)
+
+
+def _session_phrase(app: object | None, session_id: int) -> str:
+    """ "your SQL Workspace session", "mydba UI session", ... or '' for others."""
+    registry = getattr(app, "sessions", None)
+    return (registry.label(session_id) or "") if registry is not None else ""
+
+
+def _session_tag(app: object | None, session_id: int) -> str:
+    """A dim markup suffix naming one of the tool's own sessions (or '')."""
+    phrase = _session_phrase(app, session_id)
+    return f" [dim]({rich_escape(phrase)})[/dim]" if phrase else ""
+
+
+def _legend_flag(app: object | None) -> list[str]:
+    """The info-line legend for the session marks (empty when none are known)."""
+    registry = getattr(app, "sessions", None)
+    return [LEGEND] if registry is not None and registry.any_marked else []
+
+
+def _kill_decision(view: Any, session_id: int, *, query_only: bool) -> KillDecision | None:
+    """Apply the kill rules; tells the user and returns None when refused."""
+    app = view.app
+    registry = getattr(app, "sessions", None)
+    if registry is None:
+        return KillDecision(True)
+    decision = check_kill(
+        registry,
+        session_id,
+        query_only=query_only,
+        mode=getattr(app, "connection_mode", ConnectionMode.THREE),
+    )
+    if not decision.allowed:
+        view.notify(decision.reason, severity="warning")
+        return None
+    return decision
+
+
+def _with_warning(message: str, decision: KillDecision) -> str:
+    """Add the own-Workspace-session warning to a confirmation message."""
+    return f"{message}\n\n{decision.warning}" if decision.warning else message
 
 
 def _view_is_active_tab(widget: object) -> bool:
@@ -543,6 +721,11 @@ class LiveTableView(Vertical):
         self._refresh_timer: Timer | None = None
         # The last fetch failure, if the most recent load failed.
         self._error: DbError | None = None
+        # A load runs on a worker thread over the Monitoring connection (see
+        # ``_start_load``); ``_load_conn`` is the connection it uses.
+        self._loading: bool = False
+        self._load_conn: Any = None
+        self._load_role: Any = None
 
     # --- DOM helpers ---
 
@@ -576,8 +759,9 @@ class LiveTableView(Vertical):
         created only when the user enables live updates.
         """
         table = self.query_one(f"#{self._table_id}", DataTable)
-        for col in self.columns:
-            table.add_column(col, key=col)
+        for index, col in enumerate(self.columns):
+            # Keys are positional: the icon columns share the same (blank) header.
+            table.add_column(col, key=f"c{index}")
 
         # First load is deferred so the tab paints (with a "Loading…" note)
         # before the query runs — on a busy server the query can take a moment.
@@ -628,25 +812,23 @@ class LiveTableView(Vertical):
             return
         self.action_refresh()
 
+    def _conn(self) -> Any:
+        """The connection the current load reads from (set by ``_start_load``)."""
+        return self._load_conn or self.app.db_connection  # type: ignore[attr-defined]
+
     def action_refresh(self) -> None:
-        """Reload data (synchronous, single-threaded connection).
+        """Reload data (first load, ``R``, or a live tick).
 
-        The shared MySQL connection is used single-threaded throughout the app
-        (the object browser queries it the same way), and mysql-connector
-        connections are not thread-safe, so these queries run on the UI thread.
+        The query runs on a worker thread over the Monitoring connection, so the
+        interface never waits for it. Without a Monitoring connection it runs on
+        the UI thread over the UI connection, as before.
         """
-        from mydba_tui.connection import ConnectionResult
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
+        started = _start_load(self, self._fetch, self._on_loaded, self._on_fetch_failed)
+        if started is None:
             self._show_message("[yellow]Not connected to a database.[/yellow]")
-            return
 
-        try:
-            items = self._fetch()
-        except Exception as exc:
-            self._on_fetch_failed(exc)
-            return
+    def _on_loaded(self, items: list[object]) -> None:
+        """A load finished (UI thread)."""
         self._error = None
         self._render_table(items)
 
@@ -662,7 +844,7 @@ class LiveTableView(Vertical):
         or copied). Access and unavailable errors clear the table and show a
         placeholder row. Other errors keep the rows and show the message.
         """
-        err = report_view_error(self, exc, f"administration.{self.id_prefix}")
+        err = report_view_error(self, exc, f"administration.{self.id_prefix}", role=self._load_role)
         self._error = err
         if err.category in self._CLEARING_CATEGORIES:
             self._items = []
@@ -852,7 +1034,7 @@ class ProcessListView(LiveTableView):
     ]
 
     id_prefix = "process"
-    columns = tuple(PROCESS_COLUMNS)
+    columns = (ICON_HEADER, *PROCESS_COLUMNS)
     filter_placeholder = "Filter (user, host, db, state, query) — Enter to keep, Esc to clear"
     noun = "sessions"
 
@@ -864,7 +1046,7 @@ class ProcessListView(LiveTableView):
     # --- Data hooks ---
 
     def _fetch(self) -> list[object]:
-        conn_result = self.app.db_connection  # type: ignore[attr-defined]
+        conn_result = self._conn()
         server_info = getattr(self.app, "server_info", None)
         return list(fetch_processes(conn_result.connection, server_info))
 
@@ -884,6 +1066,7 @@ class ProcessListView(LiveTableView):
             state = state[:_STATE_TRUNCATE] + "…"
         cmd_style = "dim" if proc.command == "Sleep" else ""
         return [
+            _icon_cell(_app_of(self), proc.id),
             styled_cell(proc.id),
             styled_cell(proc.user),
             styled_cell(proc.host),
@@ -918,7 +1101,8 @@ class ProcessListView(LiveTableView):
         return items
 
     def _extra_flags(self) -> list[str]:
-        return ["hiding sleeping"] if self._hide_sleeping else []
+        flags = ["hiding sleeping"] if self._hide_sleeping else []
+        return flags + _legend_flag(_app_of(self))
 
     def _selected_process(self) -> ProcessRow | None:
         item = self._selected_item()
@@ -946,9 +1130,8 @@ class ProcessListView(LiveTableView):
             self.notify("No session selected.", severity="warning")
             return
 
-        own_id = getattr(getattr(self.app, "server_info", None), "connection_id", 0)
-        if own_id and proc.id == own_id:
-            self.notify("Refusing to kill your own session.", severity="warning")
+        decision = _kill_decision(self, proc.id, query_only=query_only)
+        if decision is None:
             return
 
         verb = "Kill query on" if query_only else "Kill connection"
@@ -956,7 +1139,7 @@ class ProcessListView(LiveTableView):
         if len(snippet) > 60:
             snippet = snippet[:60] + "…"
         detail = f" running: {snippet}" if snippet else ""
-        message = f"{verb} session {proc.id} (user {proc.user}){detail}?"
+        message = _with_warning(f"{verb} session {proc.id} (user {proc.user}){detail}?", decision)
 
         def on_confirm(confirmed: bool | None) -> None:
             if confirmed:
@@ -1022,7 +1205,7 @@ class ConnectionsView(LiveTableView):
     noun = "groups"
 
     def _fetch(self) -> list[object]:
-        conn_result = self.app.db_connection  # type: ignore[attr-defined]
+        conn_result = self._conn()
         server_info = getattr(self.app, "server_info", None)
         return list(fetch_connection_stats(conn_result.connection, server_info))
 
@@ -1078,14 +1261,17 @@ class TransactionsView(LiveTableView):
     ]
 
     id_prefix = "trx"
-    columns = tuple(TRANSACTION_COLUMNS)
+    columns = (ICON_HEADER, *TRANSACTION_COLUMNS)
     filter_placeholder = "Filter (user, host, db, state, query) — Enter to keep, Esc to clear"
     noun = "transactions"
 
     _QUERY_TRUNCATE = 80
 
+    def _extra_flags(self) -> list[str]:
+        return _legend_flag(_app_of(self))
+
     def _fetch(self) -> list[object]:
-        conn_result = self.app.db_connection  # type: ignore[attr-defined]
+        conn_result = self._conn()
         return list(fetch_transactions(conn_result.connection))
 
     def _row_key(self, item: object) -> str:
@@ -1099,6 +1285,7 @@ class TransactionsView(LiveTableView):
         if len(query) > self._QUERY_TRUNCATE:
             query = query[: self._QUERY_TRUNCATE] + "…"
         return [
+            _icon_cell(_app_of(self), trx.conn_id),
             styled_cell(trx.trx_id),
             styled_cell(trx.conn_id),
             styled_cell(trx.user),
@@ -1169,13 +1356,13 @@ class TransactionsView(LiveTableView):
             self.notify("No connection id for this transaction.", severity="warning")
             return
 
-        own_id = getattr(getattr(self.app, "server_info", None), "connection_id", 0)
-        if own_id and trx.conn_id == own_id:
-            self.notify("Refusing to kill your own session.", severity="warning")
+        decision = _kill_decision(self, trx.conn_id, query_only=False)
+        if decision is None:
             return
 
-        message = (
-            f"Kill connection {trx.conn_id} (user {trx.user}) holding transaction {trx.trx_id}?"
+        message = _with_warning(
+            f"Kill connection {trx.conn_id} (user {trx.user}) holding transaction {trx.trx_id}?",
+            decision,
         )
 
         def on_confirm(confirmed: bool | None) -> None:
@@ -1212,14 +1399,17 @@ class LocksView(LiveTableView):
     ]
 
     id_prefix = "locks"
-    columns = tuple(LOCK_COLUMNS)
+    columns = _with_icon_columns(LOCK_COLUMNS, "Waiting PID", "Blocking PID")
     filter_placeholder = "Filter (user, table, query) — Enter to keep, Esc to clear"
     noun = "lock waits"
 
     _QUERY_TRUNCATE = 60
 
+    def _extra_flags(self) -> list[str]:
+        return _legend_flag(_app_of(self))
+
     def _fetch(self) -> list[object]:
-        conn_result = self.app.db_connection  # type: ignore[attr-defined]
+        conn_result = self._conn()
         return list(fetch_lock_waits(conn_result.connection))
 
     def _row_key(self, item: object) -> str:
@@ -1238,10 +1428,12 @@ class LocksView(LiveTableView):
         return [
             styled_cell(_format_seconds(lw.wait_age_secs)),
             styled_cell(table),
+            _icon_cell(_app_of(self), lw.waiting_pid),
             styled_cell(lw.waiting_pid),
             styled_cell(lw.waiting_user),
             styled_cell(lw.waiting_lock_mode),
             Text(waiting),
+            _icon_cell(_app_of(self), lw.blocking_pid),
             styled_cell(lw.blocking_pid),
             styled_cell(lw.blocking_user),
             styled_cell(lw.blocking_lock_mode),
@@ -1295,14 +1487,14 @@ class LocksView(LiveTableView):
             self.notify("No blocking connection id.", severity="warning")
             return
 
-        own_id = getattr(getattr(self.app, "server_info", None), "connection_id", 0)
-        if own_id and lw.blocking_pid == own_id:
-            self.notify("Refusing to kill your own session.", severity="warning")
+        decision = _kill_decision(self, lw.blocking_pid, query_only=False)
+        if decision is None:
             return
 
-        message = (
+        message = _with_warning(
             f"Kill blocking connection {lw.blocking_pid} "
-            f"(user {lw.blocking_user}) to release waiting session {lw.waiting_pid}?"
+            f"(user {lw.blocking_user}) to release waiting session {lw.waiting_pid}?",
+            decision,
         )
 
         def on_confirm(confirmed: bool | None) -> None:
@@ -1339,14 +1531,17 @@ class MetadataLocksView(LiveTableView):
     ]
 
     id_prefix = "mdl"
-    columns = tuple(MDL_COLUMNS)
+    columns = _with_icon_columns(MDL_COLUMNS, "Waiting PID", "Blocking PID")
     filter_placeholder = "Filter (account, object, query) — Enter to keep, Esc to clear"
     noun = "metadata lock waits"
 
     _QUERY_TRUNCATE = 60
 
+    def _extra_flags(self) -> list[str]:
+        return _legend_flag(_app_of(self))
+
     def _fetch(self) -> list[object]:
-        conn_result = self.app.db_connection  # type: ignore[attr-defined]
+        conn_result = self._conn()
         return list(fetch_metadata_lock_waits(conn_result.connection))
 
     def _row_key(self, item: object) -> str:
@@ -1364,10 +1559,12 @@ class MetadataLocksView(LiveTableView):
         return [
             styled_cell(_format_seconds(m.wait_age_secs)),
             styled_cell(obj),
+            _icon_cell(_app_of(self), m.waiting_pid),
             styled_cell(m.waiting_pid),
             styled_cell(m.waiting_account),
             styled_cell(m.waiting_lock_type),
             Text(query),
+            _icon_cell(_app_of(self), m.blocking_pid),
             styled_cell(m.blocking_pid),
             styled_cell(m.blocking_account),
             styled_cell(m.blocking_lock_type),
@@ -1415,14 +1612,14 @@ class MetadataLocksView(LiveTableView):
             self.notify("No blocking connection id.", severity="warning")
             return
 
-        own_id = getattr(getattr(self.app, "server_info", None), "connection_id", 0)
-        if own_id and m.blocking_pid == own_id:
-            self.notify("Refusing to kill your own session.", severity="warning")
+        decision = _kill_decision(self, m.blocking_pid, query_only=False)
+        if decision is None:
             return
 
-        message = (
+        message = _with_warning(
             f"Kill blocking connection {m.blocking_pid} "
-            f"({m.blocking_account}) to release waiting session {m.waiting_pid}?"
+            f"({m.blocking_account}) to release waiting session {m.waiting_pid}?",
+            decision,
         )
 
         def on_confirm(confirmed: bool | None) -> None:
@@ -1484,7 +1681,7 @@ class UsersView(LiveTableView):
     )
 
     def _fetch(self) -> list[object]:
-        conn_result = self.app.db_connection  # type: ignore[attr-defined]
+        conn_result = self._conn()
         return list(fetch_users(conn_result.connection))
 
     def _row_key(self, item: object) -> str:
@@ -1624,6 +1821,10 @@ class ReplicationView(Vertical):
         self._last_info: ReplicationInfo | None = None
         self._interval: int = 5
         self._fetching: bool = False
+        # Loads run on a worker thread over the Monitoring connection.
+        self._loading: bool = False
+        self._load_conn: Any = None
+        self._load_role: Any = None
 
     def compose(self) -> ComposeResult:
         """Build the cockpit layout."""
@@ -1706,12 +1907,9 @@ class ReplicationView(Vertical):
     def action_refresh(self) -> None:
         """Reload replication state.
 
-        The single shared mysql-connector connection is not thread-safe (its C
-        backend crashes the interpreter if used from two threads), so the fetch
-        runs on the UI thread — the same rule the rest of Administration and the
-        object browser follow. To avoid a frozen-looking first paint, the very
-        first load shows a loading banner and defers the fetch one tick so the
-        banner paints first. A re-entrancy guard prevents timer ticks from
+        The fetch runs on a worker thread over the Monitoring connection (on the UI
+        thread over the UI connection when there is none). The very first load
+        shows a loading banner. A re-entrancy guard prevents timer ticks from
         stacking fetches on top of one another.
         """
         from mydba_tui.connection import ConnectionResult
@@ -1738,28 +1936,30 @@ class ReplicationView(Vertical):
             self.call_after_refresh(self._do_fetch)
 
     def _do_fetch(self) -> None:
-        """Run the queries (on the UI thread) and render."""
-        from mydba_tui.connection import ConnectionResult
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            self._fetching = False
-            return
-
+        """Start the load (worker thread, Monitoring connection) and render when done."""
         server_info = getattr(self.app, "server_info", None)
-        try:
-            info = fetch_replication(conn_result.connection, server_info)
-        except Exception as exc:
-            err = report_view_error(self, exc, "administration.replication")
-            self.query_one("#repl-banner", Static).update(
-                error_markup(err, reconnect=reconnect_hint(self.screen))
-            )
-            if err.category in (ErrorCategory.ACCESS_DENIED, ErrorCategory.UNAVAILABLE):
-                self.query_one("#repl-body", Static).update("")
-                self.query_one("#repl-lag", Static).display = False
+        started = _start_load(
+            self,
+            lambda: fetch_replication(self._load_conn.connection, server_info),
+            self._on_fetched,
+            self._on_fetch_failed,
+        )
+        if not started:
             self._fetching = False
-            return
 
+    def _on_fetch_failed(self, exc: BaseException) -> None:
+        """A load failed (UI thread)."""
+        err = report_view_error(self, exc, "administration.replication", role=self._load_role)
+        self.query_one("#repl-banner", Static).update(
+            error_markup(err, reconnect=reconnect_hint(self.screen))
+        )
+        if err.category in (ErrorCategory.ACCESS_DENIED, ErrorCategory.UNAVAILABLE):
+            self.query_one("#repl-body", Static).update("")
+            self.query_one("#repl-lag", Static).display = False
+        self._fetching = False
+
+    def _on_fetched(self, info: ReplicationInfo) -> None:
+        """A load finished (UI thread)."""
         self._loaded_once = True
         self._last_info = info
         self._update_lag_samples(info)
@@ -2025,6 +2225,10 @@ class InnoDbStatusView(Vertical):
         self._last_status: InnoDbStatus | None = None
         self._interval: int = 5
         self._fetching: bool = False
+        # Loads run on a worker thread over the Monitoring connection.
+        self._loading: bool = False
+        self._load_conn: Any = None
+        self._load_role: Any = None
 
     def compose(self) -> ComposeResult:
         """Build the view layout."""
@@ -2099,10 +2303,10 @@ class InnoDbStatusView(Vertical):
         self.notify(f"Auto-refresh interval: {new_interval}s.")
 
     def action_refresh(self) -> None:
-        """Reload the status on the UI thread (the connection is single-threaded).
+        """Reload the status (worker thread over the Monitoring connection).
 
-        The first load paints a loading banner and defers the fetch one tick. A
-        re-entrancy guard stops timer ticks from stacking fetches.
+        The first load paints a loading banner. A re-entrancy guard stops timer
+        ticks from stacking fetches.
         """
         from mydba_tui.connection import ConnectionResult
 
@@ -2123,23 +2327,26 @@ class InnoDbStatusView(Vertical):
             self.call_after_refresh(self._do_fetch)
 
     def _do_fetch(self) -> None:
-        """Run the queries and render."""
-        from mydba_tui.connection import ConnectionResult
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
+        """Start the load (worker thread, Monitoring connection) and render when done."""
+        started = _start_load(
+            self,
+            lambda: fetch_innodb_status(self._load_conn.connection),
+            self._on_fetched,
+            self._on_fetch_failed,
+        )
+        if not started:
             self._fetching = False
-            return
-        try:
-            status = fetch_innodb_status(conn_result.connection)
-        except Exception as exc:  # only a lost connection reaches here
-            err = report_view_error(self, exc, "administration.innodb_status")
-            self.query_one("#ist-banner", Static).update(
-                error_markup(err, reconnect=reconnect_hint(self.screen))
-            )
-            self._fetching = False
-            return
 
+    def _on_fetch_failed(self, exc: BaseException) -> None:
+        """A load failed (UI thread; only a lost connection reaches here)."""
+        err = report_view_error(self, exc, "administration.innodb_status", role=self._load_role)
+        self.query_one("#ist-banner", Static).update(
+            error_markup(err, reconnect=reconnect_hint(self.screen))
+        )
+        self._fetching = False
+
+    def _on_fetched(self, status: InnoDbStatus) -> None:
+        """A load finished (UI thread)."""
         self._loaded_once = True
         self._last_status = status
         self._add_hll_sample(status)
@@ -2444,6 +2651,10 @@ class KeyValueView(Vertical):
         super().__init__()
         self._rows: list[tuple[str, str]] = []
         self._filter: str = ""
+        # Loads run on a worker thread over the Monitoring connection.
+        self._loading: bool = False
+        self._load_conn: Any = None
+        self._load_role: Any = None
 
     # --- DOM helpers ---
 
@@ -2502,26 +2713,34 @@ class KeyValueView(Vertical):
 
     # --- Data loading ---
 
+    def _conn(self) -> Any:
+        """The connection the current load reads from (set by ``_start_load``)."""
+        return self._load_conn or self.app.db_connection  # type: ignore[attr-defined]
+
     def action_refresh(self) -> None:
-        """Reload data (synchronous, single-threaded connection)."""
-        from mydba_tui.connection import ConnectionResult
-
+        """Reload data (worker thread over the Monitoring connection)."""
         info = self.query_one(f"#{self._info_id}", Static)
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
+        started = _start_load(
+            self,
+            lambda: self._fetch(self._load_conn.connection),
+            self._on_loaded,
+            self._on_load_failed,
+        )
+        if started is None:
             info.update("[yellow]Not connected to a database.[/yellow]")
-            return
 
-        try:
-            rows = self._fetch(conn_result.connection)
-        except Exception as exc:
-            err = report_view_error(self, exc, f"administration.{self.id_prefix}")
+    def _on_load_failed(self, exc: BaseException) -> None:
+        """A load failed (UI thread)."""
+        info = self.query_one(f"#{self._info_id}", Static)
+        err = report_view_error(self, exc, f"administration.{self.id_prefix}", role=self._load_role)
+        info.update(error_markup(err, reconnect=reconnect_hint(self.screen)))
+        if err.category in (ErrorCategory.ACCESS_DENIED, ErrorCategory.UNAVAILABLE):
+            self._rows = []
+            self._render_table()
             info.update(error_markup(err, reconnect=reconnect_hint(self.screen)))
-            if err.category in (ErrorCategory.ACCESS_DENIED, ErrorCategory.UNAVAILABLE):
-                self._rows = []
-                self._render_table()
-                info.update(error_markup(err, reconnect=reconnect_hint(self.screen)))
-            return
+
+    def _on_loaded(self, rows: list[tuple[str, str]]) -> None:
+        """A load finished (UI thread)."""
         self._rows = rows
         self._render_table()
 
@@ -2707,8 +2926,11 @@ class _SessionDetailScreen(ModalScreen[None]):
             f"[bold]Command:[/bold] {_meta_value(proc.command)}",
             f"[bold]Time:[/bold] {_format_time_field(proc.time)}",
             f"[bold]State:[/bold] {_meta_value(proc.state)}",
-            f"[bold]Program:[/bold] {_meta_value(proc.program)}",
+            f"[bold]Program:[/bold] {rich_escape(_meta_value(proc.program))}",
         ]
+        own = _session_phrase(self.app, proc.id)
+        if own:
+            meta_lines.insert(1, f"[bold]Session:[/bold] {rich_escape(own)}")
         with Vertical(id="detail-container"):
             yield Static(f"Session {proc.id}", id="detail-title")
             yield Static("\n".join(meta_lines), id="detail-meta")
@@ -2785,7 +3007,7 @@ class _TransactionDetailScreen(ModalScreen[None]):
         trx = self._trx
         meta_lines = [
             f"[bold]Trx ID:[/bold] {trx.trx_id}",
-            f"[bold]Connection Id:[/bold] {trx.conn_id}",
+            f"[bold]Connection Id:[/bold] {trx.conn_id}{_session_tag(self.app, trx.conn_id)}",
             f"[bold]User:[/bold] {_meta_value(trx.user)}",
             f"[bold]Host:[/bold] {_meta_value(trx.host)}",
             f"[bold]DB:[/bold] {_meta_value(trx.db)}",
@@ -2892,7 +3114,8 @@ class _LockDetailScreen(ModalScreen[None]):
             yield Static("\n".join(meta), id="detail-meta")
 
             yield Static(
-                f"[bold]Waiting[/bold] — session {lw.waiting_pid} "
+                f"[bold]Waiting[/bold] — session {lw.waiting_pid}"
+                f"{_session_tag(self.app, lw.waiting_pid)} "
                 f"(user {_meta_value(lw.waiting_user)}, "
                 f"mode {_explain_mode(lw.waiting_lock_mode)})",
                 classes="detail-section",
@@ -2904,7 +3127,8 @@ class _LockDetailScreen(ModalScreen[None]):
             )
 
             yield Static(
-                f"[bold]Blocking[/bold] — session {lw.blocking_pid} "
+                f"[bold]Blocking[/bold] — session {lw.blocking_pid}"
+                f"{_session_tag(self.app, lw.blocking_pid)} "
                 f"(user {_meta_value(lw.blocking_user)}, "
                 f"mode {_explain_mode(lw.blocking_lock_mode)})",
                 classes="detail-section",
@@ -3003,7 +3227,8 @@ class _MetadataLockDetailScreen(ModalScreen[None]):
             yield Static("\n".join(meta), id="detail-meta")
 
             yield Static(
-                f"[bold]Waiting[/bold] — session {m.waiting_pid} "
+                f"[bold]Waiting[/bold] — session {m.waiting_pid}"
+                f"{_session_tag(self.app, m.waiting_pid)} "
                 f"({_meta_value(m.waiting_account)}, "
                 f"lock {_explain_mode(m.waiting_lock_type)})",
                 classes="detail-section",
@@ -3015,7 +3240,8 @@ class _MetadataLockDetailScreen(ModalScreen[None]):
             )
 
             yield Static(
-                f"[bold]Blocking[/bold] — session {m.blocking_pid} "
+                f"[bold]Blocking[/bold] — session {m.blocking_pid}"
+                f"{_session_tag(self.app, m.blocking_pid)} "
                 f"({_meta_value(m.blocking_account)}, "
                 f"lock {_explain_mode(m.blocking_lock_type)})",
                 classes="detail-section",
@@ -3253,7 +3479,7 @@ class PerfGridView(LiveTableView):
         """
 
     def _fetch(self) -> list[object]:
-        conn_result = self.app.db_connection  # type: ignore[attr-defined]
+        conn_result = self._conn()
         grid = self._fetch_grid(conn_result.connection)
         self._grid = grid
         # Each "item" is a row; index carries the row so _row_dict can rebuild.

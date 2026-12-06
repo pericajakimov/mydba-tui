@@ -69,9 +69,15 @@ def log_sql(sql: str, duration_seconds: float, source: str) -> None:
         source: Identifier for the originating module (e.g. "browser.tables",
             "server.detection", "workspace.execute").
     """
+    from mydba_tui.connection.guard import last_used_role
+
+    # Name the connection that ran the statement (workspace, ui, monitoring) unless
+    # the source already says it, so the log shows which of the three sessions it was.
+    role = last_used_role()
+    if role and not source.startswith(role):
+        source = f"{source}@{role}"
     log_path = get_sql_log_path()
     log_path.parent.mkdir(parents=True, exist_ok=True)
-
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     duration = f"{duration_seconds:.3f}s"
     collapsed = collapse_sql(sql)

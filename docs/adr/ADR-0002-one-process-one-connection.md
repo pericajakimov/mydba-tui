@@ -1,6 +1,6 @@
 # ADR-0002: One Process, One Database Connection
 
-- **Status:** Accepted
+- **Status:** Accepted. Superseded in part by [ADR-0008](ADR-0008-three-connections.md): one server per process still holds; "exactly one connection" is now three connections to that server.
 - **Date:** 2026-07-17
 
 ---

@@ -1,9 +1,14 @@
 """Tests for the connection builder logic."""
 
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
-from mydba_tui.connection.connector import _build_connect_kwargs
+import pytest
+from mysql.connector import errors as mysql_errors
+
+from mydba_tui.connection.connector import ConnectionResult, _build_connect_kwargs, connect
+from mydba_tui.connection.roles import TOOL_LIMITS, ConnectionRole
 from mydba_tui.models.profile import Profile, SslConfig
 
 
@@ -214,9 +219,137 @@ def test_username_not_overridden_when_empty() -> None:
 
 
 def test_sets_program_name_conn_attr() -> None:
-    """The connection reports program_name=mydba for the process list."""
+    """The default (Workspace) connection reports its own program name."""
     profile = Profile(name="test", host="db")
 
     kwargs = _build_connect_kwargs(profile, "")
 
-    assert kwargs["conn_attrs"] == {"program_name": "mydba"}
+    assert kwargs["conn_attrs"] == {"program_name": "mydba [sql workspace]"}
+
+
+@pytest.mark.parametrize(
+    ("role", "name"),
+    [
+        (ConnectionRole.WORKSPACE, "mydba [sql workspace]"),
+        (ConnectionRole.UI, "mydba [tui]"),
+        (ConnectionRole.MONITORING, "mydba [monitoring]"),
+    ],
+)
+def test_program_name_per_role(role: ConnectionRole, name: str) -> None:
+    """Each role identifies itself in the process list."""
+    profile = Profile(name="test", host="db")
+    kwargs = _build_connect_kwargs(profile, "", None, role)
+    assert kwargs["conn_attrs"] == {"program_name": name}
+
+
+def test_roles_share_every_other_setting() -> None:
+    """The three connections differ only in program_name."""
+    profile = Profile(name="test", host="db", username="u", password="p", default_database="d")
+    a = _build_connect_kwargs(profile, "", None, ConnectionRole.WORKSPACE)
+    b = _build_connect_kwargs(profile, "", None, ConnectionRole.MONITORING)
+    a.pop("conn_attrs")
+    b.pop("conn_attrs")
+    assert a == b
+
+
+class _FakeCursor:
+    def __init__(self, log: list[str], fail_on: str = "") -> None:
+        self._log = log
+        self._fail_on = fail_on
+
+    def execute(self, sql: str) -> None:
+        if self._fail_on and self._fail_on in sql:
+            raise mysql_errors.DatabaseError(msg="Unknown system variable", errno=1193)
+        self._log.append(sql)
+
+    def close(self) -> None:
+        pass
+
+
+class _FakeDriverConnection:
+    def __init__(self, fail_on: str = "", connection_id: int = 42) -> None:
+        self.log: list[str] = []
+        self._fail_on = fail_on
+        self.connection_id = connection_id
+        self.closed = False
+
+    def cursor(self, *args: object, **kwargs: object) -> _FakeCursor:
+        return _FakeCursor(self.log, self._fail_on)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _connect(
+    role: ConnectionRole, fake: _FakeDriverConnection, **profile_kwargs: Any
+) -> ConnectionResult:
+    profile = Profile(name="t", host="db", **profile_kwargs)
+    with patch("mydba_tui.connection.connector.mysql.connector.connect", return_value=fake):
+        return connect(profile, "pw", role)
+
+
+def test_limits_applied_on_ui_and_monitoring_only() -> None:
+    """The fixed tool limits go on the UI and Monitoring connections, not the user's."""
+    for role in (ConnectionRole.UI, ConnectionRole.MONITORING):
+        fake = _FakeDriverConnection()
+        _connect(role, fake)
+        assert len(fake.log) == len(TOOL_LIMITS)
+        assert any("lock_wait_timeout = 5" in s for s in fake.log)
+        assert any("max_execution_time = 10000" in s for s in fake.log)
+    fake = _FakeDriverConnection()
+    _connect(ConnectionRole.WORKSPACE, fake)
+    assert fake.log == []
+
+
+def test_init_command_runs_before_limits_on_every_role() -> None:
+    """The init command runs on every connection and the limits come after it."""
+    fake = _FakeDriverConnection()
+    _connect(ConnectionRole.UI, fake, init_command="SET NAMES utf8mb4")
+    assert fake.log[0] == "SET NAMES utf8mb4"
+    assert "lock_wait_timeout" in fake.log[1]
+
+    fake = _FakeDriverConnection()
+    _connect(ConnectionRole.WORKSPACE, fake, init_command="SET NAMES utf8mb4")
+    assert fake.log == ["SET NAMES utf8mb4"]
+
+
+def test_missing_limit_variable_does_not_stop_the_others() -> None:
+    """A server without max_execution_time (error 1193) still gets the lock limits."""
+    fake = _FakeDriverConnection(fail_on="max_execution_time")
+    _connect(ConnectionRole.MONITORING, fake)
+    assert len(fake.log) == len(TOOL_LIMITS) - 1
+    assert not any("max_execution_time" in s for s in fake.log)
+
+
+def test_session_id_and_role_stored() -> None:
+    """The result carries the role and the MySQL session ID."""
+    result = _connect(ConnectionRole.UI, _FakeDriverConnection(connection_id=777))
+    assert result.role is ConnectionRole.UI
+    assert result.session_id == 777
+
+
+def test_shared_tunnel_port_is_used_and_not_owned() -> None:
+    """With a shared tunnel port the result neither creates nor owns a tunnel."""
+    profile = Profile(name="t", host="db.internal", port=3306)
+    fake = _FakeDriverConnection()
+    with (
+        patch("mydba_tui.connection.connector.mysql.connector.connect", return_value=fake) as m,
+        patch("mydba_tui.connection.tunnel.create_tunnel") as create,
+    ):
+        result = connect(profile, "pw", ConnectionRole.UI, tunnel_port=40123)
+    create.assert_not_called()
+    assert m.call_args.kwargs["host"] == "127.0.0.1"
+    assert m.call_args.kwargs["port"] == 40123
+    assert result.tunnel is None
+
+
+def test_setup_failure_closes_the_connection() -> None:
+    """An init command that fails must not leave a half-open connection."""
+    fake = _FakeDriverConnection(fail_on="BOOM")
+    profile = Profile(name="t", host="db", init_command="BOOM")
+    with (
+        patch("mydba_tui.connection.connector.mysql.connector.connect", return_value=fake),
+        pytest.raises(mysql_errors.DatabaseError),
+    ):
+        connect(profile, "pw", ConnectionRole.UI)
+    assert fake.closed

@@ -22,7 +22,7 @@ familiar DBA workflow, and it never hides the SQL it runs.
 - **Transparent SQL.** Application queries are tagged `/* mydba */` and written to a SQL log.
 - **Metadata-first.** Browse schemas, tables, DDL, indexes, grants, and dependencies without writing metadata queries.
 - **Read-only by default.** Destructive actions such as `KILL` need confirmation.
-- **One process, one connection.** Simple, predictable session behavior.
+- **One process, one server.** Three connections to it keep your SQL session separate from the tool's own queries, so a long statement never blocks the rest.
 - **Offline friendly.** Built for secured production environments.
 
 ---
@@ -40,9 +40,9 @@ Screenshots will be added here.
 | **Object Browser** | Schemas, tables, views, procedures, functions, events, and triggers, each with info, DDL, columns, indexes, partitions, grants, dependencies, statistics, and sample data. |
 | **SQL Workspace** | Editor with syntax highlighting and autocomplete, run a selection or a script, multiple result sets, `\G`-style vertical output, JSON formatting, `EXPLAIN`, formatter, and a session SQL log. |
 | **Administration** | Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication, and Performance (sys schema diagnostics). Filterable, with opt-in live updates. |
-| **Monitoring** | A lightweight live dashboard (Overview, InnoDB, Throughput, Locks, Replication) with fixed 30-minute graphs. Not a replacement for PMM or Grafana. |
+| **Monitoring** | A lightweight live dashboard (Overview, InnoDB, Throughput, Locks, Replication) with fixed 30-minute graphs that keep filling in the background. Not a replacement for PMM or Grafana. |
 | **Export** | Ten formats (CSV, CSV with semicolons, TSV, SQL INSERT, batched SQL INSERT, JSONL, JSON, XML, HTML, Markdown), exporting the last result or streaming a query straight to a file. New formats plug in. |
-| **Connections** | Profiles with SSL, SSH tunnels, `.my.cnf`, and `.mylogin.cnf`, plus reconnect. |
+| **Connections** | Profiles with SSL, SSH tunnels, `.my.cnf`, and `.mylogin.cnf`, plus reconnect (automatic for the tool's own connections). |
 
 Details for each area are in [`docs/`](docs/).
 
@@ -96,7 +96,9 @@ first release.
 | `A` | Administration |
 | `M` | Monitoring |
 | `X` | Reconnect (Object Browser, Administration, Monitoring; `Ctrl+Shift+X` in SQL Workspace) |
+| `F9` | Cancel the running statement (SQL Workspace) |
 | `F6` | Switch panel |
+| `Ctrl+N` | Dismiss messages (for example "statement finished", which stays until dismissed) |
 | `F10` | Exit |
 
 In SQL Workspace, `F5` executes and `F7` explains. In live Administration and

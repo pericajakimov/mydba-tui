@@ -188,8 +188,8 @@ If the active connection is lost:
 
 - Reconnect uses the **same profile**.
 - The SQL editor remains intact.
-- A new MySQL connection is established.
-- A new server connection ID is assigned.
+- New MySQL connections to the same endpoint are established (see ADR-0008).
+- New server connection IDs are assigned.
 
 This allows users to recover from transient failures without losing their work.
 
@@ -236,7 +236,7 @@ This simplifies:
 - Reconnection
 - User understanding
 
-The approach also aligns naturally with the application's **one process, one connection** architecture.
+The approach also aligns naturally with the application's **one process, one server** architecture (three connections to that one endpoint, see ADR-0008).
 
 ---
 
@@ -246,4 +246,4 @@ Future versions may introduce profile import/export or synchronization features.
 
 Regardless of future enhancements, the core principle remains:
 
-> One connection profile represents one endpoint and one connection target.
+> One connection profile represents one endpoint and one connection target (all connections of a process go to that endpoint).

@@ -73,6 +73,13 @@ class DbError:
 
 _C = ErrorCategory
 
+# mydba's own (UI and Monitoring) connections carry fixed limits (ADR-0008); a
+# timeout on them is expected on a busy server, so say what the limits are.
+_TOOL_LIMIT_HINT = (
+    "The statement exceeded a time limit. mydba's own queries stop waiting after "
+    "5 s for locks and 10 s for a SELECT."
+)
+
 # errno -> (category, fixed hint). Hints for parsed errnos are computed below.
 _ERRNO_TABLE: dict[int, tuple[ErrorCategory, str]] = {
     # Connection lost / cannot connect
@@ -92,6 +99,7 @@ _ERRNO_TABLE: dict[int, tuple[ErrorCategory, str]] = {
     1698: (_C.ACCESS_DENIED, "Check the account and its authentication method."),
     3118: (_C.ACCESS_DENIED, "The account is locked."),
     1820: (_C.ACCESS_DENIED, "The password must be reset before running statements."),
+    1862: (_C.ACCESS_DENIED, "The password has expired and must be changed."),
     1227: (_C.ACCESS_DENIED, ""),
     1142: (_C.ACCESS_DENIED, ""),
     1143: (_C.ACCESS_DENIED, ""),
@@ -108,8 +116,8 @@ _ERRNO_TABLE: dict[int, tuple[ErrorCategory, str]] = {
     1193: (_C.UNAVAILABLE, "Not available on this server version."),
     # Timeout / interrupted
     1317: (_C.TIMEOUT, "The statement was interrupted or exceeded a time limit."),
-    3024: (_C.TIMEOUT, "The statement was interrupted or exceeded a time limit."),
-    1205: (_C.TIMEOUT, "The statement was interrupted or exceeded a time limit."),
+    3024: (_C.TIMEOUT, _TOOL_LIMIT_HINT),
+    1205: (_C.TIMEOUT, _TOOL_LIMIT_HINT),
 }
 
 _PRIVILEGE_RE = re.compile(r"you need \(at least one of\) the (.+?) privilege\(s\)", re.IGNORECASE)

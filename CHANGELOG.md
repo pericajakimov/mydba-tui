@@ -21,6 +21,37 @@ Everything since the `0.1.0` skeleton: the first usable version of `mydba`.
 
 ### Added
 
+#### Connection model (ADR-0008, MDBA-0027)
+- One server per process, three connections to it, each with its own job and its
+  own `program_name` in the process list: `mydba [sql workspace]` (your session),
+  `mydba [tui]` (Object Browser, details, kills, autocomplete), and
+  `mydba [monitoring]` (background sampling and Administration data loading).
+- A long statement in the SQL Workspace no longer blocks anything: browse,
+  Administration, and Monitoring keep working. You can leave the Workspace while it
+  runs; a message tells you it keeps running, and a message that stays until
+  dismissed (`Ctrl+N`, any screen) tells you when it is done.
+- `F9` cancels the running statement (`KILL QUERY` from the UI connection; a
+  short-lived connection in single-connection mode). `Ctrl+C` still copies.
+- The tool never runs inside your transaction or session settings. The UI and
+  Monitoring connections carry fixed limits (lock waits 5 s, `SELECT` 10 s).
+- Monitoring samples in the background after the first time you open it, so the
+  graphs are full when you come back. One status snapshot per tick feeds every
+  sub-tab.
+- Every Administration data load (first load, `R`, live refresh) runs on a worker
+  thread over the Monitoring connection; the interface never waits for it.
+- The UI and Monitoring connections reconnect by themselves (10 attempts over about
+  two minutes; stops at once on access errors). If the UI connection cannot be
+  kept, the tool runs in single-connection mode. Manual reconnect (`X`,
+  `Ctrl+Shift+X`) drops all three connections and opens three new ones, giving you
+  a fresh session (`X` outside the SQL Workspace asks first). Prompted passwords
+  are kept in memory in obfuscated form for reconnects, never on disk.
+- Your SQL session ID is in the status bar. The Process List, Transactions, InnoDB
+  Locks, and Metadata Locks show an icon column: orange `▶` your SQL Workspace
+  session, orange `◆` the tool's UI and Monitoring sessions, gray `●` all others.
+  The UI and Monitoring sessions cannot be killed; killing your own Workspace
+  session needs a strong confirmation.
+- `Ctrl+N` dismisses messages on any screen.
+
 #### Connection Manager
 
 - Connection profiles with environment grouping and colored environment labels.
@@ -117,23 +148,24 @@ visible screen queries the server. All tabs are filterable (`/`).
 
 - One error format everywhere: category, errno, the server's message unchanged,
   and an optional hint line (MDBA-0026).
-- Lost connections are detected: the status bar shows "Connection lost", live
-  updates stop, the last rows stay readable, and the message names the
-  reconnect key.
+- Lost connections are detected and named in the status bar ("UI connection lost,
+  reconnecting (3/10)"); the last rows stay readable.
 - A view that cannot work on this server (missing sys schema,
   performance_schema, or privilege) says so with the reason instead of showing
   an empty result.
-- The single shared connection is guarded so the UI and the SQL Workspace never
-  use it at the same time; other screens show "Connection busy" while a
-  statement runs. Reconnect and profile switching wait for it to finish.
+- Every connection is guarded so two threads never use one at the same time
+  (the MySQL C driver crashes otherwise). Only in single-connection mode do other
+  screens show "Connection busy" while a statement runs. Reconnect and profile
+  switching wait for a running statement to finish.
 - Application log (`~/.config/mydba/logs/app.log`): start, connect, disconnect,
   reconnect, connection lost, handled errors, and uncaught exceptions with
   tracebacks; passwords are masked.
 - SQL log (`~/.config/mydba/logs/sql.log`): every statement the tool runs, one
   line each, with duration and source.
 - Application SQL lives in `.sql` files inside the package and is tagged
-  `/* mydba */`; connections report `program_name = mydba`. SQL typed by the
-  user runs exactly as written.
+  `/* mydba */`. SQL typed by the user runs exactly as written. Each SQL log line
+  names the connection that ran it (for example `administration.processlist@monitoring`).
+
 
 #### Configuration
 

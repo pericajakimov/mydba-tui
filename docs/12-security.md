@@ -289,11 +289,40 @@ The environment indicator remains visible throughout the session to reduce the r
 
 # Multiple Sessions
 
-Each application instance owns a single database connection.
+Each application instance connects to a single server, using three connections
+to it: `mydba [sql workspace]` (your session), `mydba [tui]`, and `mydba [monitoring]`
+(ADR-0008). They share the profile, endpoint, SSL settings, and SSH tunnel, and
+all of them appear in the server's process list with those program names.
 
 Working on multiple servers simultaneously is achieved by launching multiple `mydba` instances.
 
 This reduces the risk of confusing active connections and keeps session context isolated.
+
+The tool's own sessions are marked in the Process List. The UI and Monitoring
+sessions cannot be killed from `mydba`; killing your SQL Workspace session needs
+a strong confirmation. The UI and Monitoring connections never run inside your
+transaction and are unaffected by your session settings; their queries stop
+waiting after 5 s for locks and 10 s for a `SELECT`.
+
+---
+
+# Passwords in Memory
+
+A password typed at the prompt is kept in process memory for the life of the
+process, so the three connections can be opened and reconnected without asking
+again.
+
+- It is not stored as plain text by `mydba`: the tool's copy is obfuscated with a
+  random key generated for each process, held as bytes, and decoded only at the
+  moment of connecting.
+- It is never written to disk or to any log.
+- Hashing is not possible here, because logging in needs the real password.
+- **Limits, stated honestly:** the obfuscation keeps the password out of a
+  simple `strings` or `grep` scan of a memory dump, but not from someone who
+  analyzes the dump. The MySQL driver itself keeps a plain-text copy inside each
+  open connection, and Python cannot wipe a string once it exists.
+- `.mylogin.cnf` (`login_path`) remains the recommended way to avoid typing
+  passwords.
 
 ---
 

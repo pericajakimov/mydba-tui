@@ -148,8 +148,8 @@ def test_long_state_truncated_in_display_only() -> None:
 
     view = ProcessListView()
     cells = view._row_cells(proc)
-    # State cell is index 6 (Id, User, Host, db, Command, Time, State, ...).
-    state_cell = cells[6].plain
+    # State cell is index 7 (icon, Id, User, Host, db, Command, Time, State, ...).
+    state_cell = cells[7].plain
     assert state_cell.endswith("…")
     assert len(state_cell) == _STATE_TRUNCATE + 1
 

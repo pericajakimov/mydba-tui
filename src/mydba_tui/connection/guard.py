@@ -39,6 +39,18 @@ class ConnectionBusyError(Exception):
         )
 
 
+_last_used = threading.local()
+
+
+def last_used_role() -> str:
+    """The role of the connection this thread used last ('' when none).
+
+    Services write a statement to the SQL log right after executing it, on the
+    same thread, so this names the connection that ran it (ADR-0008).
+    """
+    return str(getattr(_last_used, "role", ""))
+
+
 def _on_ui_thread() -> bool:
     """True on the thread that runs the Textual event loop (the main thread)."""
     return threading.current_thread() is threading.main_thread()
@@ -47,8 +59,9 @@ def _on_ui_thread() -> bool:
 class ConnectionGuard:
     """Owns the lock for one shared connection."""
 
-    def __init__(self) -> None:
+    def __init__(self, role: str = "") -> None:
         self._lock = threading.RLock()
+        self.role = role
 
     def acquire(self) -> None:
         """Take the lock: wait on worker threads, never on the UI thread.
@@ -61,6 +74,8 @@ class ConnectionGuard:
                 raise ConnectionBusyError()
         else:
             self._lock.acquire()
+        if self.role:
+            _last_used.role = self.role
 
     def release(self) -> None:
         """Release the lock taken by :meth:`acquire`."""

@@ -339,6 +339,8 @@ Operational debugging and SQL transparency serve different purposes and should n
 
 Each `mydba` instance owns exactly one database connection.
 
+*Superseded in part by MDBA-0027: one server per process still holds, but it is now three connections to that server.*
+
 ## Rationale
 
 Working with multiple servers is achieved by running multiple application instances.
@@ -442,9 +444,23 @@ The single shared connection is guarded: worker threads wait for it, and the UI 
 
 ## Rationale
 
-DBAs need the real MySQL error to act on it and to search for it. A hint saves time, but a rewritten message hides information. The guard was added after a segmentation fault in the MySQL C driver when two threads used the connection at once. Splitting the Workspace and tool connections is planned separately (`connection-model`).
+DBAs need the real MySQL error to act on it and to search for it. A hint saves time, but a rewritten message hides information. The guard was added after a segmentation fault in the MySQL C driver when two threads used the connection at once. The split into separate connections is MDBA-0027 (`connection-model`).
 
 ---
+# MDBA-0027
+
+**Status:** Accepted (2026-12-06)
+
+## Decision
+
+A `mydba` process connects to exactly one server, using three connections: `mydba [sql workspace]` (the user's session), `mydba [tui]` (browser, Administration detail views and kills, autocomplete, cancel), and `mydba [monitoring]` (background sampling and all Administration data loading). The UI and Monitoring connections carry fixed limits (lock waits 5 s, `max_execution_time` 10 s) and reconnect automatically; the SQL Workspace connection reconnects only on request. If the server refuses extra connections the tool falls back to single-connection mode. The tool's sessions are marked in the Process List; the UI and Monitoring sessions cannot be killed. Cancel is `F9`; `Ctrl+C` stays copy. See ADR-0008.
+
+## Rationale
+
+One connection let a long statement block the whole tool, ran the tool's queries inside the user's transaction, and left Monitoring with gaps. Three connections with one job each remove those problems while keeping the one-server rule that avoids confusion about the active server.
+
+---
+
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

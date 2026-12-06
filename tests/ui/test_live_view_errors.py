@@ -46,7 +46,7 @@ class _Host(App[None]):
         self.connection_lost = False
         self.lost_errors: list[Any] = []
 
-    def mark_connection_lost(self, err: Any) -> None:
+    def mark_connection_lost(self, err: Any, role: Any = None) -> None:
         self.connection_lost = True
         self.lost_errors.append(err)
 

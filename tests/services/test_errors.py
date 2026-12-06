@@ -168,3 +168,18 @@ def test_redact_masks_passwords() -> None:
 def test_redact_leaves_clean_text() -> None:
     text = "Access denied for user 'app'@'host' (using password: YES)"
     assert redact(text) == text
+
+
+@pytest.mark.parametrize("errno", [1044, 1045, 1698, 3118, 1820, 1862])
+def test_login_and_account_errors_are_access_denied(errno: int) -> None:
+    """The reconnect supervisor stops at once on these (a retry cannot fix them)."""
+    err = classify(me.DatabaseError(msg="denied", errno=errno), "t")
+    assert err.category is C.ACCESS_DENIED
+
+
+@pytest.mark.parametrize("errno", [1205, 3024])
+def test_tool_limit_timeouts_name_the_limits(errno: int) -> None:
+    """A lock wait or max_execution_time hit says what mydba's own limits are."""
+    err = classify(me.DatabaseError(msg="timeout", errno=errno), "t")
+    assert err.category is C.TIMEOUT
+    assert "5 s" in err.hint and "10 s" in err.hint

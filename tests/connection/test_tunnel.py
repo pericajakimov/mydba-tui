@@ -50,3 +50,31 @@ def test_tunnel_uses_correct_remote_address() -> None:
     assert tunnel is not None
     assert tunnel._remote_host == "internal-db.cluster.local"
     assert tunnel._remote_port == 3307
+
+
+def test_one_tunnel_serves_three_connections() -> None:
+    """Spike (connection-model): three local sockets each get their own SSH channel."""
+    import socket
+    import time
+    from unittest.mock import MagicMock, patch
+
+    transport = MagicMock()
+    transport.open_channel.return_value = MagicMock()
+    tunnel = SshTunnel(SshTunnelConfig(host="jump", username="u"), "db.internal", 3306)
+    with (
+        patch("mydba_tui.connection.tunnel.socket.create_connection", return_value=MagicMock()),
+        patch("mydba_tui.connection.tunnel.paramiko.Transport", return_value=transport),
+    ):
+        tunnel.start()
+    clients = []
+    try:
+        for _ in range(3):
+            clients.append(socket.create_connection(("127.0.0.1", tunnel.local_port), timeout=2))
+        deadline = time.time() + 5
+        while transport.open_channel.call_count < 3 and time.time() < deadline:
+            time.sleep(0.05)
+        assert transport.open_channel.call_count == 3
+    finally:
+        for c in clients:
+            c.close()
+        tunnel.stop()

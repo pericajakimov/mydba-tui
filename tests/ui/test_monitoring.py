@@ -118,7 +118,7 @@ def test_overview_starts_live_and_defines_graphs_and_metrics() -> None:
 
 def test_buffer_pool_hit_rate() -> None:
     """Hit rate = 100 * (1 - disk_reads/logical_requests) over the interval."""
-    from mydba_tui.ui.screens.monitoring import _buffer_pool_hit_rate
+    from mydba_tui.services.monitoring_specs import buffer_pool_hit_rate as _buffer_pool_hit_rate
 
     prev = Snapshot(
         status={"innodb_buffer_pool_read_requests": 0.0, "innodb_buffer_pool_reads": 0.0}
@@ -134,7 +134,8 @@ def test_buffer_pool_hit_rate() -> None:
 
 def test_pct_dirty_and_history_list() -> None:
     """Dirty-page percentage and history list length format correctly."""
-    from mydba_tui.ui.screens.monitoring import _history_list, _pct_dirty
+    from mydba_tui.services.monitoring_specs import history_list as _history_list
+    from mydba_tui.services.monitoring_specs import pct_dirty as _pct_dirty
 
     s = Snapshot(
         status={
@@ -167,7 +168,8 @@ def test_innodb_view_graphs_and_metrics() -> None:
 
 def test_throughput_view_graphs_and_connection_errors() -> None:
     """Throughput sub-tab graphs plus the connection-errors sum metric."""
-    from mydba_tui.ui.screens.monitoring import ThroughputView, _connection_errors
+    from mydba_tui.services.monitoring_specs import connection_errors as _connection_errors
+    from mydba_tui.ui.screens.monitoring import ThroughputView
 
     view = ThroughputView()
     keys = [g.key for g in view.graphs]
@@ -199,3 +201,92 @@ def test_overview_graph_value_callables_compute_rates() -> None:
     assert by_key["rows_read"].value(prev, cur) == 5.0  # 50/10
     # A gauge graph reports the current absolute value, not a rate.
     assert by_key["conns"].value(prev, cur) == 6.0
+
+
+# --- Background sampling (connection-model) ------------------------------------
+
+
+def test_view_specs_moved_out_of_the_widgets() -> None:
+    """The sampler computes series from the same specs the sub-tabs draw."""
+    from mydba_tui.services.monitoring_specs import VIEW_SPECS
+    from mydba_tui.ui.screens.monitoring import InnoDBView, LocksView, ThroughputView
+
+    assert OverviewView.graphs is VIEW_SPECS["mon-overview"].graphs
+    assert InnoDBView.graphs is VIEW_SPECS["mon-innodb"].graphs
+    assert LocksView.graphs is VIEW_SPECS["mon-locks"].graphs
+    assert ThroughputView.graphs is VIEW_SPECS["mon-throughput"].graphs
+
+
+class _Capture(OverviewView):
+    """A sub-view that records the metrics strip instead of drawing it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.strip = ""
+
+    def _set_metrics(self, markup: str) -> None:
+        self.strip = markup
+
+
+def test_metrics_strip_shows_live_state_interval_and_degraded_note() -> None:
+    view = _Capture()
+    view._last = Snapshot(status={"threads_connected": 3.0, "uptime": 90.0})
+    view.set_context(interval=10, live=False)
+    view._render_metrics()
+    assert "paused" in view.strip and "every 10s" in view.strip
+    view._note = "[yellow]Monitoring connection unavailable[/yellow]"
+    view._render_metrics()
+    assert view.strip.endswith("[yellow]Monitoring connection unavailable[/yellow]")
+
+
+def test_locks_view_reads_its_extras_from_the_shared_history() -> None:
+    from mydba_tui.services.monitoring_sampler import HistoryView
+    from mydba_tui.ui.screens.monitoring import LocksView
+
+    data = HistoryView(
+        interval=5,
+        last=None,
+        series={},
+        lock_extras=[("Blocked sessions", "2"), ("Longest wait", "7s")],
+        replication=None,
+        replication_error=None,
+        lag_series=[],
+        error=None,
+        samples=1,
+    )
+    assert LocksView()._extra_for(data) == [("Blocked sessions", "2"), ("Longest wait", "7s")]
+    assert OverviewView()._extra_for(data) == []
+
+
+class _SamplerApp:
+    """What MyDBAApp.ensure_monitoring_sampler touches."""
+
+    def __init__(self, monitoring: object | None) -> None:
+        self.sampler = None
+        self.monitoring_connection = monitoring
+        self.server_info = None
+        self.settings = type("S", (), {"refresh_interval": 5})()
+
+    def is_lost(self, role: object) -> bool:
+        return False
+
+    def _post_ui(self, fn: object, *args: object) -> None:
+        pass
+
+
+def test_sampler_starts_once_on_the_monitoring_connection() -> None:
+    from unittest.mock import patch
+
+    from mydba_tui.app import MyDBAApp
+
+    conn = object()
+    app = _SamplerApp(conn)
+    with patch("mydba_tui.app.MonitoringSampler") as cls:
+        instance = cls.return_value
+        instance.running = False
+        first = MyDBAApp.ensure_monitoring_sampler(app, 10)  # type: ignore[arg-type]
+        instance.start.assert_called_once_with(conn, 10)
+        instance.running = True
+        second = MyDBAApp.ensure_monitoring_sampler(app, 10)  # type: ignore[arg-type]
+        assert first is second and cls.call_count == 1
+        instance.start.assert_called_once()

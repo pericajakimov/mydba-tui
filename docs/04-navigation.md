@@ -284,7 +284,8 @@ The focused component should always be visually distinguishable.
 
 # Multiple Sessions
 
-Each running instance of `mydba` owns a single database connection.
+Each running instance of `mydba` connects to a single server, using three
+connections to it (SQL Workspace, UI, and Monitoring; see ADR-0008).
 
 Working with multiple servers simultaneously is achieved by starting multiple application instances.
 
@@ -294,7 +295,7 @@ Examples:
 - Multiple terminal windows.
 - Multiple iTerm2 tabs.
 
-The application itself does not manage multiple simultaneous connections.
+The application itself does not manage connections to more than one server.
 
 ---
 
@@ -314,6 +315,26 @@ Reconnecting reopens the same profile; the visible screen reloads. Reconnect
 and profile switching are refused while a statement is still running in the SQL
 Workspace.
 
+The UI and Monitoring connections reconnect **automatically** in the background
+(up to 10 attempts over about two minutes); the status bar shows
+"reconnecting (n/10)". The SQL Workspace connection never reconnects by itself,
+because it holds your session state (transaction, session variables, temporary
+tables).
+
+Manual reconnect is about your main session. `Ctrl+Shift+X` in the SQL
+Workspace (and `X` on the other screens) drops **all three** connections and
+opens three new ones, giving you a fresh SQL session. Your session state
+(transaction, session variables, temporary tables) is reset, and `mydba` tells
+you so. It also leaves single-connection mode. On the other screens `X` asks for
+confirmation first while your SQL session is alive. You normally never need it
+for the UI and Monitoring connections: they heal themselves.
+
+# Cancel
+
+`F9` in the SQL Workspace cancels the running statement (it sends
+`KILL QUERY` for your session from the UI connection). `Ctrl+C` is not used for
+cancel: in the editor it copies the selection.
+
 ---
 
 # Disconnect
@@ -327,7 +348,7 @@ This guarantees:
 - Clean application state.
 - Empty SQL workspace.
 - Fresh connection.
-- New MySQL connection ID.
+- New MySQL connection IDs.
 
 This behavior intentionally matches the workflow of the traditional MySQL client.
 

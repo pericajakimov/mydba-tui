@@ -229,6 +229,7 @@ def kill_session(
     process_id: int,
     *,
     query_only: bool,
+    source: str = "administration.kill",
 ) -> None:
     """Terminate a session or just its current query.
 
@@ -238,6 +239,7 @@ def kill_session(
         query_only: If True, run ``KILL QUERY`` (cancels the running statement
             but keeps the connection); otherwise ``KILL`` (drops the
             connection).
+        source: SQL log source (names which part of the tool sent the kill).
 
     Raises:
         Exception: Propagates database errors (e.g. unknown thread id) to the
@@ -250,5 +252,5 @@ def kill_session(
         cursor.execute(sql)
     finally:
         duration = time.perf_counter() - start
-        log_sql(sql, duration, "administration.kill")
+        log_sql(sql, duration, source)
         cursor.close()

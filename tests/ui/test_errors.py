@@ -77,7 +77,7 @@ class _FakeApp:
     def __init__(self) -> None:
         self.lost: list[Any] = []
 
-    def mark_connection_lost(self, err: Any) -> None:
+    def mark_connection_lost(self, err: Any, role: Any = None) -> None:
         self.lost.append(err)
 
 

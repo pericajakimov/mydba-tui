@@ -1,8 +1,9 @@
 # Connection Model Requirements
 
-Status: revised 2026-11-29 after the first review (three connections, answers
-1 to 10 applied). Awaiting review of the follow-up questions 11 to 15 at the
-bottom. `design.md` and `tasks.md` are written only after this file is approved.
+Status: approved. All questions (1 to 15) are answered; changes from the design
+review (2026-12-06) are applied: cancel is `F9` (`Ctrl+C` stays copy), and the
+Monitoring connection also serves the Administration live refresh. See
+`design.md` and `tasks.md` in this folder.
 
 ## Goal
 
@@ -46,9 +47,9 @@ about which server you are on) stays.
 
 | Connection | `program_name` | Used by | Thread |
 |---|---|---|---|
-| **SQL Workspace connection** | `mydba-sqlworkspace` | User statements in the SQL Workspace (execute, EXPLAIN, export) | SQL Workspace worker thread |
-| **UI connection** | `mydba-tui` | Object Browser, Administration, server detection, Workspace autocomplete, kill and cancel actions | UI thread |
-| **Monitoring connection** | `mydba-monitoring` | The Monitoring dashboard's sampling | Monitoring sampler thread |
+| **SQL Workspace connection** | `mydba [sql workspace]` | User statements in the SQL Workspace (execute, EXPLAIN, export) | SQL Workspace worker thread |
+| **UI connection** | `mydba [tui]` | Object Browser, Administration, server detection, Workspace autocomplete, kill and cancel actions | UI thread |
+| **Monitoring connection** | `mydba [monitoring]` | The background connection: Monitoring sampling and all Administration data loading (first load, `R`, live refresh) | Monitoring sampler thread and short-lived Administration refresh workers, serialized by the connection guard |
 
 - **The user's session** is the SQL Workspace connection.
 - **Session ID:** the MySQL connection ID (`CONNECTION_ID()`), as shown in the
@@ -115,14 +116,21 @@ that I can see what happened while I was working elsewhere.
 
 - The Monitoring dashboard SHALL sample on the Monitoring connection, on its own
   thread, independent of which screen is shown.
-- Sampling SHALL start as described in Q11 and SHALL continue while the user
-  works on other screens, so graphs keep their full 30-minute history.
-- `L` on the Monitoring screen SHALL pause and resume background sampling; `R`
-  SHALL sample now; `I` SHALL change the interval, as today.
+- Sampling SHALL start the first time the user opens Monitoring (Q15) and then
+  run all the time, on by default, whichever screen is shown, until the
+  connection is closed, so graphs are ready and keep their full 30-minute
+  history when the user returns.
+- `L` on the Monitoring screen SHALL pause and resume background sampling (a
+  pause SHALL survive leaving the screen); `R` SHALL sample now; `I` SHALL
+  change the interval, as today.
 - The sampling load SHALL stay as documented in `docs/10-monitoring.md` (one
   cheap status snapshot per tick, plus the Replication sub-tab's reads).
-- The Administration live tabs SHALL stay on the UI connection and keep
-  refreshing only while visible.
+- All Administration data loading (a tab's first load, manual `R`, and live
+  refresh) SHALL run on a worker thread over the Monitoring connection, so it
+  never blocks the interface, and live refresh SHALL keep refreshing only while
+  the tab is visible. Detail views and `KILL` actions SHALL stay on the UI
+  connection. WHEN the Monitoring connection is not available THEN loading SHALL
+  run on the UI connection as today.
 - WHEN the Monitoring connection is not available (refused, or auto-reconnect
   gave up) THEN Monitoring SHALL sample on the UI connection only while its
   screen is shown (today's behavior), and SHALL say so on the screen.
@@ -137,9 +145,10 @@ with application sessions or kill the wrong one.
   status bar), and SHALL update it after a reconnect.
 - The Process List SHALL mark the tool's own sessions so they stand out, with a
   marker that does not depend on color alone, and SHALL distinguish them: for
-  example `▶` plus accent color for the SQL Workspace session, `●` plus dim
-  color for the UI and Monitoring sessions, with a legend in the info line.
-  (Q10)
+  example, in a separate icon column (so the IDs stay aligned): an orange `▶` for
+  the SQL Workspace session, an orange `◆` for the UI and Monitoring sessions, and
+  a gray `●` for all other sessions, with a legend in the info line. (Q10; revised
+  2026-12-06)
 - The Process List detail view SHALL say which of the tool's sessions a row is
   ("your SQL Workspace session", "mydba UI session", "mydba Monitoring
   session").
@@ -159,10 +168,11 @@ accident.
 - The system SHALL allow `KILL` on the SQL Workspace session with a strong
   confirmation that states it ends the SQL session (open transaction rolled
   back, session settings and temporary tables lost). (Q7)
-- WHILE a statement runs in the SQL Workspace THEN `Ctrl+C` SHALL cancel it
-  without confirmation, by sending `KILL QUERY <workspace session id>` on the
-  UI connection, as described in Q8 and Q12. The result panel SHALL show that
-  the statement was cancelled.
+- WHILE a statement runs in the SQL Workspace THEN `F9` SHALL cancel it without
+  confirmation, by sending `KILL QUERY <workspace session id>` on the UI
+  connection (Q8, Q12; `Ctrl+C` keeps copying the selection in the editor and
+  is not used for cancel). The result panel SHALL show that the statement was
+  cancelled.
 
 ### 7. Lost connections and reconnect
 
@@ -190,6 +200,13 @@ tool to recover by itself where that is safe.
     system SHALL report that the server is unreachable and wait for the user's
     manual reconnect, which rebuilds all connections.
 - The status bar SHALL say which connection is lost or reconnecting.
+- **Manual reconnect** (`Ctrl+Shift+X` in the SQL Workspace, `X` on the other
+  screens) is about the user's main session: it SHALL drop all three
+  connections and open three new ones, giving the user a fresh SQL session, and
+  SHALL tell the user that server session state was reset. The UI and
+  Monitoring connections SHALL NOT need manual intervention in normal
+  operation. `X` outside the SQL Workspace SHALL ask for confirmation while the
+  SQL Workspace connection is alive (it ends the user's session).
 - Manual reconnect SHALL work for profiles whose password was typed at the
   prompt (story 9).
 
@@ -250,9 +267,9 @@ without the password being easy to read from memory.
   the fallback. It supersedes ADR-0002's single-connection rule; ADR-0002 itself
   is not edited except for a "Superseded in part by ADR-0008" status line.
 - Update `docs/02-architecture.md` (Connection Model, Connection Use and
-  Threads), `docs/04-navigation.md` (Multiple Sessions, Reconnect, `Ctrl+C`),
+  Threads), `docs/04-navigation.md` (Multiple Sessions, Reconnect, the `F9` cancel key),
   `docs/05-connection-manager.md`, `docs/07-administration.md` (Process List
-  marking, kill rules), `docs/08-sql-workspace.md` (session ID, cancel, leaving
+  marking, kill rules), `docs/08-sql-workspace.md` (session ID, `F9` cancel, leaving
   the Workspace during a run), `docs/10-monitoring.md` (background sampling),
   `docs/12-security.md` (password handling, Multiple Sessions),
   `docs/18-decision-log.md`, `README.md`, `ROADMAP.md`, `CHANGELOG.md`,
@@ -261,8 +278,8 @@ without the password being easy to read from memory.
 - Tests for: connection setup and each fallback, per-connection program names
   and limits, routing (which module uses which connection), autocomplete
   current database, background sampling and its pause, Process List and other
-  tabs' marking, kill and cancel rules (including `Ctrl+C` with and without a
-  selection), auto-reconnect (retry, stop on access errors, give up and fall
+  tabs' marking, kill and cancel rules (including `F9`, and `Ctrl+C` still copying with and
+  without a selection), auto-reconnect (retry, stop on access errors, give up and fall
   back), manual reconnect, and password obfuscation (no plain-text copy kept by
   the tool).
 
@@ -328,9 +345,13 @@ without the password being easy to read from memory.
     first). Alternative: `Ctrl+Shift+X` in the SQL Workspace only, and remove
     `X` from the other screens. Recommended: the first.
     Answer: ok
+    Revised (design review R2, 2026-12-06): one action, always rebuilds all
+    three connections (see story 7); no partial restart of the tool connections.
 12. **`Ctrl+C` behavior.** Confirm: cancel while a statement runs and nothing
     is selected; copy otherwise. Recommended: yes.
     Answer: no, that can be confusing. If we stick with Ctrl+C for copy then we should use another one for Kill, example Ctrl+Shift+C (check if it is available)
+    Result (design review R1, 2026-12-06): `Ctrl+Shift+C` is not reliable
+    (many terminals never deliver it), so cancel is `F9` only.
 13. **Auto-reconnect timing.** Proposed: 10 attempts, waiting 1, 2, 4, 8, then
     15 s between attempts (about 2 minutes in total), on a background thread.
     Recommended: as proposed.
@@ -345,6 +366,9 @@ without the password being easy to read from memory.
     should the tool try to open the UI connection again later (for example on
     the next manual reconnect, recommended), or stay in that mode until restart?
     Answer: as recommended
+    Review answer R3 (2026-12-06): Monitoring keeps sampling in the background
+    after the first open, live on by default; the Monitoring connection also
+    serves the Administration live refresh.
 
 ## Notes for the Design (from the 2026-11-29 investigation)
 
@@ -403,7 +427,7 @@ before relying on it.
   calls `fetch_replication()`. Background sampling needs the series moved out
   of the widgets into a sampler service that the screen reads from, with
   results handed to the UI thread (for example `call_from_thread`).
-- **Ctrl+C:** `TextArea` binds `ctrl+c,super+c` to copy
+- **Cancel key:** `F9` is free (`F5` to `F8`, `F10` are used). **Ctrl+C:** `TextArea` binds `ctrl+c,super+c` to copy
   (`textual/widgets/_text_area.py`); `App` binds `ctrl+c` to `help_quit`
   (system, hidden). The SQL editor is `_CompletingTextArea` in
   `ui/widgets/sql_editor.py`, which already intercepts keys.

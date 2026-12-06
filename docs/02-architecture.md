@@ -313,7 +313,9 @@ Each entry records:
 
 - Timestamp.
 - Execution duration.
-- Source module (e.g. `browser.tables`, `server.detection`, `workspace.execute`).
+- Source module (e.g. `browser.tables`, `server.detection`, `workspace.execute`),
+  followed by `@ui` or `@monitoring` when the statement ran on one of the tool's
+  own connections (the SQL Workspace's statements are logged as `workspace...`).
 - SQL text collapsed to a single line.
 
 Multi-line SQL from `.sql` files is collapsed into one line for grep-friendly log output.
@@ -324,22 +326,39 @@ The SQL log never contains Python logging messages.
 
 # Connection Model
 
-One running application instance owns exactly one database connection.
+One running application instance connects to exactly one server, using three
+connections to it (ADR-0008, which supersedes the single-connection rule of
+ADR-0002 in part):
 
-Changing the connection requires starting a new application session.
+| Connection | `program_name` | Used by |
+|---|---|---|
+| SQL Workspace | `mydba [sql workspace]` | The user's statements. This is the user's session. |
+| UI | `mydba [tui]` | Object Browser, Administration detail views and kills, autocomplete, server detection, cancel. |
+| Monitoring | `mydba [monitoring]` | Background sampling for Monitoring and all Administration data loading (first load, `R`, live refresh). |
 
-Multiple simultaneous database connections are achieved by running multiple application instances.
+Changing the server requires starting a new application session. Working with
+several servers is done by running several application instances.
+
+All three use the same profile, endpoint, SSL settings, SSH tunnel (one tunnel
+shared by all three), and init command. A `ConnectionSet`
+(`connection/connection_set.py`) owns them. The UI and Monitoring connections
+carry fixed limits (lock waits 5 s, `max_execution_time` 10 s) and reconnect
+automatically; the SQL Workspace connection reconnects only on request because
+it holds the user's session state. If the server refuses a second connection
+the tool runs in **single-connection mode**, where every module shares the SQL
+Workspace connection behind the guard.
 
 ## Connection Use and Threads
 
-Most queries run on the UI thread; the SQL Workspace runs statements on a worker
-thread. The MySQL C driver crashes if two threads use one connection at once, so
-the connection is wrapped by a guard (`connection/guard.py`): worker threads
-wait for it, and the UI thread never waits and gets "Connection busy" instead.
-Live timers query only while their screen is shown (`_can_poll()`).
-
-A planned change (`connection-model`, see `docs/22-project-status.md`) gives the
-SQL Workspace its own connection to the same server.
+- The SQL Workspace runs statements on a worker thread over its own connection.
+- The UI thread uses the UI connection for browsing, detail views, kills, and autocomplete.
+- A sampler thread and short-lived Administration data-load workers use the Monitoring connection; the sampler keeps Monitoring graphs filled whichever
+  screen is shown.
+- The MySQL C driver crashes if two threads use one connection at once, so every
+  connection is wrapped by a guard (`connection/guard.py`): worker threads wait
+  for it, and the UI thread never waits and gets "Connection busy" instead. With
+  three connections this only happens in single-connection mode.
+- Live timers query only while their screen is shown (`_can_poll()`).
 
 ---
 

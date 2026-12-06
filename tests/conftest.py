@@ -18,3 +18,11 @@ def _isolated_home(
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setenv("HOME", str(home))
     return home
+
+
+@pytest.fixture(autouse=True)
+def _reset_last_used_connection_role() -> None:
+    """The SQL log names the connection this thread used last; do not leak it across tests."""
+    from mydba_tui.connection import guard
+
+    guard._last_used.role = ""

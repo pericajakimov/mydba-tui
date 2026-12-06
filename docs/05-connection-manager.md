@@ -560,6 +560,35 @@ If the role cannot be determined, no role is displayed.
 
 ---
 
+# Three Connections
+
+On connect, `mydba` opens three connections to the same server with the same
+settings (profile, SSL, SSH tunnel, init command). Each shows up in the Process
+List with its own program name:
+
+| Connection | `program_name` | Used by |
+|---|---|---|
+| SQL Workspace | `mydba [sql workspace]` | Your SQL statements. This is your session. |
+| UI | `mydba [tui]` | Object Browser, Administration detail views and kills, autocomplete. |
+| Monitoring | `mydba [monitoring]` | Background Monitoring sampling and all Administration data loading. |
+
+- The UI and Monitoring connections set `lock_wait_timeout = 5`,
+  `innodb_lock_wait_timeout = 5`, and `max_execution_time = 10000` (10 s,
+  `SELECT` only), after your init command, so the tool never waits long behind
+  your locks. These values are fixed.
+- The UI and Monitoring connections reconnect automatically; the SQL Workspace
+  connection reconnects only when you ask.
+- The SQL Workspace status bar shows your session ID.
+- **Account limits:** three connections count against `max_user_connections`
+  and `max_connections`. If the server refuses the second connection (errno
+  1203 or 1040) `mydba` runs in **single-connection mode**: every module shares
+  the SQL Workspace connection and other screens show "Connection busy" while a
+  statement runs. The status bar says "single-connection mode". Raise the
+  account limit to at least 3 to use the full model. If only the Monitoring
+  connection is refused, Monitoring and Administration loading use the UI connection while
+  their screen is shown.
+
+---
 # Reconnect
 
 Reconnect is an explicit user action, triggered with the `X` key. It is
@@ -568,11 +597,18 @@ available from both the Object Browser and the SQL Workspace.
 > In the SQL Workspace the editor captures single letters, so reconnect is
 > bound to `Ctrl+Shift+X` there. On the Object Browser it is the bare `X` key.
 
-It establishes a new database connection using the current profile:
+It establishes new database connections using the current profile:
 
-- The previous connection and any SSH tunnel are closed first (no leaks).
-- A new MySQL connection is established to the same endpoint, giving a new
-  connection ID and a fresh session context.
+- The previous connections and any SSH tunnel are closed first (no leaks).
+- New MySQL connections are established to the same endpoint, giving new
+  connection IDs and a fresh SQL session context.
+- Reconnect always drops all three connections and opens three new ones
+  (`Ctrl+Shift+X` in the SQL Workspace, `X` elsewhere; `X` outside the SQL
+  Workspace asks for confirmation while your SQL session is alive, because the
+  session ends). The UI and Monitoring connections reconnect by themselves, so
+  you reconnect only to get a fresh main session (see Three Connections above).
+- Profiles whose password was typed at the prompt reconnect without asking
+  again (the password is kept in memory in obfuscated form, never on disk).
 - All metadata is reloaded: the schema tree, object browser content, and the
   autocomplete metadata cache are rebuilt against the new connection.
 
@@ -600,13 +636,13 @@ Other failures (unreachable host, timeout, network error):
 
 - Remain on the profile selection screen.
 
-The application does not attempt automatic retries.
+The application does not attempt automatic retries of a failed first connect.
 
 ---
 
 # Session Lifetime
 
-One application instance owns exactly one database connection.
+One application instance connects to exactly one server.
 
 Changing to another server requires:
 

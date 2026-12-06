@@ -106,18 +106,30 @@ def test_can_poll_false_when_busy_or_lost() -> None:
     _run(scenario)
 
 
-def test_monitoring_tick_skips_when_it_may_not_poll(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_monitoring_fallback_tick_skips_when_it_may_not_poll(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Without a Monitoring connection the screen samples on its own timer, but
+    only while it may poll (visible, connected, not busy)."""
     import mydba_tui.ui.screens.monitoring as mon
 
+    sampler = MagicMock(paused=False)
+    monkeypatch.setattr(mon.MonitoringScreen, "_sampler", property(lambda self: sampler))
     screen = mon.MonitoringScreen()
     calls: list[int] = []
-    screen._sample_all = lambda: calls.append(1)  # type: ignore[method-assign]
-    screen._live = True
-
+    screen._in_fallback = lambda: True  # type: ignore[method-assign]
+    screen._sample_fallback = lambda: calls.append(1)  # type: ignore[method-assign]
+    screen.redraw = lambda: None  # type: ignore[method-assign]
     monkeypatch.setattr(mon, "_can_poll", lambda _w: False)
-    screen._on_tick()
+    screen._on_fallback_tick()
     assert calls == []
-
     monkeypatch.setattr(mon, "_can_poll", lambda _w: True)
-    screen._on_tick()
+    screen._on_fallback_tick()
+    assert calls == [1]
+    # Paused, or a Monitoring connection exists: the screen does not sample itself.
+    sampler.paused = True
+    screen._on_fallback_tick()
+    sampler.paused = False
+    screen._in_fallback = lambda: False  # type: ignore[method-assign]
+    screen._on_fallback_tick()
     assert calls == [1]

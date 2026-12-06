@@ -38,8 +38,13 @@ The Monitoring page exists to provide a quick operational snapshot while working
 # Refresh Model
 
 Monitoring updates automatically (live) at a configurable refresh interval.
-Because it is a dashboard, live updates are ON by default when the screen is
-opened (unlike the Administration tabs, which load once and are opt-in live).
+Because it is a dashboard, live updates are ON by default (unlike the
+Administration tabs, which load once and are opt-in live).
+
+Sampling runs on its own connection (`mydba [monitoring]`) and its own thread.
+It starts the first time you open Monitoring and then **keeps running in the
+background**, whichever screen is shown, so the graphs are already filled when
+you come back.
 
 The interval is the shared `refresh_interval` setting, cycled in-app through the
 fixed choices 5, 10, 30, and 60 seconds with the `I` key (the same setting and
@@ -53,17 +58,13 @@ are computed as the delta of a counter between two consecutive snapshots divided
 by the elapsed time; a counter going backwards (a server restart) is treated as
 zero rather than a spike.
 
-While the Monitoring screen is shown, **all** sub-tabs sample on the single
-screen-level timer — not just the visible one — so every graph's history stays
-continuous and switching sub-tabs never leaves a stale gap. Collected history
-is session-local and rolling; nothing is persisted.
+One snapshot per tick feeds **all** sub-tabs (not just the visible one), so
+every graph's history stays continuous and switching sub-tabs never leaves a
+stale gap. Collected history is session-local and rolling; nothing is persisted.
 
-> Future enhancement: collect metrics in the background even while the user is
-> working elsewhere in the app (SQL Workspace, Object Browser), so returning to
-> Monitoring shows already-populated graphs. This depends on the planned
-> `connection-model` work (separate Workspace and tool connections; see
-> `docs/22-project-status.md`, Open Question 5) and its own decision on a
-> dedicated sampling connection (Open Question 3).
+The Monitoring connection is also the background connection for all data loading of the Administration tabs (first load, `R`, live refresh) (see `docs/07-administration.md`). It carries the
+same fixed limits as the UI connection (lock waits 5 s, `max_execution_time`
+10 s).
 
 ---
 
@@ -154,17 +155,21 @@ and errno with a hint instead.
 # Pause and Resume
 
 Live sampling can be paused and resumed at any time with the `L` key, and a
-manual sample is available with `R`. Sampling runs only while the Monitoring
-screen is shown; leaving it stops sampling, and it resumes when the screen is
-shown again (so graphs have a gap for the time spent elsewhere). A detail modal
-on top does not stop it.
+manual sample is available with `R`. Leaving the screen does not stop sampling;
+a pause set with `L` stays until you resume it. A detail modal on top does not
+affect it.
 
-While a statement runs in the SQL Workspace the dashboard skips its samples
-(the single connection is in use), and `R` shows "Connection busy".
+A statement running in the SQL Workspace does not affect Monitoring: it has its
+own connection.
 
-If the connection is lost, sampling pauses, the metrics strip shows the error
-with the reconnect hint, and the status bar shows "Connection lost". Press `X`
-to reconnect; the dashboard samples again immediately.
+If the Monitoring connection is lost, it reconnects by itself (the status bar
+shows "reconnecting (n/10)") and sampling resumes; the graphs have a gap for the
+time it was down. If it cannot be restored (or was never opened), Monitoring
+samples on the UI connection only while its screen is shown, says so on the
+screen, and the graphs have gaps for the time spent elsewhere. In
+single-connection mode a running SQL Workspace statement makes the dashboard skip
+samples and `R` shows "Connection busy". Press `X` to rebuild the missing
+connections.
 
 ---
 

@@ -313,9 +313,15 @@ unless re-raising after logging or during application shutdown.
 - **Live timers** must check `_can_poll()` before querying: their screen must
   be visible, the connection not lost, and not busy. Textual keeps timers
   running on hidden screens.
-- **The shared connection** is guarded (`connection/guard.py`). Worker threads
-  must hold `conn_result.guard.hold()` for the whole unit of work; the UI
-  thread never waits and gets `ConnectionBusyError` instead.
+- **Connections have roles** (ADR-0008): `app.workspace_connection` for the
+  user's statements, `app.db_connection` for the UI thread, and
+  `app.monitoring_connection` for background work (the sampler and Administration data-load workers). Never run user SQL on the UI or Monitoring connection, and never
+  run tool queries on the Workspace connection (except in single-connection
+  mode, where `db_connection` points at it).
+- **Every connection is guarded** (`connection/guard.py`). Worker threads must
+  hold `conn_result.guard.hold()` for the whole unit of work; the UI thread
+  never waits and gets `ConnectionBusyError` instead. Never touch widgets from a
+  worker thread; use `call_from_thread`.
 
 ---
 

@@ -1,6 +1,6 @@
 # App Logging Requirements
 
-Status: Draft, 2026-12-06 (waiting for review)
+Status: Approved, 2026-12-06 (open questions answered; see Decisions)
 
 ## Goal
 
@@ -27,9 +27,9 @@ find the cause of a problem without a debugger. It is the first item of version
    the UI thread was blocked.
 5. **No thread name in the line format.** Lines from worker threads cannot be
    told from UI-thread lines.
-6. **The file grows without limit.** `app.log` uses a plain `FileHandler`; the
-   default level is `INFO`, but `DEBUG` adds almost nothing because few
-   `debug` calls exist.
+6. **`DEBUG` adds almost nothing.** The default level is `INFO`, but few
+   `debug` calls exist. (`app.log` also uses a plain `FileHandler` with no
+   rotation; that stays as it is, see Out of Scope.)
 7. **No session boundary.** A new run appends to the same file with no marker
    or run id, and no record of the environment (version, Python, Textual,
    terminal size, settings in effect).
@@ -64,8 +64,9 @@ it ran on, so that one file explains the context.
   name (`MainThread` or the worker name).
 - WHEN the app exits normally THEN the system SHALL write a stop line with the
   run duration. A missing stop line then means a crash or kill.
-- The log SHALL rotate by size (default 5 MB, keep 3 files), so it cannot grow
-  without limit.
+- Rotation is NOT part of this spec (decided 2026-12-06). The file keeps
+  growing as today; rotation, with a configurable size and file count, is
+  added later if it turns out to be needed (see Out of Scope).
 
 ### 2. Navigation and screen timing
 
@@ -105,8 +106,10 @@ feels slow" turns into a measurable fact.
   does not respond for longer than a threshold (default 250 ms).
 - The detector SHALL only measure time on the UI thread. It SHALL NOT touch a
   database connection or a widget from another thread.
-- The detector SHALL be active at `INFO` and cost no more than one lightweight
-  timer.
+- The detector SHALL be active at `INFO` and above and cost no more than one
+  lightweight timer and one small sleeping thread that only reads timestamps
+  (design decision 3). At `DEBUG` it SHALL also log the UI thread's Python
+  stack during a stall.
 
 ### 5. Actions worth recording
 
@@ -136,8 +139,11 @@ need it.
 - `DEBUG` SHALL add every load, every tab switch, worker lifecycle, and the
   detail needed to follow one action from key press to result.
 - The existing `log_level` setting SHALL keep working. The slow-load threshold
-  and the stall threshold SHALL be constants first; making them settings is
-  decided in the design (see Open Questions).
+  (500 ms) and the stall threshold (250 ms) SHALL be named constants; they
+  become settings later through `settings-editor` (0.11.0).
+- The `mydba` command SHALL accept `--log-level LEVEL` (DEBUG, INFO, WARNING,
+  ERROR) to override `log_level` for one run without editing `settings.yaml`.
+  The override is not saved.
 - `docs/13-configuration.md` and the `settings.yaml` comments SHALL describe
   what each level records.
 
@@ -162,20 +168,16 @@ need it.
 
 - Sending logs anywhere (no telemetry, no remote logging).
 - A log viewer inside the app. (Could be a later spec; the file is plain text.)
+- Log rotation (size and file count as settings). Deferred on purpose; add it
+  later if `app.log` grows too large in daily use.
 - Changing `sql.log` format or content.
 - Fixing the slowness. That is `workspace-exit-speed`; this spec only makes it
   measurable.
 
-## Open Questions (for review)
+## Decisions (2026-12-06)
 
-1. **Run id in every line?** Proposed: yes, 6 characters, so one run can be
-   grepped out of a rotated file. Costs about 8 characters per line.
-2. **Rotation size.** Proposed 5 MB and 3 files. Fine for you?
-3. **Thresholds as settings.** Proposed: constants now, settings later through
-   `settings-editor` (0.11.0). Or add `log_slow_ms` and `log_stall_ms` to
-   `settings.yaml` now?
-4. **Command-line override.** Proposed: no. Add `--log-level` to `mydba` for a
-   one-off debug run without editing `settings.yaml`? It is small and handy.
-5. **Stall detector at `INFO`.** Proposed: always on at `INFO` and above
-   `DEBUG`, because it is the key tool for `workspace-exit-speed`. If you
-   prefer, only at `DEBUG`.
+1. **Run id in every line:** yes, 6 characters, so one run can be grepped out.
+2. **Rotation:** skipped for now; later, with size and count as settings.
+3. **Thresholds:** constants now, settings later (`settings-editor`).
+4. **`--log-level` option:** yes, not saved.
+5. **Stall detector:** active at `INFO` and above.

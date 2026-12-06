@@ -1,6 +1,8 @@
 # App Logging Design
 
-Status: Draft, 2026-12-06 (waiting for review)
+Status: Approved, 2026-12-06 (open questions answered: mixin on the main screens
+plus the password prompt and export dialog; stall threshold 250 ms to start,
+reviewed against real logs in tasks.md task 9)
 
 Implements `requirements.md` in this folder. Facts about the current code were
 read from the source (Textual 8.2.8) and not run.

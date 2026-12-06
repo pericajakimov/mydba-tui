@@ -110,8 +110,8 @@ Grafana, deployment or migration tooling, automation platform.
 # Active Spec
 
 `app-logging` (0.9.0, backlog item 1): requirements approved 2026-12-06; design
-drafted in `.kiro/specs/app-logging/design.md`, waiting for the user's review
-(two open questions at the end of that file). Next: `tasks.md`.
+approved (open questions answered, 2026-12-06); `tasks.md` drafted in
+`.kiro/specs/app-logging/`, waiting for the user's review.
 
 # Completed Specs
 

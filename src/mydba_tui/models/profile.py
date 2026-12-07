@@ -5,23 +5,63 @@ Represents a single database endpoint that the user can connect to.
 Each profile maps to exactly one MySQL-compatible server.
 """
 
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from enum import Enum
 
 from mydba_tui.utils.obfuscate import deobfuscate, obfuscate
 
+UNGROUPED_NAME = "Ungrouped"
+"""Name shown for profiles whose group is empty or not defined."""
 
-class Environment(Enum):
-    """Supported deployment environments.
 
-    The environment determines visual identification (color) in the UI
-    and is used for grouping profiles.
+@dataclass(frozen=True, slots=True)
+class ProfileGroup:
+    """A user-defined profile group.
+
+    Attributes:
+        name: Group name, as shown in the list and the status line.
+        color: Textual colour name or hex value; empty or invalid shows as white.
     """
 
-    PROD = "prod"
-    STAGE = "stage"
-    QA = "qa"
-    DEV = "dev"
+    name: str
+    color: str = ""
+
+
+def default_profile_groups() -> list[ProfileGroup]:
+    """Return the default groups (DEV, QA, STAGE, PROD) as a new list."""
+    # Imported here: ``mydba_tui.config`` imports this module, so a top-level
+    # import would be circular.
+    from mydba_tui.config.defaults import DEFAULT_PROFILE_GROUPS
+
+    return [ProfileGroup(name, color) for name, color in DEFAULT_PROFILE_GROUPS]
+
+
+def parse_profile_groups(raw: object) -> list[ProfileGroup]:
+    """Build the group list from the ``profile_groups`` value of settings.yaml.
+
+    Entries that are not mappings or have no name are ignored, and a repeated
+    name keeps its first entry. When no valid entry is left (or ``raw`` is not
+    a list) the default groups are returned. A colour is kept as written.
+
+    Args:
+        raw: The loaded YAML value.
+
+    Returns:
+        A non-empty list of groups in file order.
+    """
+    groups: list[ProfileGroup] = []
+    seen: set[str] = set()
+    if isinstance(raw, list):
+        for entry in raw:
+            if not isinstance(entry, dict):
+                continue
+            name = str(entry.get("name") or "").strip()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            groups.append(ProfileGroup(name, str(entry.get("color") or "").strip()))
+    return groups or default_profile_groups()
 
 
 class SslMode(Enum):
@@ -84,7 +124,7 @@ class Profile:
 
     Attributes:
         name: Unique connection name (primary identifier shown to user).
-        environment: Deployment environment (prod, stage, qa, dev).
+        group: Name of the profile group (defined in settings.yaml); empty if unset.
         host: Database server hostname or IP.
         port: Database server port.
         username: MySQL username (optional, prompted if empty).
@@ -101,7 +141,7 @@ class Profile:
     """
 
     name: str = ""
-    environment: str = "dev"
+    group: str = ""
     host: str = "127.0.0.1"
     port: int = 3306
     username: str = ""
@@ -127,7 +167,7 @@ class Profile:
         """
         data: dict[str, object] = {
             "name": self.name,
-            "environment": self.environment,
+            "group": self.group,
             "host": self.host,
             "port": self.port,
         }
@@ -196,7 +236,7 @@ class Profile:
 
         return cls(
             name=str(data.get("name", "")),
-            environment=str(data.get("environment", "dev")),
+            group=str(data.get("group", "")),
             host=str(data.get("host", "127.0.0.1")),
             port=port,
             username=str(data.get("username", "")),
@@ -211,3 +251,77 @@ class Profile:
             ssh_tunnel=ssh_tunnel,
             password=deobfuscate(str(data.get("password", ""))),
         )
+
+
+def group_profiles(
+    profiles: Iterable[Profile],
+    groups: Sequence[ProfileGroup],
+) -> list[tuple[ProfileGroup, list[Profile]]]:
+    """Group profiles in display order.
+
+    Defined groups come first, in the order of ``groups`` (empty ones are left
+    out). Profiles whose ``group`` is empty or not defined follow together in
+    one last group named ``Ungrouped`` (empty colour). Profiles keep their
+    stored order inside a group.
+
+    Args:
+        profiles: Profiles in stored order.
+        groups: Defined groups in display order.
+
+    Returns:
+        (group, members) pairs, only for groups that have members.
+    """
+    by_name: dict[str, list[Profile]] = {}
+    for profile in profiles:
+        by_name.setdefault(profile.group, []).append(profile)
+
+    result: list[tuple[ProfileGroup, list[Profile]]] = []
+    for group in groups:
+        members = by_name.pop(group.name, None)
+        if members:
+            result.append((group, members))
+    ungrouped = [p for members in by_name.values() for p in members]
+    if ungrouped:
+        result.append((ProfileGroup(UNGROUPED_NAME), ungrouped))
+    return result
+
+
+def group_name_error(
+    name: str, groups: Sequence[ProfileGroup], editing: str | None = None
+) -> str | None:
+    """Check a new or edited group name.
+
+    Args:
+        name: The name as typed (already stripped).
+        groups: The defined groups.
+        editing: The current name of the group being edited, or None for a new one.
+
+    Returns:
+        An error message, or None when the name is acceptable.
+    """
+    if not name:
+        return "Name is required."
+    if name == UNGROUPED_NAME:
+        return f"'{UNGROUPED_NAME}' is reserved for profiles without a group."
+    if name != editing and any(g.name == name for g in groups):
+        return f"A group named '{name}' already exists."
+    return None
+
+
+def count_in_group(profiles: Iterable[Profile], name: str) -> int:
+    """Return how many profiles belong to the group with this stored name."""
+    return sum(1 for p in profiles if p.group == name)
+
+
+def rename_profile_group(profiles: Iterable[Profile], old: str, new: str) -> int:
+    """Move the profiles of group ``old`` to group ``new`` (in place).
+
+    Returns:
+        The number of profiles changed.
+    """
+    changed = 0
+    for profile in profiles:
+        if profile.group == old:
+            profile.group = new
+            changed += 1
+    return changed

@@ -44,7 +44,7 @@ One profile never contains multiple endpoints.
 A profile may contain:
 
 - Connection name
-- Environment
+- Group
 - Hostname
 - Port
 - Username (optional)
@@ -88,31 +88,57 @@ If usernames are included in the naming convention, uniqueness is naturally pres
 
 ---
 
-# Environment
+# Profile Groups
 
-Each profile belongs to an environment.
+Each profile belongs to one **group**: a name chosen by the user, with a colour
+and a place in the order. Groups replace the fixed environments of earlier
+versions, because on a production tooling server every endpoint is PROD and the
+DBA wants to group by cluster, role, or application instead.
 
-Supported values:
+The groups are stored in `profiles.yaml`, next to the profiles:
 
-- Production
-- Stage
-- QA
-- Development
+```yaml
+profile_groups:
+- name: Primaries
+  color: red
+- name: Replicas
+  color: '#5cacee'
+profiles:
+- name: Payments_writer
+  group: Primaries
+  ...
+```
 
-The environment is used for:
+- The list order is the display order.
+- A colour is a Textual colour name (`red`, `green`, ...) or a hex value
+  (`#5cacee`). A missing or invalid colour is shown as white.
+- Names are compared exactly (case sensitive); a repeated name keeps the first
+  entry; entries without a name are ignored.
+- A new install (or a file without `profile_groups`) starts with DEV (green),
+  QA (light blue), STAGE (orange), and PROD (red), in that order.
+- A profile whose group is empty or not defined (deleted, renamed by hand, typo)
+  is listed under **Ungrouped**, always last, in white. No profile is hidden.
+  `Ungrouped` is reserved and cannot be used as a group name.
 
-- Visual identification
-- Header display
-- Color selection
+The group is used for the grouping and colour in the profile list and for the
+coloured group name in the status bar.
 
-Recommended colors:
+## Managing Groups
 
-| Environment | Color |
-|-------------|-------|
-| Production | Red |
-| Stage | Orange |
-| QA | Light Blue |
-| Development | Green |
+In the profile list, **g** opens the Groups screen (a modal like the profile
+form). It lists the groups in order, each in its colour with the number of
+profiles that use it.
+
+- **a** — Add a group
+- **e** — Edit the selected group (name and colour, with a live preview)
+- **d** — Delete the selected group (with confirmation that names the number of
+  profiles affected; they move to Ungrouped; the last group cannot be deleted)
+- **u** / **n** — Move the selected group up or down
+- **Esc** — Close
+
+Renaming a group renames its profiles too. Every change is saved to
+`profiles.yaml` at once. Groups can also be edited by hand in the file; the
+change is seen the next time the list or form is opened.
 
 ---
 
@@ -120,7 +146,7 @@ Recommended colors:
 
 The profile list displays only:
 
-- Environment group
+- Group (name in its colour)
 - Connection name
 
 No additional metadata is displayed.
@@ -140,6 +166,9 @@ Available actions on the profile list:
 - **e** — Edit the selected profile
 - **c** — Copy (duplicate) the selected profile
 - **d** — Delete the selected profile (with confirmation)
+- **g** — Manage groups (see Profile Groups)
+
+The cursor skips the group headers; only profiles can be selected.
 
 ---
 
@@ -376,7 +405,7 @@ Example profile:
 
 ```yaml
 - name: Payments_prod
-  environment: prod
+  group: PROD
   login_path: payments_prod
 ```
 
@@ -394,7 +423,7 @@ Example profile:
 
 ```yaml
 - name: Reporting
-  environment: prod
+  group: PROD
   option_file: ~/.my.cnf
   option_group: _reporting
 ```
@@ -520,7 +549,7 @@ Detected capabilities determine which features are available throughout the appl
 
 After connecting, the application status bar displays:
 
-- Environment (color-coded: PROD=red, STAGE=orange, QA=light blue, DEV=green)
+- Group (name in the group's colour; Ungrouped in white)
 - Connection name
 - Server type and version
 - Server role (if applicable)
@@ -669,7 +698,7 @@ The Connection Manager is designed around the following principles:
 - Simple profile management.
 - Secure default behavior.
 - Compatibility with existing MySQL tooling.
-- Clear environment awareness.
+- Clear group awareness (colour-coded groups).
 - One profile per endpoint.
 - One application instance per connection.
 - Explicit user control.

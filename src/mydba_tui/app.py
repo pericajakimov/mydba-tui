@@ -24,6 +24,7 @@ from textual.widgets import Footer, Header
 from mydba_tui import __version__
 from mydba_tui.config import Settings, load_settings, save_settings
 from mydba_tui.config.paths import get_settings_path
+from mydba_tui.config.profiles import load_profile_groups
 from mydba_tui.connection import ConnectionMode, ConnectionRole, ConnectionSet
 from mydba_tui.connection.roles import ROLE_LABEL
 from mydba_tui.connection.supervisor import ReconnectSupervisor
@@ -542,7 +543,7 @@ class MyDBAApp(App[None]):
             server_info = detect(tool.connection)
         self.server_info = server_info
         if server_info is not None:
-            self._status_base = build_connection_status(profile, server_info)
+            self._status_base = build_connection_status(profile, server_info, load_profile_groups())
             self.workspace_database = server_info.current_database or ""
             log_event(
                 "Connected: profile=%s host=%s port=%s vendor=%s version=%s mode=%s",

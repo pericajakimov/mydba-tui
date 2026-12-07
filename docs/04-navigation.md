@@ -86,7 +86,7 @@ The header provides constant awareness of the current connection.
 
 It displays:
 
-- Environment
+- Group
 - Connection name
 - Server role
 - Server type and version

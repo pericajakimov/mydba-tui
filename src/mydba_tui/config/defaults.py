@@ -26,3 +26,11 @@ DEFAULT_EXPORT_FORMAT = "csv"
 
 DEFAULT_RESULT_FORMAT = "mysql"
 """Default result table format: 'mysql' (bordered) or 'simple' (plain)."""
+
+DEFAULT_PROFILE_GROUPS = (
+    ("DEV", "green"),
+    ("QA", "#5cacee"),
+    ("STAGE", "#ff8c00"),
+    ("PROD", "red"),
+)
+"""Default profile groups as (name, colour), in display order."""

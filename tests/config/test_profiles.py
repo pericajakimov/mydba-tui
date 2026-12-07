@@ -6,12 +6,14 @@ import pytest
 
 from mydba_tui.config.profiles import (
     add_profile,
+    load_profile_groups,
     load_profiles,
     remove_profile,
+    save_profile_groups,
     save_profiles,
     update_profile,
 )
-from mydba_tui.models.profile import Profile, SshTunnelConfig, SslConfig
+from mydba_tui.models.profile import Profile, ProfileGroup, SshTunnelConfig, SslConfig
 
 
 def test_load_profiles_creates_file_on_first_run(tmp_path: Path) -> None:
@@ -32,7 +34,7 @@ def test_load_profiles_reads_existing_profiles(tmp_path: Path) -> None:
         "  - name: payments\n"
         "    host: db.example.com\n"
         "    port: 3306\n"
-        "    environment: prod\n",
+        "    group: PROD\n",
         encoding="utf-8",
     )
 
@@ -42,7 +44,7 @@ def test_load_profiles_reads_existing_profiles(tmp_path: Path) -> None:
     assert profiles[0].name == "payments"
     assert profiles[0].host == "db.example.com"
     assert profiles[0].port == 3306
-    assert profiles[0].environment == "prod"
+    assert profiles[0].group == "PROD"
 
 
 def test_load_profiles_returns_empty_for_no_profiles_key(tmp_path: Path) -> None:
@@ -69,7 +71,7 @@ def test_save_profiles_writes_yaml(tmp_path: Path) -> None:
     """save_profiles should write profiles as valid YAML."""
     profiles_path = tmp_path / "profiles.yaml"
     profiles = [
-        Profile(name="local", host="127.0.0.1", port=3306, environment="dev"),
+        Profile(name="local", host="127.0.0.1", port=3306, group="DEV"),
     ]
 
     save_profiles(profiles, profiles_path)
@@ -223,3 +225,48 @@ def test_profile_to_dict_excludes_empty_optional_fields() -> None:
     assert "ssh_tunnel" not in data
     assert "username" not in data
     assert "password" not in data
+
+
+def test_first_run_file_has_default_groups(tmp_path: Path) -> None:
+    """A new profiles.yaml contains the default groups, with #5cacee quoted."""
+    path = tmp_path / "profiles.yaml"
+    load_profiles(path)
+    content = path.read_text(encoding="utf-8")
+    assert "profile_groups:" in content
+    assert "'#5cacee'" in content or '"#5cacee"' in content
+    assert [g.name for g in load_profile_groups(path)] == ["DEV", "QA", "STAGE", "PROD"]
+
+
+def test_missing_file_or_key_gives_default_groups(tmp_path: Path) -> None:
+    """No file, or a file without profile_groups, gives the defaults without writing."""
+    path = tmp_path / "profiles.yaml"
+    assert [g.name for g in load_profile_groups(path)] == ["DEV", "QA", "STAGE", "PROD"]
+    assert not path.exists()
+    path.write_text("profiles:\n  - name: a\n", encoding="utf-8")
+    assert len(load_profile_groups(path)) == 4
+
+
+def test_groups_and_profiles_are_kept_when_the_other_is_saved(tmp_path: Path) -> None:
+    """Saving profiles keeps the groups, and saving groups keeps the profiles."""
+    path = tmp_path / "profiles.yaml"
+    save_profile_groups([ProfileGroup("Web: primary", "#112233"), ProfileGroup("R")], path)
+    save_profiles([Profile(name="p1", group="R")], path)
+    assert [(g.name, g.color) for g in load_profile_groups(path)] == [
+        ("Web: primary", "#112233"),
+        ("R", ""),
+    ]
+    save_profile_groups([ProfileGroup("X", "red")], path)
+    assert [p.name for p in load_profiles(path)] == ["p1"]
+    assert [g.name for g in load_profile_groups(path)] == ["X"]
+
+
+def test_file_documents_groups_and_profiles_and_reloads(tmp_path: Path) -> None:
+    """Both sections have a comment block, and the commented file loads back."""
+    path = tmp_path / "profiles.yaml"
+    save_profiles([Profile(name="p1", group="DEV", ssh_tunnel=SshTunnelConfig(host="jump"))], path)
+    content = path.read_text(encoding="utf-8")
+    assert "# profile_groups:" in content
+    assert "# profiles: One entry per database endpoint" in content
+    assert "#   init_command:" in content and "#   ssh_tunnel:" in content
+    assert [p.name for p in load_profiles(path)] == ["p1"]
+    assert load_profiles(path)[0].ssh_tunnel is not None

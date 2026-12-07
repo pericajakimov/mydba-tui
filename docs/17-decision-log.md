@@ -503,6 +503,20 @@ Over an SSH tunnel to Aurora every statement costs about 330 ms whatever it does
 
 ---
 
+# MDBA-0031
+
+**Status:** Accepted (2026-12-07)
+
+## Decision
+
+Connection profiles belong to user-defined **groups** (name, colour, order), not to a fixed set of environments. The group list is stored in `profiles.yaml` under `profile_groups`, next to the profiles, with defaults DEV, QA, STAGE, PROD. A profile's `environment` field became `group`; the old key is not read and there is no migration code. Groups are managed in the app (key `G` in the Connection Profiles screen); a rename also renames the profiles, and a profile whose group is empty or undefined is listed under the reserved group `Ungrouped`. See `.kiro/specs/profile-groups/`.
+
+## Rationale
+
+`mydba` mostly runs on a production tooling server, where every endpoint is PROD, so a fixed environment says nothing. With 20 or more endpoints the DBA groups by cluster, role, or application. The groups are profile data, managed in the profile screen, so they live with the profiles and not in `settings.yaml`.
+
+---
+
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

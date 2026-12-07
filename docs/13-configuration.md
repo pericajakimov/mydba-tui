@@ -81,7 +81,7 @@ Each profile represents exactly one database endpoint.
 Typical fields include:
 
 - Connection name
-- Environment
+- Group
 - Host
 - Port
 - Username (optional)
@@ -200,18 +200,14 @@ Additional settings may be added in future versions.
 
 ---
 
-# Environment Awareness
+# Profile Groups
 
-Environment information belongs to connection profiles.
-
-Supported environments include:
-
-- Production
-- Stage
-- QA
-- Development
-
-The environment determines the color displayed in the application header.
+Profile groups (name, colour, order) are part of the connection profile data and
+are stored in `profiles.yaml` under the `profile_groups` key, not in
+`settings.yaml`. Each profile has a `group` field with the group name. They are
+managed with **g** in the Connection Profiles screen. The format, the colour
+rules, and the defaults (DEV, QA, STAGE, PROD) are in
+`docs/05-connection-manager.md` (Profile Groups).
 
 ---
 

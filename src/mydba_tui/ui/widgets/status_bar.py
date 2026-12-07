@@ -2,8 +2,8 @@
 Server status bar widget.
 
 Displays the current connection status below the main header.
-Shows environment, profile name, server version, role, database, and user.
-Supports Rich markup for colored environment labels.
+Shows group, profile name, server version, role, database, and user.
+Supports Rich markup for colored group labels.
 """
 
 from textual.reactive import reactive

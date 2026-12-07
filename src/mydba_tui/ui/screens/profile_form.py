@@ -5,13 +5,28 @@ A modal form for creating or editing a connection profile.
 Returns the Profile on dismiss, or None if cancelled.
 """
 
+from collections.abc import Sequence
+
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Collapsible, Input, Label, Select, Static, Switch
 
-from mydba_tui.models.profile import Profile, SshTunnelConfig, SslConfig
+from mydba_tui.models.profile import Profile, ProfileGroup, SshTunnelConfig, SslConfig
+
+
+def group_options(current: str, groups: Sequence[ProfileGroup]) -> list[tuple[str, str]]:
+    """Return the Group drop-down options.
+
+    The defined groups in order, plus the stored value as one extra last option
+    (labelled "(not defined)") when it is not empty and not defined, so the form
+    opens and saving keeps it.
+    """
+    options = [(g.name, g.name) for g in groups]
+    if current and current not in {g.name for g in groups}:
+        options.append((f"{current} (not defined)", current))
+    return options
 
 
 class ProfileFormScreen(ModalScreen[Profile | None]):
@@ -83,14 +98,16 @@ class ProfileFormScreen(ModalScreen[Profile | None]):
     }
     """
 
-    def __init__(self, profile: Profile | None = None) -> None:
+    def __init__(self, profile: Profile | None, groups: Sequence[ProfileGroup]) -> None:
         """Initialize the form.
 
         Args:
             profile: Existing profile to edit, or None for a new profile.
+            groups: Defined profile groups (never empty), in display order.
         """
         super().__init__()
         self._profile = profile
+        self._groups = groups
 
     def compose(self) -> ComposeResult:
         """Build the form layout."""
@@ -118,16 +135,12 @@ class ProfileFormScreen(ModalScreen[Profile | None]):
 
             with Horizontal(classes="form-row"):
                 with Vertical(classes="form-field"):
-                    yield Label("Environment:", classes="form-label")
+                    yield Label("Group:", classes="form-label")
                     yield Select(
-                        options=[
-                            ("PROD", "prod"),
-                            ("STAGE", "stage"),
-                            ("QA", "qa"),
-                            ("DEV", "dev"),
-                        ],
-                        value=p.environment,
-                        id="input-environment",
+                        options=group_options(p.group, self._groups),
+                        value=p.group or self._groups[0].name,
+                        allow_blank=False,
+                        id="input-group",
                     )
                 with Vertical(classes="form-field-last"):
                     yield Label("Port:", classes="form-label")
@@ -381,8 +394,10 @@ class ProfileFormScreen(ModalScreen[Profile | None]):
             self.notify("Port must be a number.", severity="error")
             return
 
-        environment_select = self.query_one("#input-environment", Select)
-        environment = str(environment_select.value) if environment_select.value else "dev"
+        group_select = self.query_one("#input-group", Select)
+        group = (
+            self._groups[0].name if group_select.value is Select.NULL else str(group_select.value)
+        )
 
         username = self.query_one("#input-username", Input).value.strip()
         database = self.query_one("#input-database", Input).value.strip()
@@ -434,7 +449,7 @@ class ProfileFormScreen(ModalScreen[Profile | None]):
 
         profile = Profile(
             name=name,
-            environment=environment,
+            group=group,
             host=host,
             port=port,
             username=username,

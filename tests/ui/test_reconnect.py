@@ -31,10 +31,10 @@ def test_same_endpoint_identical_profiles() -> None:
     assert MyDBAApp._same_endpoint(a, b) is True
 
 
-def test_same_endpoint_ignores_name_and_environment() -> None:
-    """Endpoint identity ignores profile name and environment."""
-    a = _profile(name="primary", environment="prod")
-    b = _profile(name="renamed", environment="dev")
+def test_same_endpoint_ignores_name_and_group() -> None:
+    """Endpoint identity ignores profile name and group."""
+    a = _profile(name="primary", group="PROD")
+    b = _profile(name="renamed", group="DEV")
     assert MyDBAApp._same_endpoint(a, b) is True
 
 

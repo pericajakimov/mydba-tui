@@ -107,3 +107,10 @@ def test_save_and_load_roundtrip(tmp_path: Path) -> None:
     assert loaded.refresh_interval == original.refresh_interval
     assert loaded.export_format == original.export_format
     assert loaded.result_format == original.result_format
+
+
+def test_settings_file_has_no_profile_groups(tmp_path: Path) -> None:
+    """Profile groups live in profiles.yaml, not settings.yaml."""
+    path = tmp_path / "settings.yaml"
+    load_settings(path)
+    assert "profile_groups" not in path.read_text(encoding="utf-8")

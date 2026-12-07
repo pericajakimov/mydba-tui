@@ -1,6 +1,6 @@
 """Tests for the Profile data model."""
 
-from mydba_tui.models.profile import Environment, Profile, SshTunnelConfig, SslConfig, SslMode
+from mydba_tui.models.profile import Profile, SshTunnelConfig, SslConfig, SslMode
 
 
 def test_profile_defaults() -> None:
@@ -8,7 +8,7 @@ def test_profile_defaults() -> None:
     profile = Profile()
 
     assert profile.name == ""
-    assert profile.environment == "dev"
+    assert profile.group == ""
     assert profile.host == "127.0.0.1"
     assert profile.port == 3306
     assert profile.username == ""
@@ -26,14 +26,14 @@ def test_profile_from_dict_minimal() -> None:
     assert profile.name == "test"
     assert profile.host == "db.local"
     assert profile.port == 3306
-    assert profile.environment == "dev"
+    assert profile.group == ""
 
 
 def test_profile_from_dict_full() -> None:
     """from_dict should handle all fields."""
     data: dict[str, object] = {
         "name": "production_writer",
-        "environment": "prod",
+        "group": "PROD",
         "host": "writer.aurora.internal",
         "port": 3306,
         "username": "admin",
@@ -52,7 +52,7 @@ def test_profile_from_dict_full() -> None:
     profile = Profile.from_dict(data)
 
     assert profile.name == "production_writer"
-    assert profile.environment == "prod"
+    assert profile.group == "PROD"
     assert profile.host == "writer.aurora.internal"
     assert profile.username == "admin"
     assert profile.default_database == "payments"
@@ -71,7 +71,7 @@ def test_profile_to_dict_roundtrip() -> None:
     """to_dict and from_dict should produce equivalent profiles."""
     original = Profile(
         name="roundtrip",
-        environment="stage",
+        group="STAGE",
         host="stage.db.com",
         port=3307,
         username="reader",
@@ -82,7 +82,7 @@ def test_profile_to_dict_roundtrip() -> None:
     restored = Profile.from_dict(data)
 
     assert restored.name == original.name
-    assert restored.environment == original.environment
+    assert restored.group == original.group
     assert restored.host == original.host
     assert restored.port == original.port
     assert restored.username == original.username
@@ -113,12 +113,11 @@ def test_profile_to_dict_with_password() -> None:
     assert data["password"] != "secret"
 
 
-def test_environment_enum_values() -> None:
-    """Environment enum should have the expected values."""
-    assert Environment.PROD.value == "prod"
-    assert Environment.STAGE.value == "stage"
-    assert Environment.QA.value == "qa"
-    assert Environment.DEV.value == "dev"
+def test_old_environment_key_is_ignored() -> None:
+    """The old environment key is not read; the group stays empty."""
+    profile = Profile.from_dict({"name": "x", "environment": "prod"})
+    assert profile.group == ""
+    assert "environment" not in profile.to_dict()
 
 
 def test_ssl_config_defaults() -> None:

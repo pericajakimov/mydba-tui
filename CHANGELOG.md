@@ -19,6 +19,18 @@ intermediate changes made on the way; that history is in git.
 
 ### Added
 
+#### Profile groups
+
+- User-defined profile groups (name, colour, order) replace the fixed
+  environments PROD, STAGE, QA, DEV. They are stored in `profiles.yaml` under
+  `profile_groups`; the default list is DEV, QA, STAGE, PROD. A profile's
+  `environment` field is now `group` (the old key is not read).
+- **G** in the Connection Profiles screen opens a Groups screen: add, edit
+  (name, colour, live preview), delete (with the number of profiles affected),
+  and move groups (`U` / `N`). Renaming a group renames its profiles.
+- Profiles with an empty or undefined group are listed under **Ungrouped**,
+  last, in white. The status bar shows the group name in the group's colour.
+
 #### Credits and libraries
 
 - `docs/22-credits-and-libraries.md`: credits Dolphie and Harlequin as visual
@@ -87,6 +99,12 @@ intermediate changes made on the way; that history is in git.
 - The `app.log` line format now includes the run id and thread name.
 
 ### Fixed
+
+- Profiles with an `environment` value other than the four fixed ones were not
+  shown and could not be edited; they now appear under Ungrouped and open in
+  the form.
+- The Connection Profiles cursor skips group headers, so only profiles can be
+  selected.
 
 - The stall watchdog reported the application shutdown as a UI stall (Textual stops its
   timers before `on_unmount`); it is stopped first now.

@@ -7,20 +7,28 @@ the user to add, edit, delete, and select profiles.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from textual import work
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical
+from textual.markup import escape
 from textual.screen import ModalScreen
 from textual.widgets import Label, ListItem, ListView, Static
 
-from mydba_tui.config.profiles import load_profiles, remove_profile, save_profiles
+from mydba_tui.config.profiles import (
+    load_profile_groups,
+    load_profiles,
+    remove_profile,
+    save_profiles,
+)
 from mydba_tui.logging.nav import LoggedScreen
 from mydba_tui.logging.timing import worker_span
-from mydba_tui.models.profile import Profile
+from mydba_tui.models.profile import UNGROUPED_NAME, Profile, ProfileGroup, group_profiles
 from mydba_tui.ui.errors import notify_failure
+from mydba_tui.ui.screens.groups import GroupsScreen, group_style
 from mydba_tui.ui.screens.password_prompt import Credentials, CredentialsPromptScreen
 from mydba_tui.ui.screens.profile_form import ProfileFormScreen
 from mydba_tui.ui.widgets import ConfirmDialog
@@ -31,14 +39,6 @@ if TYPE_CHECKING:
     from mydba_tui.connection import ConnectionSet
     from mydba_tui.server import ServerInfo
 
-# Environment colors as documented in 05-connection-manager.md
-ENVIRONMENT_COLORS = {
-    "prod": "red",
-    "stage": "#ff8c00",
-    "qa": "#5cacee",
-    "dev": "green",
-}
-
 
 class ProfilesScreen(LoggedScreen, ModalScreen[None]):
     """Connection profile list and management screen."""
@@ -48,6 +48,7 @@ class ProfilesScreen(LoggedScreen, ModalScreen[None]):
         Binding("e", "edit_profile", "Edit"),
         Binding("d", "delete_profile", "Delete"),
         Binding("c", "copy_profile", "Copy"),
+        Binding("g", "manage_groups", "Groups"),
         Binding("escape", "go_back", "Back"),
         Binding("f10", "quit", "Exit"),
     ]
@@ -78,6 +79,10 @@ class ProfilesScreen(LoggedScreen, ModalScreen[None]):
         overflow-y: auto;
     }
 
+    #profile-list > ListItem.group-header:disabled {
+        opacity: 100%;
+    }
+
     #profiles-hint {
         color: $text-muted;
         padding-top: 1;
@@ -98,7 +103,8 @@ class ProfilesScreen(LoggedScreen, ModalScreen[None]):
             yield Static(
                 "[dim]A[/dim]      Add         [dim]E[/dim]      Edit\n"
                 "[dim]C[/dim]      Copy        [dim]D[/dim]      Delete\n"
-                "[dim]Enter[/dim]  Connect     [dim]Esc[/dim]    Close",
+                "[dim]G[/dim]      Groups      [dim]Enter[/dim]  Connect\n"
+                "[dim]Esc[/dim]    Close",
                 id="profiles-hint",
             )
 
@@ -132,32 +138,35 @@ class ProfilesScreen(LoggedScreen, ModalScreen[None]):
             )
             return
 
-        # Group by environment
-        grouped: dict[str, list[Profile]] = {}
-        for profile in profiles:
-            env = profile.environment
-            if env not in grouped:
-                grouped[env] = []
-            grouped[env].append(profile)
-
-        # Display order: prod, stage, qa, dev
-        env_order = ["prod", "stage", "qa", "dev"]
-        for env in env_order:
-            if env not in grouped:
-                continue
-            color = ENVIRONMENT_COLORS.get(env, "white")
+        for group, members in group_profiles(profiles, self._groups()):
+            style = group_style(group)
             list_view.append(
                 ListItem(
-                    Label(f"[{color} bold]{env.upper()}[/{color} bold]"),
+                    Label(f"[{style} bold]{escape(group.name)}[/{style} bold]"),
+                    classes="group-header",
+                    disabled=True,  # headers are not selectable; the cursor skips them
                 )
             )
-            for profile in grouped[env]:
+            for profile in members:
                 list_view.append(
                     ListItem(
-                        Label(f"  {profile.name}"),
+                        Label(f"  {escape(profile.name)}"),
                         name=profile.name,
                     )
                 )
+        self.call_after_refresh(self._select_first_profile)
+
+    def _select_first_profile(self) -> None:
+        """Put the cursor on the first real profile, not on a group header."""
+        list_view = self.query_one("#profile-list", ListView)
+        for index, item in enumerate(list_view.children):
+            if not item.disabled:
+                list_view.index = index
+                return
+
+    def _groups(self) -> list[ProfileGroup]:
+        """Return the profile groups from profiles.yaml."""
+        return load_profile_groups()
 
     def _get_selected_profile_name(self) -> str | None:
         """Get the name of the currently selected profile."""
@@ -165,6 +174,10 @@ class ProfilesScreen(LoggedScreen, ModalScreen[None]):
         if list_view.highlighted_child is None:
             return None
         return list_view.highlighted_child.name
+
+    def action_manage_groups(self) -> None:
+        """Open the profile groups screen; refresh the list when it closes."""
+        self.app.push_screen(GroupsScreen(), callback=lambda _: self._refresh_list())
 
     def action_add_profile(self) -> None:
         """Open the form to add a new profile."""
@@ -176,7 +189,7 @@ class ProfilesScreen(LoggedScreen, ModalScreen[None]):
                 save_profiles(profiles)
                 self._refresh_list()
 
-        self.app.push_screen(ProfileFormScreen(), callback=on_result)
+        self.app.push_screen(ProfileFormScreen(None, self._groups()), callback=on_result)
 
     def action_edit_profile(self) -> None:
         """Open the form to edit the selected profile."""
@@ -199,7 +212,7 @@ class ProfilesScreen(LoggedScreen, ModalScreen[None]):
                 save_profiles(current_profiles)
                 self._refresh_list()
 
-        self.app.push_screen(ProfileFormScreen(profile), callback=on_result)
+        self.app.push_screen(ProfileFormScreen(profile, self._groups()), callback=on_result)
 
     def action_copy_profile(self) -> None:
         """Duplicate the selected profile with a new name."""
@@ -233,7 +246,7 @@ class ProfilesScreen(LoggedScreen, ModalScreen[None]):
                 save_profiles(current_profiles)
                 self._refresh_list()
 
-        self.app.push_screen(ProfileFormScreen(new_profile), callback=on_result)
+        self.app.push_screen(ProfileFormScreen(new_profile, self._groups()), callback=on_result)
 
     def action_delete_profile(self) -> None:
         """Delete the selected profile after confirmation."""
@@ -456,7 +469,9 @@ def _format_vendor(server_info: ServerInfo) -> str:
     return f"{name} {server_info.version}"
 
 
-def build_connection_status(profile: Profile, server_info: ServerInfo) -> str:
+def build_connection_status(
+    profile: Profile, server_info: ServerInfo, groups: Sequence[ProfileGroup]
+) -> str:
     """Build the Rich-markup status string shown in the status bar.
 
     Centralizes the status formatting used after a successful connection
@@ -465,13 +480,17 @@ def build_connection_status(profile: Profile, server_info: ServerInfo) -> str:
     Args:
         profile: The connected profile.
         server_info: Detected server information.
+        groups: Defined profile groups; an unknown or empty group shows as Ungrouped, in white.
 
     Returns:
-        Rich-markup string with environment, profile name, vendor/version,
+        Rich-markup string with group, profile name, vendor/version,
         role, instance, current database, and current user.
     """
-    env_label = profile.environment.upper()
-    env_color = ENVIRONMENT_COLORS.get(profile.environment, "white")
+    group = next((g for g in groups if g.name == profile.group), None)
+    if group is None:
+        group = ProfileGroup(UNGROUPED_NAME)
+    group_label = escape(group.name)
+    group_color = group_style(group)
     vendor_display = _format_vendor(server_info)
     role_display = f" | {server_info.role.capitalize()}" if server_info.role else ""
     instance_display = ""
@@ -483,6 +502,6 @@ def build_connection_status(profile: Profile, server_info: ServerInfo) -> str:
     user_display = f" | {server_info.current_user}" if server_info.current_user else ""
 
     return (
-        f"[bold {env_color}]{env_label}[/bold {env_color}] {profile.name}"
+        f"[bold {group_color}]{group_label}[/bold {group_color}] {escape(profile.name)}"
         f" | {vendor_display}{role_display}{instance_display}{db_display}{user_display}"
     )

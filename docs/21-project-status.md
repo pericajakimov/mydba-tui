@@ -69,6 +69,7 @@ order. Each becomes its own spec in `.kiro/specs/<name>/`. Items marked
 | 6 | `sql-comments-and-hints` (user note) | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; the highlighter and the DDL view must show them differently (example: the partitions part of a DDL) | `docs/09-rendering.md`, `docs/08-sql-workspace.md` | S-M |
 | 7 | `profile-order` (user note) | Connection profile environments in the order DEV, QA, Stage, Prod (the reverse of today). Check the current order and whether it is a sort rule or a config setting when specifying | `docs/05-connection-manager.md` | S |
 | 8 | `grid-alignment` | All numbers in all grids (Administration, Performance, results) right-aligned; today most are left-aligned. One pass over the table renderers and the `DataTable` columns | `docs/09-rendering.md`, `docs/03-ui-principles.md` | S |
+| 8a | `monitoring-graph-render` (user note, 2026-12-07) | Each Monitoring sub tab is slow to show its real graphs: after selecting a tab the user waits a few seconds. On opening, the graphs are small and sit in the top left corner; after a few seconds they go to full scale. Find the cause (first layout and size of the plot widgets, or data loading before the first draw), measure with `app.log`, and make the graphs appear at full size at once | `docs/10-monitoring.md`, `docs/09-rendering.md` | S-M |
 
 ## 0.10.0: Insight
 
@@ -92,12 +93,14 @@ order. Each becomes its own spec in `.kiro/specs/<name>/`. Items marked
 |---|---|---|---|---|
 | 15 | `query-history` | Persist SQL history across sessions; search it | `ROADMAP.md` | M |
 | 16 | `search-and-command-palette` | Find objects quickly; central command access | `ROADMAP.md` | M |
+| 16a | `credits-and-libraries` (user note, 2026-12-07) **Done 2026-12-07** (written as a docs change, no spec; `docs/22-credits-and-libraries.md`) | Docs only. Credit that the look of the app is inspired (only inspired, no code used) by Dolphie and Harlequin, with links, in `README.md` and the docs. Add one document that lists every library the project uses (runtime and dev), what each is used for, and its licence; check first whether this is already documented (today only sqlglot, Textual and mysql-connector are mentioned in passing) | `README.md`, `docs/00-vision.md`, `docs/02-architecture.md`, `pyproject.toml` | S |
 
 ## 1.0.0
 
 | # | Candidate | What and why | Source doc | Size |
 |---|---|---|---|---|
-| 17 | `release-1-0-readiness` | Stable config and plugin API, single-file executables for Linux and macOS, offline install, cross-platform checks, README screenshots and demo GIFs, docs pass | `docs/14-packaging.md`, `docs/15-plugin-architecture.md` | L |
+| 17 | `full-code-review` (user note, 2026-12-07) | Full review of the whole code base, run with the strongest reasoning model available: unused code and files, unneeded or redundant tests, simplification, better structure, comments and docstrings. Last feature-level work, after all other specs, so it covers everything; tests must stay green and behaviour must not change | `docs/16-coding-standards.md` | L |
+| 18 | `release-1-0-readiness` | Stable config and plugin API, single-file executables for Linux and macOS, offline install, cross-platform checks, README screenshots and demo GIFs, docs pass | `docs/14-packaging.md`, `docs/15-plugin-architecture.md` | L |
 
 Order rationale: logging first so the slowness can be measured; the keymap before
 any feature that adds keys; editing and copy next because they are used all day;
@@ -111,18 +114,15 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-`ui-thread-free` (0.9.0, backlog item 2a): requirements drafted 2026-12-06 in
-`.kiro/specs/ui-thread-free/`, waiting for the user's review. Then `design.md` and
-`tasks.md`. The stalls still seen on Aurora (tree expansion, autocomplete, detail
-dialogs, sampler stop on exit) are its first targets.
-
-Queued after it: `remote-connection-speed` (requirements drafted and
-decisions recorded 2026-12-06).
+`remote-connection-speed` (0.9.0, backlog item 2b): requirements drafted and
+decisions recorded 2026-12-06 in `.kiro/specs/remote-connection-speed/`; `design.md` is
+next. It needs round-trip numbers from the Aurora run (the user will run it on request).
 
 # Completed Specs
 
 | Spec | Finished | Notes |
 |---|---|---|
+| `ui-thread-free` | 2026-12-07 | The UI thread never sends a statement: node expansion, object tabs and DDL, sample data, Administration details and kills, autocomplete, and the Monitoring fallback read on workers (`BackgroundLoad`, `use="ui"`); a `Query on UI thread` detector in `app.log`; sampler stop and connection close on a retire thread. `.kiro/specs/ui-thread-free/`. ADR MDBA-0029. 779 tests. |
 | `workspace-exit-speed` | 2026-12-06 | Returning to the Object Browser no longer freezes the UI (3.3 s to 31-81 ms on Aurora over SSH): schema list merged and dependency graph built in the background (`ui/background.py`), server detection moved to the connect worker, Administration loads only the shown tab. `.kiro/specs/workspace-exit-speed/`. 750 tests. |
 | `app-logging` | 2026-12-06 | `app.log` with run id, thread, redaction, start and stop lines, `--log-level`, load and action timing, screen navigation timing, UI-thread stall watchdog; `.kiro/specs/app-logging/`. MDBA-0028. Checked on a local server and on Aurora over an SSH tunnel; the findings started `workspace-exit-speed` and `remote-connection-speed`. 725 tests. |
 | `connection-model` | 2026-12-06 | Three connections to one server (SQL Workspace, UI, Monitoring), background Monitoring sampling, Administration loading off the UI thread, auto-reconnect, `F9` cancel, session icons; `.kiro/specs/connection-model/`. ADR-0008, MDBA-0027. 689 tests. |
@@ -165,4 +165,5 @@ Record questions here instead of in chat. Answer them by editing this file.
 | 2026-11-29 | `connection-model` requirements: three connections (`mydba [sql workspace]`, `mydba [tui]`, `mydba [monitoring]`); the SQL Workspace shows its session ID; the tool's sessions are marked in the Process List and the lock and transaction tabs; UI and Monitoring reconnect automatically; background Monitoring sampling is part of the spec. |
 | 2026-12-06 | `connection-model` design review: cancel is `F9` only (`Ctrl+C` stays copy); Monitoring samples in the background after the first open; the Monitoring connection also runs all Administration data loading; manual reconnect always drops and reopens all three connections; tool limits are documented only. ADR-0008 and MDBA-0027 added as Proposed. |
 | 2026-11-29 | License is MIT (MDBA-0025). Distribution will be a self-contained single-file executable for Linux and macOS, built when 1.0 is ready to ship. README screenshots (PNG) and demo GIFs are added after the product is stable. |
+| 2026-12-07 | Keep Paramiko (LGPL-2.1) for SSH tunnels; the licence conditions for the 1.0 executables are in `docs/22-credits-and-libraries.md` and are handled in `release-1-0-readiness`. Dolphie and Harlequin are credited as visual inspiration only. Backlog added: `monitoring-graph-render`, `credits-and-libraries` (done), `full-code-review` (last before 1.0 readiness). |
 | 2026-12-06 | Cut `0.8.0` now (the roadmap's old 0.9 label was not reached). One roadmap file only: `docs/17-roadmap.md` merged into `ROADMAP.md`. Path to 1.0 is 0.9.0 Daily Use, 0.10.0 Insight, 0.11.0 Configuration and Performance, 0.12.0 Workflow. `terminal-compatible-keybindings` merged into `keymap-review`. |

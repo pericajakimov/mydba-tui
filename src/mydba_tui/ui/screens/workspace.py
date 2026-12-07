@@ -29,6 +29,7 @@ from mydba_tui.logging.nav import LoggedScreen
 from mydba_tui.renderers.table import S_BORDER as _S_BORDER
 from mydba_tui.renderers.table import S_HEADER as _S_HEADER
 from mydba_tui.renderers.table import format_cell as _format_cell
+from mydba_tui.renderers.table import numeric_columns
 from mydba_tui.renderers.table import styled_cell as _styled_cell
 from mydba_tui.services.errors import classify
 from mydba_tui.services.sql_loader import load_sql, tag_sql
@@ -1737,6 +1738,28 @@ def _build_table_text(col_names: list[str], rows: list[Any], fmt: str) -> Text:
                 col_widths[i] = max(col_widths[i], len(s))
         cell_strings.append(str_row)
 
+    # Numeric columns are right-aligned: header and cells pad on the left.
+    numeric = numeric_columns(rows, parse_strings=False)
+    numeric = (numeric + [False] * len(col_widths))[: len(col_widths)]
+
+    def pad(i: int, cell_len: int) -> str:
+        """Padding that fills a cell to its column width (none past the last name)."""
+        return " " * (col_widths[i] - cell_len) if i < len(col_widths) else ""
+
+    def lead(i: int, cell_len: int) -> str:
+        """Left padding for a numeric column's cell (empty otherwise)."""
+        return pad(i, cell_len) if i < len(numeric) and numeric[i] else ""
+
+    def trail(i: int, cell_len: int) -> str:
+        """Right padding for a text column's cell (empty for numeric ones)."""
+        return "" if i < len(numeric) and numeric[i] else pad(i, cell_len)
+
+    def head(i: int, name: str) -> str:
+        """A header padded to the column width, aligned like its cells."""
+        if numeric[i]:
+            return f"{name:>{col_widths[i]}}"
+        return f"{name:<{col_widths[i]}}"
+
     text = Text()
 
     if fmt == "mysql":
@@ -1746,7 +1769,7 @@ def _build_table_text(col_names: list[str], rows: list[Any], fmt: str) -> Text:
         # Header
         text.append("|", style=_S_BORDER)
         for i, name in enumerate(col_names):
-            text.append(f" {name:<{col_widths[i]}} ", style=_S_HEADER)
+            text.append(f" {head(i, name)} ", style=_S_HEADER)
             text.append("|", style=_S_BORDER)
         text.append("\n")
         text.append(border + "\n", style=_S_BORDER)
@@ -1755,33 +1778,28 @@ def _build_table_text(col_names: list[str], rows: list[Any], fmt: str) -> Text:
         for row_idx, row in enumerate(rows):
             text.append("|", style=_S_BORDER)
             for i, val in enumerate(row):
-                w = col_widths[i] if i < len(col_widths) else len(cell_strings[row_idx][i])
-                cell_text = _styled_cell(val)
-                # Pad to column width
-                padding = w - len(cell_strings[row_idx][i])
+                n = len(cell_strings[row_idx][i])
                 text.append(" ")
-                text.append_text(cell_text)
-                if padding > 0:
-                    text.append(" " * padding)
+                text.append(lead(i, n))
+                text.append_text(_styled_cell(val))
+                text.append(trail(i, n))
                 text.append(" ", style=_S_BORDER)
                 text.append("|", style=_S_BORDER)
             text.append("\n")
         text.append(border, style=_S_BORDER)
     else:
         # Simple format
-        hdr = "  ".join(f"{name:<{col_widths[i]}}" for i, name in enumerate(col_names))
+        hdr = "  ".join(head(i, name) for i, name in enumerate(col_names))
         text.append(hdr + "\n", style=_S_HEADER)
         sep = "  ".join("-" * w for w in col_widths)
         text.append(sep + "\n", style=_S_BORDER)
 
         for row_idx, row in enumerate(rows):
             for i, val in enumerate(row):
-                w = col_widths[i] if i < len(col_widths) else len(cell_strings[row_idx][i])
-                cell_text = _styled_cell(val)
-                padding = w - len(cell_strings[row_idx][i])
-                text.append_text(cell_text)
-                if padding > 0:
-                    text.append(" " * padding)
+                n = len(cell_strings[row_idx][i])
+                text.append(lead(i, n))
+                text.append_text(_styled_cell(val))
+                text.append(trail(i, n))
                 if i < len(row) - 1:
                     text.append("  ")
             text.append("\n")

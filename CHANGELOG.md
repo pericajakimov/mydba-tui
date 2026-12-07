@@ -19,6 +19,16 @@ intermediate changes made on the way; that history is in git.
 
 ### Added
 
+#### Grid alignment (`grid-alignment`)
+
+- Numeric columns are right-aligned, header included, in all Administration
+  grids (including Performance and its drill-downs), Variables and Status, and
+  the SQL Workspace result table (both result formats). One shared rule in
+  `renderers/table.py`: all values are numbers or blank; formatted values such
+  as `1,234`, `12.5 ms`, `42%`, `0 ps` and `0 bytes` count as numbers.
+- Performance grids colour number-shaped values with the number colours.
+- Exports, the log file copy of results and `\G` output are unchanged.
+
 #### Profile groups
 
 - User-defined profile groups (name, colour, order) replace the fixed

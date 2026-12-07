@@ -786,6 +786,8 @@ class LiveTableView(Vertical):
         self._loading: bool = False
         self._load_conn: Any = None
         self._load_role: Any = None
+        # Which columns are right-aligned (numeric); see ``_sync_alignment``.
+        self._numeric_cols: list[bool] = [False] * len(self.columns)
 
     # --- DOM helpers ---
 
@@ -821,9 +823,34 @@ class LiveTableView(Vertical):
         are opt-in (L); the refresh timer is created only then.
         """
         table = self.query_one(f"#{self._table_id}", DataTable)
-        for index, col in enumerate(self.columns):
-            # Keys are positional: the icon columns share the same (blank) header.
-            table.add_column(col, key=f"c{index}")
+        for key, label in self._column_defs():
+            table.add_column(label, key=key)
+
+    def _column_defs(self) -> list[tuple[str, str]]:
+        """The (key, label) of every column. Subclasses with dynamic columns override.
+
+        Keys are positional: the icon columns share the same (blank) header.
+        """
+        return [(f"c{index}", col) for index, col in enumerate(self.columns)]
+
+    def _sync_alignment(self, table: DataTable[Text], cells_all: list[list[Text]]) -> None:
+        """Right-align numeric columns, rebuilding the columns only when that changes.
+
+        The decision uses the cells of all items, not only the filtered ones, so
+        typing in the filter never moves a column. A header cannot be re-aligned
+        on an existing column, so the columns are rebuilt when the flags change.
+        """
+        from mydba_tui.renderers.table import align_header, numeric_columns
+
+        defs = self._column_defs()
+        flags = numeric_columns([[c.plain for c in row] for row in cells_all], parse_strings=True)
+        flags = (flags + [False] * len(defs))[: len(defs)]
+        if flags == self._numeric_cols:
+            return
+        table.clear(columns=True)
+        for (key, label), right in zip(defs, flags, strict=True):
+            table.add_column(align_header(label, right), key=key)
+        self._numeric_cols = flags
 
     def _start_timer(self) -> None:
         """(Re)start the live-update timer at the current interval."""
@@ -936,16 +963,24 @@ class LiveTableView(Vertical):
 
     def _render_table(self, items: list[object]) -> None:
         """Populate the table, preserving cursor position by row key."""
+        from mydba_tui.renderers.table import align_cell
+
         self._items = items
         table = self.query_one(f"#{self._table_id}", DataTable)
         selected_key = self._selected_key()
 
+        cells_by_item = {id(it): self._row_cells(it) for it in items}
+        self._sync_alignment(table, list(cells_by_item.values()))
         table.clear()
         visible = self._visible_items()
         restore_row = 0
         for row_idx, item in enumerate(visible):
             key = self._row_key(item)
-            table.add_row(*self._row_cells(item), key=key)
+            cells = [
+                align_cell(c, r)
+                for c, r in zip(cells_by_item[id(item)], self._numeric_cols, strict=False)
+            ]
+            table.add_row(*cells, key=key)
             if key == selected_key:
                 restore_row = row_idx
 
@@ -2672,6 +2707,8 @@ class KeyValueView(Vertical):
         """Initialize key/value state."""
         super().__init__()
         self._rows: list[tuple[str, str]] = []
+        # Which of the (name, value) columns are right-aligned (numeric).
+        self._numeric_cols: list[bool] = [False, False]
         self._filter: str = ""
         # Loads run on a worker thread over the Monitoring connection.
         self._loading: bool = False
@@ -2709,8 +2746,26 @@ class KeyValueView(Vertical):
     def on_mount(self) -> None:
         """Set up the table columns; the data loads when the tab is first shown."""
         table = self.query_one(f"#{self._table_id}", DataTable)
-        table.add_column(self.name_column, key="name")
-        table.add_column(self.value_column, key="value")
+        self._add_columns(table)
+
+    def _add_columns(self, table: DataTable[Text]) -> None:
+        """Add the name and value columns, right-aligned where the values are numbers."""
+        from mydba_tui.renderers.table import align_header
+
+        table.add_column(align_header(self.name_column, self._numeric_cols[0]), key="name")
+        table.add_column(align_header(self.value_column, self._numeric_cols[1]), key="value")
+
+    def _sync_alignment(self, table: DataTable[Text]) -> None:
+        """Right-align a numeric column; rebuild the columns only when that changes."""
+        from mydba_tui.renderers.table import numeric_columns
+
+        flags = numeric_columns(self._rows, parse_strings=True)
+        flags = (flags + [False, False])[:2]
+        if flags == self._numeric_cols:
+            return
+        self._numeric_cols = flags
+        table.clear(columns=True)
+        self._add_columns(table)
 
     def refresh_data(self) -> None:
         """Public hook to (re)load data when the tab is shown."""
@@ -2767,16 +2822,22 @@ class KeyValueView(Vertical):
 
     def _render_table(self) -> None:
         """Populate the table with the (filtered) rows."""
-        from mydba_tui.renderers.table import styled_cell
+        from mydba_tui.renderers.table import align_cell, styled_cell
 
         table = self.query_one(f"#{self._table_id}", DataTable)
+        self._sync_alignment(table)
         table.clear()
         visible = self._visible_rows()
+        name_right, value_right = self._numeric_cols
         for name, value in visible:
             display = (
                 value if len(value) <= self._VALUE_TRUNCATE else value[: self._VALUE_TRUNCATE] + "…"
             )
-            table.add_row(styled_cell(name), styled_cell(display), key=name)
+            table.add_row(
+                align_cell(styled_cell(name), name_right),
+                align_cell(styled_cell(display), value_right),
+                key=name,
+            )
 
         flags = f"  (filter: '{self._filter}')" if self._filter else ""
         self.query_one(f"#{self._info_id}", Static).update(
@@ -3513,13 +3574,13 @@ class PerfGridView(LiveTableView):
         return "\x00".join(row)
 
     def _row_cells(self, item: object) -> list[Text]:
-        from mydba_tui.renderers.table import styled_cell
+        from mydba_tui.renderers.table import styled_display_cell
 
         row: list[str] = item  # type: ignore[assignment]
         cells: list[Text] = []
         for value in row:
             text = value if len(value) <= _PERF_CELL_TRUNCATE else value[:_PERF_CELL_TRUNCATE] + "…"
-            cells.append(styled_cell(text))
+            cells.append(styled_display_cell(text))
         return cells
 
     def _matches(self, item: object, needle: str) -> bool:
@@ -3528,13 +3589,15 @@ class PerfGridView(LiveTableView):
 
     def _render_table(self, items: list[object]) -> None:
         """Rebuild dynamic columns when they change, then render rows."""
-        table = self.query_one(f"#{self._table_id}", DataTable)
         if self._grid.columns != self._table_columns:
-            table.clear(columns=True)
-            for col in self._grid.columns:
-                table.add_column(col, key=col)
+            # Force the base class to rebuild the columns (with alignment).
+            self._numeric_cols = []
             self._table_columns = list(self._grid.columns)
         super()._render_table(items)
+
+    def _column_defs(self) -> list[tuple[str, str]]:
+        """The grid's own columns, keyed by name."""
+        return [(col, col) for col in self._grid.columns]
 
     def _row_dict(self, item: object) -> dict[str, str]:
         """Map a row to a {column: value} dict using the grid's headers."""
@@ -3785,11 +3848,14 @@ def _grid_content(grid: GridData) -> Any:
     """
     from rich.table import Table
 
+    from mydba_tui.renderers.table import numeric_columns
+
     if grid.empty:
         return "[dim]No data.[/dim]"
     table: Table = Table(expand=True, show_edge=False, pad_edge=False)
-    for col in grid.columns:
-        table.add_column(col, overflow="fold")
+    numeric = numeric_columns(grid.rows, parse_strings=True)
+    for col, right in zip(grid.columns, numeric, strict=False):
+        table.add_column(col, overflow="fold", justify="right" if right else "left")
     for row in grid.rows:
         table.add_row(*row)
     return table

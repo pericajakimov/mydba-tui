@@ -28,7 +28,7 @@ Milestone 8 (Polish) is partly done. The plan to 1.0 is in `ROADMAP.md`
 
 ## Health Snapshot
 
-- `pytest`: 909 passed after `profile-groups` (2026-12-07).
+- `pytest`: 953 passed after `grid-alignment` (2026-12-07).
 - Version `0.8.0` in `pyproject.toml` and `src/mydba_tui/__init__.py`. The git
   tag `v0.8.0` is created by the user when committing the release.
 - Release 0.8.0 contents are in `CHANGELOG.md`; new work goes under
@@ -57,11 +57,11 @@ order. Each becomes its own spec in `.kiro/specs/<name>/`. Items marked
 
 ## Progress at a Glance
 
-Updated 2026-12-07. Done: 6 of 23 items.
+Updated 2026-12-07. Done: 7 of 23 items.
 
 | Version | Done | Open |
 |---|---|---|
-| 0.9.0 Daily Use | `app-logging` (1), `workspace-exit-speed` (2), `ui-thread-free` (2a), `remote-connection-speed` (2b), `profile-groups` (7) | `keymap-review` (3), `sql-editor-editing` (4), `sql-copy` (5), `sql-comments-and-hints` (6), `grid-alignment` (8), `monitoring-graph-render` (8a) |
+| 0.9.0 Daily Use | `app-logging` (1), `workspace-exit-speed` (2), `ui-thread-free` (2a), `remote-connection-speed` (2b), `profile-groups` (7), `grid-alignment` (8) | `keymap-review` (3), `sql-editor-editing` (4), `sql-copy` (5), `sql-comments-and-hints` (6), `monitoring-graph-render` (8a) |
 | 0.10.0 Insight | none | `schema-details` (9), `replication-channels` (10), `performance-query-highlight` (11) |
 | 0.11.0 Configuration and Performance | none | `settings-editor` (12), `themes-and-config-polish` (13), `performance-and-rendering` (14) |
 | 0.12.0 Workflow | `credits-and-libraries` (16a) | `query-history` (15), `search-and-command-palette` (16) |
@@ -80,7 +80,7 @@ Updated 2026-12-07. Done: 6 of 23 items.
 | 5 | `sql-copy` (user note) | Every window that shows SQL (DDL viewer, Process List, Performance, Transactions, and so on) can copy it to the clipboard: a button, or selecting part of it | `docs/09-rendering.md` | S |
 | 6 | `sql-comments-and-hints` (user note) | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; the highlighter and the DDL view must show them differently (example: the partitions part of a DDL) | `docs/09-rendering.md`, `docs/08-sql-workspace.md` | S-M |
 | 7 | `profile-groups` (user note, replaces `profile-order`, closed 2026-12-07) **Done 2026-12-07** | User-defined profile groups (name, colour, order, stored in `profiles.yaml`, managed with G in the Connection Profiles screen) replace the fixed environments PROD, STAGE, QA, DEV. Needed because on a production tooling server every endpoint is PROD; the DBA wants to group by cluster, role or application. Profile field `environment` becomes `group`; the default group list is DEV, QA, STAGE, PROD (the order the user first asked for). Requirements drafted 2026-12-07 | `docs/05-connection-manager.md`, `.kiro/specs/profile-groups/` | M |
-| 8 | `grid-alignment` | All numbers in all grids (Administration, Performance, results) right-aligned; today most are left-aligned. One pass over the table renderers and the `DataTable` columns | `docs/09-rendering.md`, `docs/03-ui-principles.md` | S |
+| 8 | `grid-alignment` **Done 2026-12-07** | All numbers in all grids (Administration, Performance, results) right-aligned; today most are left-aligned. One pass over the table renderers and the `DataTable` columns | `docs/09-rendering.md`, `docs/03-ui-principles.md` | S |
 | 8a | `monitoring-graph-render` (user note, 2026-12-07) | Each Monitoring sub tab is slow to show its real graphs: after selecting a tab the user waits a few seconds. On opening, the graphs are small and sit in the top left corner; after a few seconds they go to full scale. Find the cause (first layout and size of the plot widgets, or data loading before the first draw), measure with `app.log`, and make the graphs appear at full size at once | `docs/10-monitoring.md`, `docs/09-rendering.md` | S-M |
 
 ## 0.10.0: Insight
@@ -126,12 +126,15 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-None. Pick the next item from the backlog (0.9.0 order: `keymap-review` (3) next).
+`monitoring-graph-render` (8a), started 2026-12-07: requirements and design
+approved, `tasks.md` not written yet. Files: `.kiro/specs/monitoring-graph-render/`.
+Backlog items 3 to 6 are postponed by the user's choice.
 
 # Completed Specs
 
 | Spec | Finished | Notes |
 |---|---|---|
+| `grid-alignment` | 2026-12-07 | Numeric columns right-aligned (header included) in all Administration grids, Variables and Status, breakdown detail grids and SQL Workspace results; one rule in `renderers/table.py` (numbers or blanks only, formatted values with a fixed unit list incl. `ps` and `bytes`); Performance grids colour number-shaped values. `.kiro/specs/grid-alignment/`. 953 tests. |
 | `profile-groups` | 2026-12-07 | User-defined profile groups (name, colour, order) replace the fixed environments, stored in `profiles.yaml` (`profile_groups`); profile field `group`; Connection Profiles screen: cursor skips headers, `Ungrouped` last, `G` opens a Groups screen (add, edit, delete, move with `U` / `N`, rename renames profiles). `.kiro/specs/profile-groups/`. MDBA-0031. 909 tests. |
 | `profile-order` | 2026-12-07 (closed, superseded) | Closed before any code: the fixed environment order is replaced by user-defined groups, spec `profile-groups`. `.kiro/specs/profile-order/` stays as history. |
 | `remote-connection-speed` | 2026-12-07 | Fewer round trips on slow links. On Aurora over SSH: Monitoring tick 10 statements and 3.3 s to 2 and 0.67 s (`SHOW GLOBAL STATUS` plus one select; replication only with replica channels), detection 7 to 1, session setup 3 to 1 per connection, InnoDB Status 4 to 2, no `SELECT DATABASE()` per Workspace run, version-based replication statements, `statements=N` in `app.log`, `scripts/probe_round_trips.py`. Fallbacks remembered per connection. `.kiro/specs/remote-connection-speed/`. MDBA-0030 and the SQL Round Trips rule. 883 tests. |

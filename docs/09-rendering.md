@@ -130,6 +130,32 @@ Text values should be left-aligned.
 
 NULL values should be visually distinguishable.
 
+## Numeric Column Rule
+
+One shared rule (`renderers/table.py`) decides the alignment for every grid: the
+Administration tables, Variables and Status, the breakdown detail grids, and the
+SQL Workspace results.
+
+- A column is numeric when it has at least one number and every other value is
+  blank (`NULL`, empty, `-`, `—`). One text value makes the whole column text.
+- A numeric column is right-aligned, header included. Other columns stay
+  left-aligned.
+- Where real types are known (SQL Workspace results), only typed numbers count;
+  a `VARCHAR` holding `"123"` is text.
+- Where cells are already display strings (Administration), a string counts as
+  a number when it has the shape of one: sign, digits with optional thousands
+  separators, fraction or exponent, and an optional unit from a fixed list
+  (`%`, time units `ps` to `d`, `byte`/`bytes`, `B`, `KB` to `EB`, `KiB` to
+  `EiB`, and single letters `K` to `E`). Dates, IP addresses and hex values are
+  not numbers.
+- The decision uses all rows, not only the filtered ones, so a filter never moves
+  a column.
+- Grids that only have display strings (Performance) also colour number-shaped
+  values with the number colours: integers light green, fractions and values with
+  a unit gold.
+- Exports, the log file copy of results and vertical (`\G`) output are not
+  affected.
+
 ---
 
 # Vertical Output

@@ -8,6 +8,7 @@ syntax-highlighted.
 """
 
 import re
+from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
@@ -135,6 +136,103 @@ def highlight_json(s: str) -> Text:
         else:
             text.append(token)
     return text
+
+
+# --- Number alignment ---
+
+# Placeholders that mean "no value": they never decide whether a column is numeric.
+_BLANK_STRINGS = frozenset({"", "NULL", "-", "—"})
+
+# A formatted number: sign, digits (optional thousands separators), fraction,
+# exponent, then an optional unit from a fixed set (so identifiers that start
+# with digits are not mistaken for numbers).
+_NUMBER_RE = re.compile(
+    r"""^[+-]?
+    (?:\d{1,3}(?:,\d{3})+|\d+)
+    (?:\.\d+)?
+    (?:[eE][+-]?\d+)?
+    (?:\ ?(?:
+        %|ps|ns|us|µs|ms|s|min|h|d|bytes?
+        |B|KB|MB|GB|TB|PB|EB|K|M|G|T|P|E
+        |KiB|MiB|GiB|TiB|PiB|EiB
+    ))?
+    $""",
+    re.VERBOSE,
+)
+
+
+def _is_blank(val: Any) -> bool:
+    """True for ``None`` and the placeholder strings that stand for "no value"."""
+    return val is None or (isinstance(val, str) and val.strip() in _BLANK_STRINGS)
+
+
+def is_numeric_value(val: Any, *, parse_strings: bool) -> bool:
+    """True if ``val`` is a number: a typed number, or (optionally) a numeric string.
+
+    Args:
+        val: The cell value.
+        parse_strings: Also accept strings shaped like a number with an optional
+            unit (``1,234``, ``12.5 ms``, ``42%``). Use it for grids whose cells
+            are already display strings; leave it off when real types are known.
+    """
+    if isinstance(val, bool):
+        return False
+    if isinstance(val, (int, float, Decimal)):
+        return True
+    if parse_strings and isinstance(val, str):
+        return _NUMBER_RE.match(val.strip()) is not None
+    return False
+
+
+def numeric_columns(rows: Sequence[Sequence[Any]], *, parse_strings: bool) -> list[bool]:
+    """Decide per column whether it is numeric.
+
+    A column is numeric when it has at least one number and every other value
+    is blank. A column of only blanks, or with any text, is not numeric.
+    """
+    width = max((len(r) for r in rows), default=0)
+    seen = [False] * width
+    ok = [True] * width
+    for row in rows:
+        for i, val in enumerate(row):
+            if not ok[i] or _is_blank(val):
+                continue
+            if is_numeric_value(val, parse_strings=parse_strings):
+                seen[i] = True
+            else:
+                ok[i] = False
+    return [s and o for s, o in zip(seen, ok, strict=True)]
+
+
+def align_cell(cell: Text, right: bool) -> Text:
+    """Return a copy of ``cell`` right-justified when ``right`` is true."""
+    if not right:
+        return cell
+    aligned = cell.copy()
+    aligned.justify = "right"
+    return aligned
+
+
+def align_header(label: str, right: bool) -> Text:
+    """A column header label, right-justified for numeric columns."""
+    return Text(label, justify="right" if right else "left")
+
+
+def styled_display_cell(text: str) -> Text:
+    """Style a cell whose value is already a display string.
+
+    Like ``styled_cell``, but a string shaped like a number (``1,234``, ``12.5 ms``,
+    ``42%``) gets the number colours: integers light green, anything with a
+    fraction, exponent or unit gold. Used by grids that only have display strings,
+    such as the Performance tab.
+    """
+    stripped = text.strip()
+    if not is_numeric_value(stripped, parse_strings=True):
+        return styled_cell(text)
+    plain_int = stripped.lstrip("+-").replace(",", "").isdigit()
+    t = Text(text)
+    t.stylize(S_NUMBER if plain_int else S_DECIMAL)
+    return t
 
 
 def styled_cell(val: Any) -> Text:

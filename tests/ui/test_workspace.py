@@ -374,17 +374,15 @@ def test_session_database_is_read_and_autocomplete_invalidated_on_change() -> No
     assert cursor.execute.call_args.args[0].endswith("SELECT DATABASE()")
 
 
-def test_autocomplete_uses_the_ui_connection_and_the_sessions_database() -> None:
-    ws = _RunWorkspace()
+def test_autocomplete_read_uses_the_sessions_database() -> None:
+    """The read (run on a worker, over the UI connection) looks at the session's database."""
+    from mydba_tui.ui.screens.workspace import _read_schema_objects
+
     ui_raw = MagicMock()
     cursor = ui_raw.cursor.return_value
     cursor.fetchall.side_effect = [[("shop",), ("mysql",)], [("orders", "BASE TABLE")], []]
-    ws.app.db_connection = ConnectionResult(ui_raw)  # type: ignore[attr-defined]
-    ws.app.workspace_connection = ConnectionResult(MagicMock())
-    ws.app.workspace_database = "shop"
-    cache = WorkspaceScreen._get_schema_objects_cache(ws)  # type: ignore[arg-type]
-    assert cache is not None and cache["tables"] == ["orders"]
-    assert ws.app._autocomplete_current_db == "shop"  # type: ignore[attr-defined]
+    cache = _read_schema_objects(ConnectionResult(ui_raw).connection, "shop")
+    assert cache["schemas"] == ["shop", "mysql"] and cache["tables"] == ["orders"]
     sent = [c.args[0] for c in cursor.execute.call_args_list]
     assert not any("SELECT DATABASE()" in s for s in sent)
     assert any("'shop'" in s for s in sent)

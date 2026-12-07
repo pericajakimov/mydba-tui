@@ -9,6 +9,9 @@ tabbed metadata/content area on the right.
 from __future__ import annotations
 
 import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from textual.app import ComposeResult
@@ -21,15 +24,65 @@ from textual.widgets.tree import TreeNode
 from mydba_tui.logging import log_error
 from mydba_tui.logging.nav import LoggedScreen, log_tab_shown
 from mydba_tui.logging.timing import timed
-from mydba_tui.services.browser import get_schemas
+from mydba_tui.services.browser import (
+    get_event_info,
+    get_index_sizes,
+    get_object_counts,
+    get_objects,
+    get_routine_info,
+    get_routine_params,
+    get_sample_data,
+    get_schemas,
+    get_table_columns,
+    get_table_fk_incoming,
+    get_table_fk_outgoing,
+    get_table_grants,
+    get_table_indexes,
+    get_table_info,
+    get_table_partitions,
+    get_table_triggers,
+    get_trigger_detail,
+    get_view_info,
+)
 from mydba_tui.services.errors import DbError, ErrorCategory, classify
-from mydba_tui.ui.background import BackgroundLoad
+from mydba_tui.ui.background import BackgroundLoad, LoadCancelled, checkpoint, loading
 from mydba_tui.ui.errors import error_markup, notify_failure, reconnect_hint, report_view_error
 from mydba_tui.ui.widgets import StatusBar
 
-# Object Browser metadata loads (tables, DDL, ...) still run on the UI thread over the
-# UI connection; the schema list and the dependency graph run in the background.
+# Object Browser reads run on worker threads: the schema list and the dependency graph on
+# the Monitoring connection, what the user asks for (nodes, objects, DDL, sample data) on
+# the UI connection. The UI thread sends no statement.
 _UI_ROLE = "ui"
+
+
+def _read_ddl(conn: Any, sql: str, col: int) -> str:
+    """Read the DDL text with a ``SHOW CREATE ...`` statement (runs on a worker thread).
+
+    Args:
+        conn: The guarded connection.
+        sql: The ``SHOW CREATE`` statement.
+        col: Column index (0-based) that holds the DDL text.
+
+    Raises:
+        Exception: Database errors, for the caller to report.
+    """
+    from mydba_tui.logging import log_sql
+    from mydba_tui.services.sql_loader import tag_sql
+
+    sql = tag_sql(sql)
+    start = time.perf_counter()
+    with timed("browser.ddl", _UI_ROLE) as load:
+        cursor = conn.cursor(buffered=True)
+        try:
+            cursor.execute(sql)
+            row = cursor.fetchone()
+        finally:
+            cursor.close()
+            log_sql(sql, time.perf_counter() - start, "browser.ddl")
+        load.rows = 1 if row else 0
+    if row and len(row) > col and row[col]:
+        return str(row[col])
+    return ""
 
 
 class MainWorkspaceScreen(LoggedScreen, Screen[None]):
@@ -137,6 +190,11 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
         self._dep_error: DbError | None = None
         self._schema_load: BackgroundLoad[list[str]] = BackgroundLoad(self, "browser.schemas")
         self._graph_load: BackgroundLoad[Any] = BackgroundLoad(self, "browser.dependency_graph")
+        # Reads the user asked for run on the UI connection, never on the UI thread.
+        self._counts_load: BackgroundLoad[Any] = BackgroundLoad(self, "browser.object_counts")
+        self._objects_load: BackgroundLoad[list[str]] = BackgroundLoad(self, "browser.objects")
+        self._object_load: BackgroundLoad[dict[str, Any]] = BackgroundLoad(self, "browser.object")
+        self._sample_load: BackgroundLoad[Any] = BackgroundLoad(self, "browser.sample_data")
 
     def compose(self) -> ComposeResult:
         """Build the split-pane layout."""
@@ -303,98 +361,141 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
         notify_failure(self, "Failed to load schemas", exc, "browser.schemas")
 
     def on_tree_node_expanded(self, event: Tree.NodeExpanded[object]) -> None:
-        """Handle expansion of a tree node — lazy load children."""
+        """Handle expansion of a tree node: load its children in the background."""
         node = event.node
         data = node.data
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) or data.get("loaded") or data.get("loading"):
             return
-
-        if data.get("type") == "schema" and not data.get("loaded"):
+        if data.get("type") == "schema":
             self._load_object_types(node)
-        elif data.get("type") == "category" and not data.get("loaded"):
+        elif data.get("type") == "category":
             self._load_objects(node)
 
-    def _load_object_types(self, schema_node: TreeNode[object]) -> None:
-        """Load object type categories for a schema node."""
-        from mydba_tui.connection import ConnectionResult
-        from mydba_tui.services.browser import get_object_counts
-
+    def _load_object_types(self, schema_node: TreeNode[Any]) -> None:
+        """Load the object type categories of a schema node (background, UI connection)."""
         data = schema_node.data
         if not isinstance(data, dict):
             return
-
         schema_name = data["name"]
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            return
+        epoch = self._tree_epoch
 
-        try:
-            with timed("browser.object_counts", _UI_ROLE):
-                counts = get_object_counts(conn_result.connection, schema_name)
-        except Exception as exc:
-            notify_failure(
-                self, f"Failed to load objects for {schema_name}", exc, "browser.object_counts"
+        def done(counts: Any) -> None:
+            if epoch is not self._tree_epoch:
+                return
+            categories = [
+                ("Tables", counts.tables, "tables"),
+                ("Views", counts.views, "views"),
+                ("Procedures", counts.procedures, "procedures"),
+                ("Functions", counts.functions, "functions"),
+                ("Events", counts.events, "events"),
+                ("Triggers", counts.triggers, "triggers"),
+            ]
+            schema_node.remove_children()
+            data["loading"] = False
+            data["loaded"] = True
+            for label, count, category in categories:
+                cat_node = schema_node.add(
+                    f"{label} ({count})",
+                    data={
+                        "type": "category",
+                        "category": category,
+                        "schema": schema_name,
+                        "loaded": False,
+                    },
+                )
+                cat_node.allow_expand = True
+
+        def fail(exc: BaseException) -> None:
+            self._node_failed(
+                schema_node,
+                exc,
+                f"Failed to load objects for {schema_name}",
+                "browser.object_counts",
+                epoch,
             )
-            return
 
-        data["loaded"] = True
+        self._start_node_load(
+            schema_node,
+            self._counts_load,
+            lambda conn: get_object_counts(conn, schema_name),
+            done,
+            fail,
+        )
 
-        categories = [
-            ("Tables", counts.tables, "tables"),
-            ("Views", counts.views, "views"),
-            ("Procedures", counts.procedures, "procedures"),
-            ("Functions", counts.functions, "functions"),
-            ("Events", counts.events, "events"),
-            ("Triggers", counts.triggers, "triggers"),
-        ]
-        for label, count, category in categories:
-            cat_node = schema_node.add(
-                f"{label} ({count})",
-                data={
-                    "type": "category",
-                    "category": category,
-                    "schema": schema_name,
-                    "loaded": False,
-                },
-            )
-            cat_node.allow_expand = True
-
-    def _load_objects(self, category_node: TreeNode[object]) -> None:
-        """Load individual objects for a category node."""
-        from mydba_tui.connection import ConnectionResult
-        from mydba_tui.services.browser import get_objects
-
+    def _load_objects(self, category_node: TreeNode[Any]) -> None:
+        """Load the objects of a category node (background, UI connection)."""
         data = category_node.data
         if not isinstance(data, dict):
             return
-
         schema = data["schema"]
         category = data["category"]
+        epoch = self._tree_epoch
 
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            return
+        def done(objects: list[str]) -> None:
+            if epoch is not self._tree_epoch:
+                return
+            category_node.remove_children()
+            data["loading"] = False
+            data["loaded"] = True
+            for obj_name in objects:
+                category_node.add_leaf(
+                    obj_name,
+                    data={
+                        "type": "object",
+                        "category": category,
+                        "schema": schema,
+                        "name": obj_name,
+                    },
+                )
 
-        try:
-            with timed("browser.objects", _UI_ROLE) as load:
-                objects = get_objects(conn_result.connection, schema, category)
-                load.rows = len(objects)
-        except Exception as exc:
-            notify_failure(self, f"Failed to load {category}", exc, "browser.objects")
-            return
-
-        data["loaded"] = True
-
-        for obj_name in objects:
-            category_node.add_leaf(
-                obj_name,
-                data={
-                    "type": "object",
-                    "category": category,
-                    "schema": schema,
-                    "name": obj_name,
-                },
+        def fail(exc: BaseException) -> None:
+            self._node_failed(
+                category_node, exc, f"Failed to load {category}", "browser.objects", epoch
             )
+
+        self._start_node_load(
+            category_node,
+            self._objects_load,
+            lambda conn: get_objects(conn, schema, category),
+            done,
+            fail,
+            rows=len,
+        )
+
+    def _start_node_load(
+        self,
+        node: TreeNode[Any],
+        load: BackgroundLoad[Any],
+        fetch: Callable[[Any], Any],
+        done: Callable[[Any], None],
+        fail: Callable[[BaseException], None],
+        rows: Callable[[Any], int | None] | None = None,
+    ) -> None:
+        """Show "Loading ..." under a node and start its read (one load per node)."""
+        data = node.data
+        if not isinstance(data, dict):
+            return
+        node.remove_children()
+        data["loading"] = True
+        node.add_leaf("Loading …")
+        started = load.start(fetch, done, fail, rows=rows, use="ui", key=node)
+        if not started:
+            data["loading"] = False
+            node.remove_children()
+            node.add_leaf("Not connected")
+
+    def _node_failed(
+        self, node: TreeNode[Any], exc: BaseException, title: str, source: str, epoch: object
+    ) -> None:
+        """A node's children could not be loaded: say so; expanding again retries."""
+        if epoch is not self._tree_epoch:
+            return
+        data = node.data
+        if isinstance(data, dict):
+            data["loading"] = False
+        node.remove_children()
+        node.add_leaf("Could not load (collapse and expand to retry)")
+        notify_failure(self, title, exc, source)
 
     def on_tree_node_selected(self, event: Tree.NodeSelected[object]) -> None:
         """Handle selection of a tree node."""
@@ -422,18 +523,8 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
             self._selected_schema = schema
             self._selected_object = name
             self._selected_category = category
-            if category == "tables":
-                self._show_table_tabs(schema, name)
-            elif category == "views":
-                self._show_view_tabs(schema, name)
-            elif category == "procedures":
-                self._show_routine_tabs(schema, name, "PROCEDURE")
-            elif category == "functions":
-                self._show_routine_tabs(schema, name, "FUNCTION")
-            elif category == "triggers":
-                self._show_trigger_tabs(schema, name)
-            elif category == "events":
-                self._show_event_tabs(schema, name)
+            if category in _OBJECT_KINDS:
+                self._open_object(category, schema, name)
             else:
                 self._show_placeholder(
                     f"[bold cyan]{schema}.{name}[/bold cyan]"
@@ -475,58 +566,139 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
         content_panel.remove_children()
         content_panel.mount(Static(text))
 
-    def _show_table_tabs(self, schema: str, table: str) -> None:
-        """Load all table metadata and show tabbed view."""
-        from mydba_tui.connection import ConnectionResult
-        from mydba_tui.services.browser import (
-            get_index_sizes,
-            get_table_columns,
-            get_table_fk_incoming,
-            get_table_fk_outgoing,
-            get_table_grants,
-            get_table_indexes,
-            get_table_info,
-            get_table_partitions,
-            get_table_triggers,
+    # --- Opening an object: read in the background, then show the tabs ---
+
+    def _open_object(self, category: str, schema: str, name: str) -> None:
+        """Show "Loading ..." and read the object's metadata on a worker (UI connection).
+
+        Selecting another object while this one loads replaces it: the read of the
+        first stops at its next statement (``checkpoint``) and nothing is shown for it.
+        """
+        spec = _OBJECT_KINDS[category]
+        self._show_placeholder(loading(f"{schema}.{name}"))
+        started = self._object_load.start(
+            lambda conn: spec.fetch(self, conn, schema, name),
+            lambda bundle: self._apply_object(category, schema, name, bundle),
+            lambda exc: self._on_object_failed(category, schema, name, exc),
+            use="ui",
+            key="object",
+        )
+        if not started:
+            self._show_placeholder("[yellow]Not connected to a database.[/yellow]")
+        elif self._object_load.waiting:
+            self._show_placeholder(loading(f"{schema}.{name}", waiting=True))
+
+    def _is_selected(self, schema: str, name: str, category: str) -> bool:
+        return (self._selected_schema, self._selected_object, self._selected_category) == (
+            schema,
+            name,
+            category,
         )
 
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
+    def _on_object_failed(self, category: str, schema: str, name: str, exc: BaseException) -> None:
+        """The object's metadata could not be read (UI thread)."""
+        if not self._is_selected(schema, name, category):
             return
+        spec = _OBJECT_KINDS[category]
+        err = report_view_error(self, exc, spec.error_source, role=self._object_load.role)
+        self._show_placeholder(error_markup(err, reconnect=reconnect_hint(self)))
 
-        # Load all metadata at once
-        try:
-            self._table_info = get_table_info(conn_result.connection, schema, table)
-            self._table_columns = get_table_columns(conn_result.connection, schema, table)
-            self._table_indexes = get_table_indexes(conn_result.connection, schema, table)
-            self._table_index_sizes, _ = self._load_optional(
-                "browser.index_sizes",
-                lambda: get_index_sizes(conn_result.connection, schema, table),
-                {},
-            )
-            self._table_fk_outgoing = get_table_fk_outgoing(conn_result.connection, schema, table)
-            self._table_fk_incoming = get_table_fk_incoming(conn_result.connection, schema, table)
-            self._table_triggers = get_table_triggers(conn_result.connection, schema, table)
-            self._table_partitions = get_table_partitions(conn_result.connection, schema, table)
-            self._table_grants, self._table_grants_error = self._load_optional(
-                "browser.table_grants",
-                lambda: get_table_grants(conn_result.connection, schema, table),
-                [],
-            )
-        except Exception as exc:
-            self._show_load_error(exc, "browser.table_metadata")
-            return
-
-        self._load_ddl(conn_result, f"SHOW CREATE TABLE `{schema}`.`{table}`")
-
-        # Show tabs and render the first one
+    def _apply_object(self, category: str, schema: str, name: str, bundle: dict[str, Any]) -> None:
+        """Take the data read on the worker and show the object's tabs (UI thread)."""
+        if not self._is_selected(schema, name, category):
+            return  # the user chose something else meanwhile
+        self._table_info = bundle.get("info")
+        self._table_columns = bundle.get("columns")
+        self._table_indexes = bundle.get("indexes")
+        self._table_index_sizes = bundle.get("index_sizes", {})
+        self._table_fk_outgoing = bundle.get("fk_out")
+        self._table_fk_incoming = bundle.get("fk_in")
+        self._table_triggers = bundle.get("triggers")
+        self._table_partitions = bundle.get("partitions")
+        self._table_grants = bundle.get("grants")
+        self._table_grants_error = bundle.get("grants_error")
+        self._table_ddl = bundle.get("ddl", "")
+        ddl_exc = bundle.get("ddl_exc")
+        self._table_ddl_error = (
+            report_view_error(self, ddl_exc, "browser.ddl", role=self._object_load.role)
+            if ddl_exc is not None
+            else None
+        )
+        spec = _OBJECT_KINDS[category]
         content_panel = self.query_one("#content-panel", Vertical)
         content_panel.remove_children()
-        container = _TableMetadataTabs(schema, table)
-        content_panel.mount(container)
-
-        # Render the General tab immediately
+        content_panel.mount(spec.tabs(schema, name))
         self.call_after_refresh(self._render_general_tab)
+
+    # Each fetch below runs on the worker thread: connection and plain data only, no
+    # widgets. ``checkpoint()`` between statements lets a replaced load stop early.
+
+    def _fetch_table(self, conn: Any, schema: str, table: str) -> dict[str, Any]:
+        bundle: dict[str, Any] = {}
+        steps: list[tuple[str, Callable[[], Any]]] = [
+            ("info", lambda: get_table_info(conn, schema, table)),
+            ("columns", lambda: get_table_columns(conn, schema, table)),
+            ("indexes", lambda: get_table_indexes(conn, schema, table)),
+        ]
+        for key, step in steps:
+            checkpoint()
+            bundle[key] = step()
+        checkpoint()
+        bundle["index_sizes"], _ = self._load_optional(
+            "browser.index_sizes", lambda: get_index_sizes(conn, schema, table), {}
+        )
+        for key, step in (
+            ("fk_out", lambda: get_table_fk_outgoing(conn, schema, table)),
+            ("fk_in", lambda: get_table_fk_incoming(conn, schema, table)),
+            ("triggers", lambda: get_table_triggers(conn, schema, table)),
+            ("partitions", lambda: get_table_partitions(conn, schema, table)),
+        ):
+            checkpoint()
+            bundle[key] = step()
+        checkpoint()
+        bundle["grants"], bundle["grants_error"] = self._load_optional(
+            "browser.table_grants", lambda: get_table_grants(conn, schema, table), []
+        )
+        self._fetch_ddl(bundle, conn, f"SHOW CREATE TABLE `{schema}`.`{table}`", 1)
+        return bundle
+
+    def _fetch_view(self, conn: Any, schema: str, name: str) -> dict[str, Any]:
+        bundle: dict[str, Any] = {"info": get_view_info(conn, schema, name)}
+        checkpoint()
+        bundle["columns"] = get_table_columns(conn, schema, name)
+        self._fetch_ddl(bundle, conn, f"SHOW CREATE VIEW `{schema}`.`{name}`", 1)
+        return bundle
+
+    def _fetch_routine(
+        self, conn: Any, schema: str, name: str, routine_type: str
+    ) -> dict[str, Any]:
+        bundle: dict[str, Any] = {"info": get_routine_info(conn, schema, name, routine_type)}
+        checkpoint()
+        bundle["columns"] = get_routine_params(conn, schema, name, routine_type)
+        self._fetch_ddl(bundle, conn, f"SHOW CREATE {routine_type} `{schema}`.`{name}`", 2)
+        return bundle
+
+    def _fetch_trigger(self, conn: Any, schema: str, name: str) -> dict[str, Any]:
+        bundle: dict[str, Any] = {"info": get_trigger_detail(conn, schema, name)}
+        self._fetch_ddl(bundle, conn, f"SHOW CREATE TRIGGER `{schema}`.`{name}`", 2)
+        return bundle
+
+    def _fetch_event(self, conn: Any, schema: str, name: str) -> dict[str, Any]:
+        bundle: dict[str, Any] = {"info": get_event_info(conn, schema, name)}
+        self._fetch_ddl(bundle, conn, f"SHOW CREATE EVENT `{schema}`.`{name}`", 3)
+        return bundle
+
+    @staticmethod
+    def _fetch_ddl(bundle: dict[str, Any], conn: Any, sql: str, col: int) -> None:
+        """Read the DDL into the bundle; a failure goes in as ``ddl_exc`` (not raised)."""
+        checkpoint()
+        try:
+            bundle["ddl"] = _read_ddl(conn, sql, col)
+        except LoadCancelled:
+            raise
+        except Exception as exc:
+            bundle["ddl"] = ""
+            bundle["ddl_exc"] = exc
 
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         """Render tab content from cached data."""
@@ -1099,41 +1271,42 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
         self._update_tab_sql("tab-ddl", ddl)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        """Handle sample data button clicks."""
+        """Handle sample data button clicks: read 5 rows in the background."""
         if event.button.id not in ("btn-sample-first", "btn-sample-last"):
             return
-
-        from mydba_tui.connection import ConnectionResult
-        from mydba_tui.services.browser import ColumnInfo, get_sample_data
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            return
+        from mydba_tui.services.browser import ColumnInfo
 
         schema = self._selected_schema
         table = self._selected_object
         if not schema or not table:
             return
-
-        # Get cached column metadata for smart SQL generation
+        # Cached column metadata for smart SQL generation
         columns = [c for c in (self._table_columns or []) if isinstance(c, ColumnInfo)]
-
         order = "ASC" if event.button.id == "btn-sample-first" else "DESC"
+        self._update_sample_results(loading())
 
-        try:
-            col_names, rows = get_sample_data(
-                conn_result.connection,
-                schema,
-                table,
-                columns=columns,
-                order=order,
-                limit=5,
-            )
-        except Exception as exc:
-            err = report_view_error(self, exc, "browser.sample_data")
+        def done(result: tuple[list[str], list[Any]]) -> None:
+            if (self._selected_schema, self._selected_object) == (schema, table):
+                self._show_sample(order, *result)
+
+        def fail(exc: BaseException) -> None:
+            err = report_view_error(self, exc, "browser.sample_data", role=self._sample_load.role)
             self._update_sample_results(error_markup(err, reconnect=reconnect_hint(self)))
-            return
 
+        started = self._sample_load.start(
+            lambda conn: get_sample_data(
+                conn, schema, table, columns=columns, order=order, limit=5
+            ),
+            done,
+            fail,
+            use="ui",
+            key="sample",
+        )
+        if not started:
+            self._update_sample_results("[yellow]Not connected to a database.[/yellow]")
+
+    def _show_sample(self, order: str, col_names: list[str], rows: list[Any]) -> None:
+        """Show the sample rows as coloured vertical output (UI thread)."""
         if not rows:
             self._update_sample_results("[dim]No rows returned.[/dim]")
             return
@@ -1372,29 +1545,6 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
 
     # --- View metadata loading and rendering ---
 
-    def _show_view_tabs(self, schema: str, name: str) -> None:
-        """Load view metadata and show tabbed view."""
-        from mydba_tui.connection import ConnectionResult
-        from mydba_tui.services.browser import get_table_columns, get_view_info
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            return
-
-        try:
-            self._table_info = get_view_info(conn_result.connection, schema, name)
-            self._table_columns = get_table_columns(conn_result.connection, schema, name)
-        except Exception as exc:
-            self._show_load_error(exc, "browser.metadata")
-            return
-
-        self._load_ddl(conn_result, f"SHOW CREATE VIEW `{schema}`.`{name}`", col=1)
-
-        content_panel = self.query_one("#content-panel", Vertical)
-        content_panel.remove_children()
-        content_panel.mount(_ViewMetadataTabs(schema, name))
-        self.call_after_refresh(self._render_general_tab)
-
     def _render_view_general(self) -> None:
         """Render general info for a view."""
         from mydba_tui.services.browser import ViewInfo
@@ -1417,32 +1567,6 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
             self._update_tab("tab-general", "\n".join(lines))
 
     # --- Routine (Procedure/Function) metadata loading and rendering ---
-
-    def _show_routine_tabs(self, schema: str, name: str, routine_type: str) -> None:
-        """Load routine metadata and show tabbed view."""
-        from mydba_tui.connection import ConnectionResult
-        from mydba_tui.services.browser import get_routine_info, get_routine_params
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            return
-
-        try:
-            self._table_info = get_routine_info(conn_result.connection, schema, name, routine_type)
-            self._table_columns = get_routine_params(
-                conn_result.connection, schema, name, routine_type
-            )
-        except Exception as exc:
-            self._show_load_error(exc, "browser.metadata")
-            return
-
-        ddl_cmd = "PROCEDURE" if routine_type == "PROCEDURE" else "FUNCTION"
-        self._load_ddl(conn_result, f"SHOW CREATE {ddl_cmd} `{schema}`.`{name}`", col=2)
-
-        content_panel = self.query_one("#content-panel", Vertical)
-        content_panel.remove_children()
-        content_panel.mount(_RoutineMetadataTabs(schema, name, routine_type))
-        self.call_after_refresh(self._render_general_tab)
 
     def _render_routine_general(self) -> None:
         """Render general info for a procedure or function."""
@@ -1510,28 +1634,6 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
 
     # --- Trigger metadata loading and rendering ---
 
-    def _show_trigger_tabs(self, schema: str, name: str) -> None:
-        """Load trigger metadata and show tabbed view."""
-        from mydba_tui.connection import ConnectionResult
-        from mydba_tui.services.browser import get_trigger_detail
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            return
-
-        try:
-            self._table_info = get_trigger_detail(conn_result.connection, schema, name)
-        except Exception as exc:
-            self._show_load_error(exc, "browser.metadata")
-            return
-
-        self._load_ddl(conn_result, f"SHOW CREATE TRIGGER `{schema}`.`{name}`", col=2)
-
-        content_panel = self.query_one("#content-panel", Vertical)
-        content_panel.remove_children()
-        content_panel.mount(_TriggerMetadataTabs(schema, name))
-        self.call_after_refresh(self._render_general_tab)
-
     def _render_trigger_general(self) -> None:
         """Render general info for a trigger."""
         from mydba_tui.services.browser import TriggerDetailInfo
@@ -1554,28 +1656,6 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
             self._update_tab("tab-general", "\n".join(lines))
 
     # --- Event metadata loading and rendering ---
-
-    def _show_event_tabs(self, schema: str, name: str) -> None:
-        """Load event metadata and show tabbed view."""
-        from mydba_tui.connection import ConnectionResult
-        from mydba_tui.services.browser import get_event_info
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None or not isinstance(conn_result, ConnectionResult):
-            return
-
-        try:
-            self._table_info = get_event_info(conn_result.connection, schema, name)
-        except Exception as exc:
-            self._show_load_error(exc, "browser.metadata")
-            return
-
-        self._load_ddl(conn_result, f"SHOW CREATE EVENT `{schema}`.`{name}`", col=3)
-
-        content_panel = self.query_one("#content-panel", Vertical)
-        content_panel.remove_children()
-        content_panel.mount(_EventMetadataTabs(schema, name))
-        self.call_after_refresh(self._render_general_tab)
 
     def _render_event_general(self) -> None:
         """Render general info for an event."""
@@ -1610,39 +1690,6 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
             self._update_tab("tab-general", "\n".join(lines))
 
     # --- Shared DDL loader ---
-
-    def _load_ddl(self, conn_result: Any, sql: str, col: int = 1) -> None:
-        """Load DDL via SHOW CREATE and store in self._table_ddl.
-
-        Args:
-            conn_result: Connection result with .connection attribute.
-            sql: The SHOW CREATE ... SQL statement.
-            col: Column index (0-based) containing the DDL text.
-        """
-        import time
-
-        from mydba_tui.logging import log_sql
-        from mydba_tui.services.sql_loader import tag_sql
-
-        sql = tag_sql(sql)
-        start = time.perf_counter()
-        try:
-            with timed("browser.ddl", _UI_ROLE) as load:
-                cursor = conn_result.connection.cursor(buffered=True)
-                cursor.execute(sql)
-                row = cursor.fetchone()
-                cursor.close()
-                load.rows = 1 if row else 0
-            duration = time.perf_counter() - start
-            log_sql(sql, duration, "browser.ddl")
-            self._table_ddl_error = None
-            if row and len(row) > col and row[col]:
-                self._table_ddl = str(row[col])
-            else:
-                self._table_ddl = ""
-        except Exception as exc:
-            self._table_ddl = ""
-            self._table_ddl_error = report_view_error(self, exc, "browser.ddl")
 
     def action_quit(self) -> None:
         """Exit the application."""
@@ -1826,3 +1873,46 @@ def _is_date_string(s: str) -> bool:
     if len(s) == 8 and s[2:3] == ":" and s[5:6] == ":":
         return True  # HH:MM:SS
     return False
+
+
+@dataclass(frozen=True)
+class _ObjectKind:
+    """How to read and show one kind of object (see ``MainWorkspaceScreen._open_object``)."""
+
+    fetch: Callable[[MainWorkspaceScreen, Any, str, str], dict[str, Any]]
+    tabs: Callable[[str, str], Any]
+    error_source: str
+
+
+_OBJECT_KINDS: dict[str, _ObjectKind] = {
+    "tables": _ObjectKind(
+        lambda scr, conn, schema, name: scr._fetch_table(conn, schema, name),
+        _TableMetadataTabs,
+        "browser.table_metadata",
+    ),
+    "views": _ObjectKind(
+        lambda scr, conn, schema, name: scr._fetch_view(conn, schema, name),
+        _ViewMetadataTabs,
+        "browser.metadata",
+    ),
+    "procedures": _ObjectKind(
+        lambda scr, conn, schema, name: scr._fetch_routine(conn, schema, name, "PROCEDURE"),
+        lambda schema, name: _RoutineMetadataTabs(schema, name, "PROCEDURE"),
+        "browser.metadata",
+    ),
+    "functions": _ObjectKind(
+        lambda scr, conn, schema, name: scr._fetch_routine(conn, schema, name, "FUNCTION"),
+        lambda schema, name: _RoutineMetadataTabs(schema, name, "FUNCTION"),
+        "browser.metadata",
+    ),
+    "triggers": _ObjectKind(
+        lambda scr, conn, schema, name: scr._fetch_trigger(conn, schema, name),
+        _TriggerMetadataTabs,
+        "browser.metadata",
+    ),
+    "events": _ObjectKind(
+        lambda scr, conn, schema, name: scr._fetch_event(conn, schema, name),
+        _EventMetadataTabs,
+        "browser.metadata",
+    ),
+}

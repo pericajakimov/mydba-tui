@@ -65,6 +65,16 @@ def _run(scenario: Callable[[_Host, _StubView], Any]) -> None:
     asyncio.run(go())
 
 
+async def _refresh(view: _StubView) -> None:
+    """Refresh and wait for the load (it runs on a worker thread, never inline)."""
+    view.action_refresh()
+    for _ in range(300):
+        if not view._loading:
+            return
+        await asyncio.sleep(0.02)
+    raise AssertionError("the load did not finish")
+
+
 def _row_keys(view: _StubView) -> list[str]:
     table = view.query_one("#stub-table", DataTable)
     return [str(k.value) for k in table.rows]
@@ -76,11 +86,11 @@ def _info(view: _StubView) -> str:
 
 def test_connection_lost_keeps_rows_stops_live_and_marks_app() -> None:
     async def scenario(app: _Host, view: _StubView) -> None:
-        view.action_refresh()
+        await _refresh(view)
         assert _row_keys(view) == ["1", "2"]
         view._live = True
         view.error = me.OperationalError("gone", errno=2006)
-        view.action_refresh()
+        await _refresh(view)
         assert _row_keys(view) == ["1", "2"]  # last rows stay readable
         assert view._live is False
         assert app.connection_lost and len(app.lost_errors) == 1
@@ -92,12 +102,12 @@ def test_connection_lost_keeps_rows_stops_live_and_marks_app() -> None:
 
 def test_access_denied_clears_table_and_shows_placeholder() -> None:
     async def scenario(app: _Host, view: _StubView) -> None:
-        view.action_refresh()
+        await _refresh(view)
         view.error = me.DatabaseError(
             "Access denied; you need (at least one of) the PROCESS privilege(s)",
             errno=1227,
         )
-        view.action_refresh()
+        await _refresh(view)
         assert _row_keys(view) == ["__unavailable__"]
         assert view._selected_item() is None  # placeholder is not a real item
         assert "Access denied" in _info(view)
@@ -110,11 +120,11 @@ def test_access_denied_clears_table_and_shows_placeholder() -> None:
 def test_unavailable_then_recovery_restores_rows() -> None:
     async def scenario(app: _Host, view: _StubView) -> None:
         view.error = me.DatabaseError("Table 'sys.x' doesn't exist", errno=1146)
-        view.action_refresh()
+        await _refresh(view)
         assert _row_keys(view) == ["__unavailable__"]
         assert "sys schema" in _info(view)
         view.error = None
-        view.action_refresh()
+        await _refresh(view)
         assert _row_keys(view) == ["1", "2"]
         assert "2" in _info(view) and "things" in _info(view)
 
@@ -123,9 +133,9 @@ def test_unavailable_then_recovery_restores_rows() -> None:
 
 def test_other_error_keeps_rows_and_shows_message() -> None:
     async def scenario(app: _Host, view: _StubView) -> None:
-        view.action_refresh()
+        await _refresh(view)
         view.error = me.DatabaseError("weird [bold]failure[/bold]", errno=1064)
-        view.action_refresh()
+        await _refresh(view)
         assert _row_keys(view) == ["1", "2"]
         assert "weird" in _info(view)
 
@@ -135,7 +145,7 @@ def test_other_error_keeps_rows_and_shows_message() -> None:
 def test_empty_success_is_not_unavailable() -> None:
     async def scenario(app: _Host, view: _StubView) -> None:
         view.rows = []
-        view.action_refresh()
+        await _refresh(view)
         assert _row_keys(view) == []
         assert "0" in _info(view) and "things" in _info(view)
 

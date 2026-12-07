@@ -326,6 +326,15 @@ Dependency sources:
 
 While the graph is being built the tab says so and fills in when it is ready. If the build failed, the tab shows the error and "Press R to build again". If it was not started (no Monitoring connection), the tab displays a hint to use Refresh.
 
+## Loading
+
+Nothing in the Object Browser waits for the server on the UI thread. Expanding a node shows
+`Loading …` under it and fills in when the read arrives (an error leaf says to collapse and
+expand again to retry). Selecting an object shows `⟳ Loading schema.name…` in the content
+panel and the tabs appear when the metadata has been read (a table takes 10 statements, so
+about 3 s over a slow link); choosing another object meanwhile stops the first read at its
+next statement. The sample-data buttons also load in the background.
+
 ## Returning to the browser
 
 Leaving the Object Browser (to the SQL Workspace, Administration, or Monitoring) and coming back does not reset it: the tree, the expanded nodes, and the selected object stay as they were. On return the schema list is re-read in the background and merged into the tree (new schemas appear, dropped ones disappear). Objects created in the SQL Workspace show in the object lists after `R` (or a reconnect), which reloads the tree. A new connection reloads everything.

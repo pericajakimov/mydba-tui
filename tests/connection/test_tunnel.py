@@ -78,3 +78,37 @@ def test_one_tunnel_serves_three_connections() -> None:
         for c in clients:
             c.close()
         tunnel.stop()
+
+
+def test_forwarder_ends_quietly_when_the_ssh_transport_is_gone() -> None:
+    """A reconnect closes the old tunnel; the forwarder's channel then raises EOFError on
+    recv and close. That used to escape as an uncaught thread exception in app.log."""
+    import socket
+
+    from mydba_tui.connection.tunnel import SshTunnel
+
+    local, local_peer = socket.socketpair()
+    chan_end, chan_peer = socket.socketpair()
+    closed: list[str] = []
+
+    class DeadChannel:
+        def fileno(self) -> int:
+            return chan_end.fileno()
+
+        def recv(self, n: int) -> bytes:
+            raise EOFError
+
+        def sendall(self, data: bytes) -> None:
+            raise EOFError
+
+        def close(self) -> None:
+            closed.append("channel")
+            raise EOFError
+
+    chan_peer.send(b"x")  # the channel has data to read, so recv is called
+    SshTunnel._forward_data(local, DeadChannel())  # type: ignore[arg-type]  # must not raise
+    assert closed == ["channel"]
+    assert local.fileno() == -1  # the local socket was closed too
+    local_peer.close()
+    chan_end.close()
+    chan_peer.close()

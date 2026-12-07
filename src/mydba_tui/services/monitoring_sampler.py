@@ -212,14 +212,29 @@ class MonitoringSampler:
             self._thread = threading.Thread(target=self._run, name="mydba-monitoring", daemon=True)
             self._thread.start()
 
-    def stop(self, timeout: float = 2.0) -> None:
-        """Stop the thread (interrupts the wait, not a query already running)."""
+    @property
+    def stopped(self) -> bool:
+        """True once ``stop`` was called (until ``start`` runs again)."""
+        return self._stop.is_set()
+
+    def stop(self, timeout: float = 2.0, *, wait: bool = True) -> threading.Thread | None:
+        """Stop the thread (interrupts the wait, not a query already running).
+
+        Args:
+            timeout: How long to wait for the thread when ``wait`` is True.
+            wait: False only signals the stop and returns the thread, so the UI
+                thread never waits for a slow tick; the caller joins it elsewhere.
+
+        Returns:
+            The sampler thread (it may still be finishing a tick), or None.
+        """
         self._stop.set()
         self._wake.set()
         thread = self._thread
-        if thread is not None and thread is not threading.current_thread():
+        if wait and thread is not None and thread is not threading.current_thread():
             thread.join(timeout)
         self._thread = None
+        return thread
 
     def set_connection(self, connection: ConnectionResult | None) -> None:
         """Use another connection from the next tick (restored, or None = fallback)."""
@@ -298,7 +313,7 @@ class MonitoringSampler:
         if not snapshot.available:
             if snapshot.error is not None:
                 self.history.record_error(snapshot.error)
-                self._cb.on_update()
+                self._notify_update()
             return False
 
         lock_extras = self._lock_extras(raw)
@@ -317,7 +332,7 @@ class MonitoringSampler:
             replication_error = err
 
         self.history.record(snapshot, self._interval, lock_extras, replication, replication_error)
-        self._cb.on_update()
+        self._notify_update()
         return True
 
     @staticmethod
@@ -335,10 +350,21 @@ class MonitoringSampler:
         return [("Blocked sessions", str(len(waits))), ("Longest wait", f"{longest}s")]
 
     def _failed(self, exc: BaseException, source: str, connection: ConnectionResult) -> None:
-        """A tick failed: log it, remember it, and report a lost connection."""
+        """A tick failed: log it, remember it, and report a lost connection.
+
+        A stopped sampler reports nothing: its connection was closed under it on
+        purpose (reconnect or disconnect), which is not a loss of the new one.
+        """
         err = classify(exc, source)
         log_error(err, exc)
+        if self._stop.is_set():
+            return
         self.history.record_error(err)
         if err.is_connection_lost:
             self._cb.on_lost(err, connection.role)
-        self._cb.on_update()
+        self._notify_update()
+
+    def _notify_update(self) -> None:
+        """Tell the screen a tick was recorded (not after the sampler was stopped)."""
+        if not self._stop.is_set():
+            self._cb.on_update()

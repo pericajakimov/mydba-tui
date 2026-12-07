@@ -86,8 +86,8 @@ Settings contain no secrets (theme, intervals, formats), so values are logged.
 The stop line, `Run stop: run=a1b2c3 duration_s=...`, is written from the App's
 shutdown path. Textual calls `App._on_exit_app` (private) and `on_unmount`
 (public); the design uses `on_unmount` plus an `atexit` fallback guarded by a
-module flag so it is written once. Implementation verifies which fires on `q`,
-`Ctrl+Q`, and a crash.
+module flag so it is written once. Implementation verifies which fires on `F10` (the
+exit key) and a crash.
 
 ## 2. `--log-level` (R6)
 

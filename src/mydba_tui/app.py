@@ -8,6 +8,7 @@ dedicated service modules.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from functools import partial
 from operator import attrgetter
@@ -234,8 +235,9 @@ class MyDBAApp(App[None]):
     def on_unmount(self) -> None:
         """Write the stop line when the app shuts down.
 
-        Checked with the test pilot (Textual 8.2.8): ``on_unmount`` fires for
-        ``exit()``, ``q``, and ``Ctrl+Q``. After an exception or a kill the
+        The app exits on ``F10`` (``action_quit`` calls ``exit()``); ``on_unmount``
+        fires for it (Textual 8.2.8, checked with the test pilot and in real runs:
+        every clean exit in ``app.log`` has a ``Run stop`` line). After an exception or a kill the
         ``atexit`` fallback registered in ``_setup_logging`` writes the line (a
         hard kill writes none, which is the signal for "not a clean exit").
         ``log_run_stop`` writes only once.
@@ -243,6 +245,17 @@ class MyDBAApp(App[None]):
         if self._watchdog is not None:
             self._watchdog.stop()
         log_run_stop()
+
+    def exit(self, *args: Any, **kwargs: Any) -> None:
+        """Stop the stall watchdog first, then exit as Textual does.
+
+        Textual stops its timers (the heartbeat among them) while it shuts down, before
+        ``on_unmount`` runs. The watchdog would then see a missing heartbeat and log a
+        stall that is only the shutdown (seen in ``app.log`` on every exit with ``F10``).
+        """
+        if self._watchdog is not None:
+            self._watchdog.stop()
+        super().exit(*args, **kwargs)
 
     def _start_watchdog(self) -> None:
         """Start the UI-thread stall detector (not at ``ERROR``: a warning would be dropped)."""
@@ -515,10 +528,9 @@ class MyDBAApp(App[None]):
         # sampler that was running restarts on the new connection (fresh history).
         previous = self.connections
         sampler_was_running = self.sampler is not None
-        self._stop_background()
+        stopping = self._stop_background()
         self.sampler = None
-        if previous is not None and previous is not cset:
-            previous.close(raise_if_busy=False)
+        self._retire(previous if previous is not cset else None, stopping)
 
         self.connections = cset
         self.active_profile = profile
@@ -748,13 +760,45 @@ class MyDBAApp(App[None]):
             on_gave_up=self.on_role_gave_up,
         )
 
-    def _stop_background(self) -> None:
-        """Stop the supervisor and the Monitoring sampler (before replacing the set)."""
+    def _stop_background(self) -> list[threading.Thread]:
+        """Signal the supervisor and the Monitoring sampler to stop (never waits).
+
+        Returns:
+            Their threads, which may still be finishing a tick or a connect; pass
+            them to ``_retire`` to be joined off the UI thread.
+        """
+        threads: list[threading.Thread] = []
         if self.supervisor is not None:
-            self.supervisor.stop()
+            thread = self.supervisor.stop(wait=False)
+            if thread is not None:
+                threads.append(thread)
             self.supervisor = None
         if self.sampler is not None:
-            self.sampler.stop()
+            thread = self.sampler.stop(wait=False)
+            if thread is not None:
+                threads.append(thread)
+        return threads
+
+    @staticmethod
+    def _retire(previous: ConnectionSet | None, threads: list[threading.Thread]) -> None:
+        """Finish the old connections off the UI thread.
+
+        Joining the sampler (a slow tick can take seconds on a slow link) and closing
+        connections that a worker may still be using must not freeze the interface.
+        A daemon thread waits for the sampler and supervisor threads, then closes the
+        old set; on a worker ``close`` waits for each connection's guard, so nothing
+        is closed under a running statement.
+        """
+        if previous is None and not threads:
+            return
+
+        def run() -> None:
+            for thread in threads:
+                thread.join(5.0)
+            if previous is not None:
+                previous.close(raise_if_busy=False)
+
+        threading.Thread(target=run, name="mydba-retire", daemon=True).start()
 
     def _reload_visible_screen(self) -> None:
         """Ask the visible screen to reload (same hooks as after a manual reconnect)."""
@@ -793,11 +837,11 @@ class MyDBAApp(App[None]):
 
     def disconnect(self) -> None:
         """Close and clear the active connections, if any."""
-        self._stop_background()
+        stopping = self._stop_background()
         self.sampler = None
         previous = self.connections
+        self._retire(previous, stopping)
         if previous is not None:
-            previous.close(raise_if_busy=False)
             log_event("Disconnected")
         self.connections = None
         self._sync_connections()

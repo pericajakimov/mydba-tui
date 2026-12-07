@@ -52,3 +52,19 @@ def applog(tmp_path: Path) -> Iterator[Callable[[], str]]:
     for h in logger.handlers[:]:
         h.close()
         logger.removeHandler(h)
+
+
+@pytest.fixture
+def ui_thread_queries() -> Iterator[list[str]]:
+    """Collect the source of every statement sent on the UI (main) thread.
+
+    Flow tests assert the list is empty: the UI thread never talks to the database.
+    """
+    from mydba_tui.logging import sql_log
+
+    sources: list[str] = []
+    sql_log.ui_thread_query_hook.append(sources.append)
+    try:
+        yield sources
+    finally:
+        sql_log.ui_thread_query_hook.remove(sources.append)

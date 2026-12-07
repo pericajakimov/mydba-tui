@@ -47,8 +47,8 @@ Rules for every task (from the project memory and `design.md`):
   - `app.py`: `_setup_logging` uses `cli_options.log_level or
     settings.log_level` and records the source; write the start block; log the
     terminal size from `on_mount`; write the stop line from `on_unmount` with an
-    `atexit` fallback guarded by a flag. Confirm which hook fires on `q`,
-    `Ctrl+Q`, and an exception, and record it in a code comment.
+    `atexit` fallback guarded by a flag. Confirm which hook fires on `F10`
+    (the exit key) and an exception, and record it in a code comment.
   - Done when: `mydba --log-level debug` starts at `DEBUG`; the setting file is
     unchanged; the stop line appears after a normal exit.
   - Test: `tests/test_cli.py` (parsing, upper-casing, invalid value rejected),
@@ -137,7 +137,7 @@ Rules for every task (from the project memory and `design.md`):
 - [x] 9. Real-app check (you, with Kiro recording findings)
   - Run `make all`, then separately `mydba --log-level debug`. Open Browser,
     Administration (a few tabs), Monitoring, the SQL Workspace; run a statement;
-    go out of the Workspace; quit with `q`.
+    go out of the Workspace; quit with `F10`.
   - Check `~/.config/mydba/logs/app.log`: start block, screen lines with
     `elapsed_ms`, slow or failed loads at `INFO`, stall lines (and stacks at
     `DEBUG`), stop line, no SQL or password anywhere.

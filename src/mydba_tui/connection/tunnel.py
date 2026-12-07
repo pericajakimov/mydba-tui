@@ -140,29 +140,35 @@ class SshTunnel:
 
     @staticmethod
     def _forward_data(local_socket: socket.socket, channel: paramiko.Channel) -> None:
-        """Bidirectionally forward data between local socket and SSH channel."""
+        """Bidirectionally forward data between local socket and SSH channel.
+
+        Ends quietly when either side goes away. When the tunnel is stopped (a
+        reconnect closes the old one) the SSH transport is already gone, and ``recv``,
+        ``sendall``, or ``close`` then raise (``EOFError``, ``OSError``); that is the
+        normal end of a forwarder, not a crash to log.
+        """
         import select
 
-        while True:
-            try:
+        try:
+            while True:
                 readable, _, _ = select.select([local_socket, channel], [], [], 1.0)
+                if local_socket in readable:
+                    data = local_socket.recv(4096)
+                    if not data:
+                        break
+                    channel.sendall(data)
+                if channel in readable:
+                    data = channel.recv(4096)
+                    if not data:
+                        break
+                    local_socket.sendall(data)
+        except Exception:
+            pass
+        for closable in (local_socket, channel):
+            try:
+                closable.close()
             except Exception:
-                break
-
-            if local_socket in readable:
-                data = local_socket.recv(4096)
-                if not data:
-                    break
-                channel.sendall(data)
-
-            if channel in readable:
-                data = channel.recv(4096)
-                if not data:
-                    break
-                local_socket.sendall(data)
-
-        local_socket.close()
-        channel.close()
+                pass
 
 
 def create_tunnel(profile: Profile) -> SshTunnel | None:

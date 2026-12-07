@@ -475,6 +475,20 @@ The application log is made self-describing and measurable. One redacting format
 
 ---
 
+# MDBA-0029
+
+**Status:** Accepted (2026-12-07)
+
+## Decision
+
+The UI thread never sends a statement. Every read runs on a worker thread and is handed back to the UI thread, which shows "Loading…" until the data arrives. Reads use `BackgroundLoad` (`ui/background.py`): latest result wins per key, under the connection's guard, stale multi-statement reads stop at `checkpoint()`. Reads the user asked for use the UI connection, background reads (schema merge, dependency graph, Administration grids) the Monitoring connection. A detector in `log_sql` writes a `WARNING` to `app.log` for any statement sent from the UI thread, and the flows tests fail on it. Stopping the sampler and supervisor and closing replaced connections happen on a `mydba-retire` thread. See `.kiro/specs/workspace-exit-speed/` and `.kiro/specs/ui-thread-free/`.
+
+## Rationale
+
+Over an SSH tunnel to Aurora (about 330 ms per statement) every statement on the UI thread froze the interface for a round trip: 3.3 s returning to the Object Browser, 5.7 s after connecting, about 3 s opening a table. A DBA expects a slow link to make queries slow, not the keys and the redraw. One worker per connection (not one thread for everything) keeps a slow read on one connection from delaying the others.
+
+---
+
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

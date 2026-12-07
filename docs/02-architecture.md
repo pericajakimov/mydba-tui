@@ -351,9 +351,25 @@ Workspace connection behind the guard.
 ## Connection Use and Threads
 
 - The SQL Workspace runs statements on a worker thread over its own connection.
-- The UI thread uses the UI connection for browsing, detail views, kills, and autocomplete. (Moving the rest off the UI thread is the `ui-thread-free` spec.)
-- Server detection at connect runs on the connect worker, not on the UI thread.
-- The Object Browser's schema list refresh and the dependency graph build run on worker threads over the Monitoring connection (`ui/background.py`, `BackgroundLoad`: latest result wins, delivered to the UI thread). The UI thread cannot wait for a guard, so a long build on the UI connection would make every click answer "Connection busy".
+- **The UI thread never sends a statement** (MDBA-0029). It draws and reads the keyboard;
+  every read runs on a worker thread and the result is handed back with
+  `call_from_thread`. On a slow link (an SSH tunnel to a cloud server) one statement
+  costs a network round trip, so a query on the UI thread freezes the interface for
+  that long. A detector in the SQL log layer writes a `WARNING` (`Query on UI thread:
+  source=… ms=… screen=…`) to `app.log` for any statement sent from the UI thread.
+- Screens read through `BackgroundLoad` (`ui/background.py`): one load per widget and
+  key (the latest wins), under the connection's guard, with a `timed` log line. Reads
+  the user asked for (open an object, expand a node, a detail dialog, a kill,
+  autocomplete) use the **UI connection** (`use="ui"`); background reads (the schema
+  merge, the dependency graph, Administration grids) use the **Monitoring connection**.
+  A multi-statement read calls `checkpoint()` between statements, so choosing something
+  else stops the old read at its next statement. The screen shows "Loading…" (or what
+  it already has) until the data arrives.
+- Server detection at connect runs on the connect worker (`open_and_detect`).
+- Replacing or closing connections never waits on the UI thread: the sampler and
+  supervisor are only signalled, and a `mydba-retire` thread joins them and closes the
+  old set (on a worker, `close` waits for each guard, so nothing closes under a running
+  statement).
 - A sampler thread and short-lived Administration data-load workers use the Monitoring connection; the sampler keeps Monitoring graphs filled whichever
   screen is shown.
 - The MySQL C driver crashes if two threads use one connection at once, so every

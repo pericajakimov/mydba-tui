@@ -46,6 +46,7 @@ from mydba_tui.services.monitoring_specs import (
     fmt_num,
     fmt_uptime,
 )
+from mydba_tui.ui.background import BackgroundLoad
 from mydba_tui.ui.errors import error_markup, reconnect_hint
 from mydba_tui.ui.screens.administration import _can_poll, _current_interval, _cycle_interval
 from mydba_tui.ui.widgets import StatusBar
@@ -462,6 +463,7 @@ class MonitoringScreen(LoggedScreen, Screen[None]):
         self._interval: float = 5
         # Only used when the Monitoring connection is unavailable (fallback).
         self._fallback_timer: Timer | None = None
+        self._fallback_load: BackgroundLoad[bool] = BackgroundLoad(self, "monitoring.fallback")
 
     # --- Sampler access ---
 
@@ -561,10 +563,21 @@ class MonitoringScreen(LoggedScreen, Screen[None]):
         self.redraw()
 
     def _sample_fallback(self) -> None:
+        """Take one sample on the UI connection from a worker (no Monitoring connection).
+
+        The screen is redrawn when the sample arrives. A sample still running is
+        not stacked on.
+        """
         sampler = self._sampler
         connection = getattr(self.app, "db_connection", None)
-        if sampler is not None and connection is not None:
-            sampler.sample_once(connection)
+        if sampler is None or connection is None or self._fallback_load.running:
+            return
+        self._fallback_load.start(
+            lambda _conn: sampler.sample_once(connection),
+            lambda _ok: self.redraw(),
+            lambda _exc: self.redraw(),
+            use="ui",
+        )
 
     # --- Actions ---
 

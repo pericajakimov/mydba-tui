@@ -19,6 +19,13 @@ intermediate changes made on the way; that history is in git.
 
 ### Added
 
+#### Credits and libraries
+
+- `docs/22-credits-and-libraries.md`: credits Dolphie and Harlequin as visual
+  inspiration (no code used), and lists every runtime and development library
+  with its purpose, version, licence, and link, plus licence notes for the 1.0
+  executables. The README has a Credits section.
+
 #### Application log (`app-logging`, MDBA-0028)
 
 - Every `app.log` line carries a run id and the thread name; a start block
@@ -36,6 +43,15 @@ intermediate changes made on the way; that history is in git.
 
 ### Changed
 
+- The UI thread no longer sends any statement: expanding tree nodes, opening an object
+  (tabs, DDL), sample data, Administration detail dialogs, kills, SQL Workspace
+  autocomplete, and the Monitoring sample without a Monitoring connection all read on
+  worker threads and show "Loading…" until the data arrives. A `WARNING` in `app.log`
+  (`Query on UI thread`) reports any statement that still runs there.
+- Disconnecting and reconnecting no longer freeze the interface while a Monitoring tick
+  finishes: the old sampler and connections are stopped and closed on a separate thread.
+- Administration loads without a Monitoring connection now run on a worker over the UI
+  connection (before, on the UI thread).
 - Returning to the Object Browser from another screen is instant: it no longer
   clears the tree and content or queries on the UI thread. The schema list is
   merged in the background, and the dependency graph is built once per
@@ -46,6 +62,13 @@ intermediate changes made on the way; that history is in git.
 - Administration loads only the tab that is shown; before, opening it started
   loads for every tab at once.
 - The `app.log` line format now includes the run id and thread name.
+
+### Fixed
+
+- The stall watchdog reported the application shutdown as a UI stall (Textual stops its
+  timers before `on_unmount`); it is stopped first now.
+- An SSH tunnel forwarder thread ended with an uncaught `EOFError` in `app.log` when a
+  reconnect closed the old tunnel; it now ends quietly.
 - The `log_level` comment in `settings.yaml` describes what each level records.
 
 ---

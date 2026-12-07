@@ -194,6 +194,8 @@ Formatting should remain consistent with the rendering used throughout the appli
 
 The workspace provides automatic SQL formatting via `Ctrl+Shift+F`.
 
+Autocomplete never waits for the server: it answers from what it already has (keywords and the data cached so far) and the schema and object names are read in the background on first use; the popup refreshes when they arrive.
+
 Behavior:
 
 - If text is selected, only the selected text is formatted.

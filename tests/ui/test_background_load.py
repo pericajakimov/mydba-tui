@@ -147,3 +147,81 @@ def test_timed_line_is_written_with_the_monitoring_role(applog: Callable[[], str
 
     _run(scenario)
     assert "load ok source=browser.test role=monitoring rows=1" in applog()
+
+
+def test_two_keys_both_deliver_and_one_key_delivers_only_the_last() -> None:
+    results: list[str] = []
+
+    async def scenario(app: _Host, widget: Static) -> None:
+        load: BackgroundLoad[str] = BackgroundLoad(widget, "test.keys")
+        gate = threading.Event()
+
+        def slow(conn: Any) -> str:
+            gate.wait(2)
+            return "a-old"
+
+        load.start(slow, results.append, lambda e: None, key="a")
+        load.start(lambda conn: "b", results.append, lambda e: None, key="b")
+        load.start(lambda conn: "a-new", results.append, lambda e: None, key="a")
+        gate.set()
+        await _wait(load)
+
+    _run(scenario)
+    assert sorted(results) == ["a-new", "b"]
+
+
+def test_use_ui_runs_on_the_ui_connection_and_sets_the_role() -> None:
+    seen: dict[str, Any] = {}
+
+    async def scenario(app: _Host, widget: Static) -> None:
+        load: BackgroundLoad[int] = BackgroundLoad(widget, "test.ui")
+        assert load.role is None
+        load.start(
+            lambda conn: conn.query("x", 1), lambda r: seen.update(r=r), lambda e: None, use="ui"
+        )
+        assert load.role is ConnectionRole.UI
+        await _wait(load)
+
+    _run(scenario)
+    assert seen["r"] == 1
+
+
+def test_checkpoint_stops_a_stale_fetch_without_on_fail(applog: Callable[[], str]) -> None:
+    from mydba_tui.ui.background import checkpoint
+
+    steps: list[str] = []
+    failed: list[BaseException] = []
+    done: list[str] = []
+
+    async def scenario(app: _Host, widget: Static) -> None:
+        load: BackgroundLoad[str] = BackgroundLoad(widget, "test.checkpoint")
+        gate = threading.Event()
+
+        def fetch(conn: Any) -> str:
+            steps.append("one")
+            gate.wait(2)
+            checkpoint()  # replaced meanwhile: stops here
+            steps.append("two")
+            return "stale"
+
+        load.start(fetch, done.append, failed.append, key="obj")
+        await asyncio.sleep(0.1)
+        load.start(lambda conn: "fresh", done.append, failed.append, key="obj")
+        gate.set()
+        await _wait(load)
+
+    _run(scenario)
+    assert steps == ["one"]
+    assert done == ["fresh"] and failed == []
+    text = applog()
+    assert "Load cancelled: source=test.checkpoint" in text
+    assert "load cancelled source=test.checkpoint" in text  # logged, at DEBUG
+    assert "load error" not in text
+
+
+def test_loading_text_names_what_and_the_wait() -> None:
+    from mydba_tui.ui.background import LOADING, loading
+
+    assert loading() == LOADING
+    assert "shop.orders" in loading("shop.orders")
+    assert "Waiting for the running SQL Workspace statement" in loading("x", waiting=True)

@@ -1,6 +1,6 @@
 # UI Thread Free Requirements
 
-Status: Draft, 2026-12-06 (waiting for review). Follows `workspace-exit-speed`.
+Status: Approved, 2026-12-06 (open questions answered as proposed). Follows `workspace-exit-speed`.
 
 ## Goal
 
@@ -151,15 +151,13 @@ As a DBA on a slow link, I want the tool to react to every key at once.
 
 ## Open Questions
 
-1. **Detector level.** Should a UI-thread query be a `WARNING` always (proposed),
-   or an error in tests only? Proposed: `WARNING` at run time and a failing test.
-2. **Loader shape.** Extend `_start_load` into a general loader class, or a small
-   function plus a state enum? The design compares both with a real screen
-   (the Object Browser table tabs).
-3. **Order of migration.** Proposed: detector first (to list everything), then
-   connect and detection (in `workspace-exit-speed`), Object Browser, Administration
-   details and kills, SQL Workspace helpers.
+(None. Answered 2026-12-06, see Decisions.)
 
 ## Decisions
 
-(None yet.)
+| Date | Decision |
+|---|---|
+| 2026-12-06 | A query on the UI thread is a `WARNING` in `app.log` at run time (source, duration, screen; the stack at `DEBUG`), and a failing test. |
+| 2026-12-06 | Loader shape: extend the existing `BackgroundLoad` (from `workspace-exit-speed`) rather than a second mechanism; `_start_load` for Administration views stays as it is unless the design finds a reason to merge. |
+| 2026-12-06 | Migration order: detector first (it lists everything), then connect and retire, the Object Browser, Administration details and kills, the SQL Workspace helpers and the Monitoring fallback. |
+| 2026-12-06 | Found in the Aurora run after `workspace-exit-speed`, to fix here: expanding a tree node, opening an object (9 statements), SQL Workspace autocomplete, Administration detail dialogs, and the sampler stop and connection close on disconnect and reconnect. |

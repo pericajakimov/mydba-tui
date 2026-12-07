@@ -325,6 +325,32 @@ unless re-raising after logging or during application shutdown.
 
 ---
 
+# Loading data in the UI
+
+The UI thread never sends a statement (MDBA-0029); the detector in `log_sql` writes a
+`WARNING` to `app.log` when one does. Read with `BackgroundLoad`:
+
+```python
+self._load = BackgroundLoad(self, "browser.object")      # source: the same name as log_sql
+self._load.start(
+    lambda conn: fetch_things(conn, schema),               # worker thread: connection only
+    self._on_done,                                         # UI thread: show the data
+    self._on_fail,                                         # UI thread: report_view_error(..., role=self._load.role)
+    use="ui",                                              # "ui" for what the user asked for, "background" otherwise
+    key="object",                                          # same key: latest wins
+)
+```
+
+- Show `LOADING` or `loading("name")` first; keep the old data until the new data arrives.
+- A fetch with several statements calls `checkpoint()` between them so a replaced load
+  stops early; it never touches a widget and returns plain data.
+- A load that finished after the user moved on is dropped (`is_attached`, the key, and
+  your own selection check).
+- Tests: use `LatentConnection` (`tests/ui/latent.py`) and the `ui_thread_queries`
+  fixture, and assert both are empty for the flow.
+
+---
+
 # Logging
 
 Application logging should use the standard logging framework.

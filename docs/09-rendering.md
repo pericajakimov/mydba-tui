@@ -278,6 +278,18 @@ The SQL log always contains the original executed SQL.
 
 ---
 
+# Loading and Unavailable States
+
+Data arrives later than the screen. Where it is not there yet, the screen says so and stays
+usable: `⟳ Loading…` (or `⟳ Loading schema.table…`) in the place the data will appear (a
+tree node's child, the content panel, a dialog's section), never a blank area that looks
+like "no rows". Old data stays visible while new data loads. A read that fails shows the
+error in the same place (`error_markup`); a read that is not permitted shows the
+"unavailable" message, not an empty list. In single-connection mode a read waits for the
+running SQL Workspace statement and says so.
+
+---
+
 # Performance
 
 Rendering should remain efficient.

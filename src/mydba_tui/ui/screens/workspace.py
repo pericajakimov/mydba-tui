@@ -23,7 +23,7 @@ from textual.screen import Screen
 from textual.widgets import Footer, Header, Input, Static, TextArea
 
 from mydba_tui.connection.roles import ConnectionRole
-from mydba_tui.logging import log_error, log_event
+from mydba_tui.logging import log_error, log_event, log_sql
 from mydba_tui.logging.actions import log_export
 from mydba_tui.logging.nav import LoggedScreen
 from mydba_tui.renderers.table import S_BORDER as _S_BORDER
@@ -32,6 +32,7 @@ from mydba_tui.renderers.table import format_cell as _format_cell
 from mydba_tui.renderers.table import styled_cell as _styled_cell
 from mydba_tui.services.errors import classify
 from mydba_tui.services.sql_loader import load_sql, tag_sql
+from mydba_tui.ui.background import BackgroundLoad
 from mydba_tui.ui.errors import notify_failure, reconnect_hint
 from mydba_tui.ui.widgets import StatusBar
 from mydba_tui.ui.widgets.sql_editor import SQLEditor
@@ -46,6 +47,62 @@ _STICKY_TOAST_SECONDS = 7 * 24 * 3600
 # Display row limits (cycle through with Ctrl+R)
 _ROW_LIMITS = [100, 500, 1000, 5000, 10000, 50000, 100000, 0]  # 0 = no limit
 _ROW_LIMIT_LABELS = ["100", "500", "1K", "5K", "10K", "50K", "100K", "No limit"]
+
+
+def _read_schema_objects(conn: Any, current_db: str) -> dict[str, list[str]]:
+    """Read what autocomplete needs (runs on a worker thread, UI connection).
+
+    Args:
+        conn: The guarded connection.
+        current_db: The user's session database; its tables, views, and routines
+            are read too (empty: only the schema names).
+    """
+    cursor = conn.cursor(buffered=True)
+    try:
+        schemas = [str(r[0]) for r in _run_ac(cursor, load_sql("workspace/schema_names.sql"))]
+        tables: list[str] = []
+        views: list[str] = []
+        procs: list[str] = []
+        funcs: list[str] = []
+        if current_db:
+            sql = load_sql("workspace/objects_in_current_db.sql").replace(
+                "{schema}", _sql_quote(current_db)
+            )
+            for r in _run_ac(cursor, sql):
+                (tables if r[1] == "BASE TABLE" else views).append(str(r[0]))
+            sql = load_sql("workspace/routines_in_current_db.sql").replace(
+                "{schema}", _sql_quote(current_db)
+            )
+            for r in _run_ac(cursor, sql):
+                (procs if r[1] == "PROCEDURE" else funcs).append(str(r[0]))
+    finally:
+        cursor.close()
+    return {
+        "schemas": schemas,
+        "tables": tables,
+        "views": views,
+        "procedures": procs,
+        "functions": funcs,
+    }
+
+
+def _read_schema_object_names(conn: Any, schema: str) -> list[str]:
+    """Names of the objects in one schema (runs on a worker thread, UI connection)."""
+    cursor = conn.cursor(buffered=True)
+    try:
+        sql = load_sql("workspace/objects_in_schema.sql").replace("{schema}", _sql_quote(schema))
+        return [str(r[0]) for r in _run_ac(cursor, sql)]
+    finally:
+        cursor.close()
+
+
+def _run_ac(cursor: Any, sql: str) -> list[Any]:
+    """Run one autocomplete read, write it to the SQL log, and return its rows."""
+    start = _time.perf_counter()
+    cursor.execute(sql)
+    rows: list[Any] = cursor.fetchall()
+    log_sql(sql, _time.perf_counter() - start, "workspace.autocomplete")
+    return rows
 
 
 class WorkspaceScreen(LoggedScreen, Screen[None]):
@@ -197,6 +254,14 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         # session; F9 asks the server to cancel it.
         self._statement_running: bool = False
         self._cancel_requested: bool = False
+        # Autocomplete data is read in the background (UI connection), never on a key press.
+        self._ac_cache_load: BackgroundLoad[dict[str, list[str]]] = BackgroundLoad(
+            self, "workspace.autocomplete"
+        )
+        self._ac_schema_load: BackgroundLoad[list[str]] = BackgroundLoad(
+            self, "workspace.autocomplete.schema"
+        )
+        self._ac_failed_epoch: object | None = None
         self._batch_failed: int = 0
         self._batch_lost: bool = False
         self._run_started: float = 0.0
@@ -1415,118 +1480,81 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         sql_editor.show_completions(display_items, insert_texts, kinds)
 
     def _get_schema_objects_cache(self) -> dict[str, list[str]] | None:
-        """Get schema objects for autocomplete.
+        """Schema objects for autocomplete, from the cache; never waits for the server.
 
-        Returns dict with keys:
-            schemas: all schema names
-            tables: tables in current schema
-            views: views in current schema
-            procedures: procedures in current schema
-            functions: functions in current schema
-        Also stores per-schema cache in app._schema_objects_map.
+        Returns the cached dict with keys ``schemas``, ``tables``, ``views``,
+        ``procedures``, ``functions`` (current schema), or None while the cache is not
+        there yet. In that case a background read is started; when it arrives the
+        completion popup is refreshed. Also stores the per-schema cache in
+        ``app._schema_objects_map``.
         """
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None:
+        if getattr(self.app, "db_connection", None) is None:
             return None
-
         existing = getattr(self.app, "_autocomplete_cache", None)
         if existing:
             return existing  # type: ignore[no-any-return]
+        epoch = getattr(self.app, "connections", None)
+        if self._ac_failed_epoch is not None and self._ac_failed_epoch is epoch:
+            return None  # the last read failed for this connection; do not retry per key press
+        current_db = str(getattr(self.app, "workspace_database", "") or "")
 
-        try:
-            from mydba_tui.connection import ConnectionResult
-
-            if not isinstance(conn_result, ConnectionResult):
-                return None
-
-            cursor = conn_result.connection.cursor(buffered=True)
-
-            # Get all schema names
-            cursor.execute(load_sql("workspace/schema_names.sql"))
-            schemas = [str(r[0]) for r in cursor.fetchall()]  # type: ignore[index]
-
-            # Current database of the user's session (tracked after each batch;
-            # these lookups run on the UI connection, which has its own default).
-            current_db = str(getattr(self.app, "workspace_database", "") or "")
-
-            # Get tables/views in current db
-            tables: list[str] = []
-            views: list[str] = []
-            if current_db:
-                sql = load_sql("workspace/objects_in_current_db.sql").replace(
-                    "{schema}", _sql_quote(current_db)
-                )
-                cursor.execute(sql)
-                for r in cursor.fetchall():
-                    name = str(r[0])  # type: ignore[index]
-                    if r[1] == "BASE TABLE":  # type: ignore[index]
-                        tables.append(name)
-                    else:
-                        views.append(name)
-
-            # Get procedures/functions in current db
-            procs: list[str] = []
-            funcs: list[str] = []
-            if current_db:
-                sql = load_sql("workspace/routines_in_current_db.sql").replace(
-                    "{schema}", _sql_quote(current_db)
-                )
-                cursor.execute(sql)
-                for r in cursor.fetchall():
-                    name = str(r[0])  # type: ignore[index]
-                    if r[1] == "PROCEDURE":  # type: ignore[index]
-                        procs.append(name)
-                    else:
-                        funcs.append(name)
-
-            cursor.close()
-
-            cache: dict[str, list[str]] = {
-                "schemas": schemas,
-                "tables": tables,
-                "views": views,
-                "procedures": procs,
-                "functions": funcs,
-            }
+        def done(cache: dict[str, list[str]]) -> None:
+            if getattr(self.app, "connections", None) is not epoch:
+                return  # the connection changed while it loaded
             self.app._autocomplete_cache = cache  # type: ignore[attr-defined]
             self.app._autocomplete_current_db = current_db  # type: ignore[attr-defined]
-            return cache
+            self._retrigger_autocomplete()
+
+        def fail(exc: BaseException) -> None:
+            self._ac_failed_epoch = epoch
+            log_error(classify(exc, "workspace.autocomplete"), exc)
+
+        if not self._ac_cache_load.running:
+            self._ac_cache_load.start(
+                lambda conn: _read_schema_objects(conn, current_db), done, fail, use="ui"
+            )
+        return None
+
+    def _retrigger_autocomplete(self) -> None:
+        """Show the completions again now that more data is known (UI thread)."""
+        try:
+            if self.query_one("#sql-editor", SQLEditor).editor.has_focus:
+                self._trigger_autocomplete()
         except Exception:
-            return None
+            pass
 
     def _get_schema_objects_for(self, schema: str) -> list[str]:
-        """Get objects (tables/views/routines) for a specific schema."""
-        # Check per-schema cache
+        """Objects of one schema for ``schema.`` completion; never waits for the server.
+
+        Answers from the per-schema cache, or with an empty list while a background
+        read fills it (the popup is refreshed when it arrives).
+        """
         schema_map = getattr(self.app, "_schema_objects_map", None)
         if schema_map and schema in schema_map:
             return schema_map[schema]  # type: ignore[no-any-return]
-
-        conn_result = getattr(self.app, "db_connection", None)
-        if conn_result is None:
+        if getattr(self.app, "db_connection", None) is None:
             return []
+        epoch = getattr(self.app, "connections", None)
 
-        try:
-            from mydba_tui.connection import ConnectionResult
+        def done(objects: list[str]) -> None:
+            if getattr(self.app, "connections", None) is not epoch:
+                return
+            current = getattr(self.app, "_schema_objects_map", None) or {}
+            current[schema] = objects
+            self.app._schema_objects_map = current  # type: ignore[attr-defined]
+            self._retrigger_autocomplete()
 
-            if not isinstance(conn_result, ConnectionResult):
-                return []
+        def fail(exc: BaseException) -> None:
+            log_error(classify(exc, "workspace.autocomplete"), exc)
 
-            cursor = conn_result.connection.cursor(buffered=True)
-            sql = load_sql("workspace/objects_in_schema.sql").replace(
-                "{schema}", _sql_quote(schema)
-            )
-            cursor.execute(sql)
-            objects = [str(r[0]) for r in cursor.fetchall()]  # type: ignore[index]
-            cursor.close()
-
-            # Cache it
-            if not schema_map:
-                schema_map = {}
-            schema_map[schema] = objects
-            self.app._schema_objects_map = schema_map  # type: ignore[attr-defined]
-            return objects
-        except Exception:
-            return []
+        self._ac_schema_load.start(
+            lambda conn: _read_schema_object_names(conn, schema),
+            done,
+            fail,
+            use="ui",
+            key=schema,
+        )
+        return []
 
     def _get_table_columns_cache(self) -> dict[str, list[str]] | None:
         """Get table→columns mapping from cached data."""

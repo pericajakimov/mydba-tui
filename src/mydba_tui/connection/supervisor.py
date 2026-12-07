@@ -106,13 +106,18 @@ class ReconnectSupervisor:
         with self._lock:
             return role in self._pending
 
-    def stop(self, timeout: float = 2.0) -> None:
-        """Stop retrying (interrupts a wait, not a connect already in flight)."""
+    def stop(self, timeout: float = 2.0, *, wait: bool = True) -> threading.Thread | None:
+        """Stop retrying (interrupts a wait, not a connect already in flight).
+
+        With ``wait=False`` it only signals the stop and returns the thread, so the
+        UI thread never waits; the caller joins it elsewhere.
+        """
         self._stop.set()
         self._queue.put(None)
         thread = self._thread
-        if thread is not None and thread is not threading.current_thread():
+        if wait and thread is not None and thread is not threading.current_thread():
             thread.join(timeout)
+        return thread
 
     # --- Worker thread ---
 

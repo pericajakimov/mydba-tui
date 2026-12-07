@@ -21,7 +21,7 @@ STALL_MS = 250
 """The UI thread counts as stalled after this long without a heartbeat."""
 
 _LOAD_LOGGER = "mydba.load"
-_QUIET_RESULTS = frozenset({"ok", "empty"})
+_QUIET_RESULTS = frozenset({"ok", "empty", "cancelled"})
 
 
 def _clock() -> float:
@@ -91,8 +91,10 @@ def timed(source: str, role: str = "") -> Iterator[LoadTimer]:
     started = _clock()
     try:
         yield timer
-    except BaseException:
-        log_load(source, role, (_clock() - started) * 1000, "error", timer.rows)
+    except BaseException as exc:
+        # An exception may name its own result (a cancelled load is not an error).
+        result = str(getattr(exc, "log_result", "error"))
+        log_load(source, role, (_clock() - started) * 1000, result, timer.rows)
         raise
     result = timer.result
     if result == "ok" and timer.rows == 0:

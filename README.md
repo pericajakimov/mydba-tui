@@ -122,6 +122,7 @@ interval. The footer always shows the keys for the current screen.
 | [`docs/10-monitoring.md`](docs/10-monitoring.md) | Monitoring |
 | [`docs/11-export-framework.md`](docs/11-export-framework.md) | Export framework |
 | [`docs/17-decision-log.md`](docs/17-decision-log.md) | Decisions |
+| [`docs/22-credits-and-libraries.md`](docs/22-credits-and-libraries.md) | Credits and the libraries used |
 | [`ROADMAP.md`](ROADMAP.md), [`CHANGELOG.md`](CHANGELOG.md) | Roadmap and changes |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to contribute |
 
@@ -132,6 +133,21 @@ interval. The footer always shows the keys for the current screen.
 Version 0.8.0. Milestones 1 to 7 (foundation, connection manager, Object Browser,
 SQL Workspace, Administration, Monitoring, Export) are implemented, and Polish is
 partly done. The path to 1.0 is in [`ROADMAP.md`](ROADMAP.md).
+
+---
+
+## Credits
+
+The look of `mydba` is graphically inspired (inspiration only, no code from
+them is used) by [Dolphie](https://github.com/charles-001/dolphie) and
+[Harlequin](https://harlequin.sh). It is built on
+[Textual](https://github.com/Textualize/textual),
+[Rich](https://github.com/Textualize/rich),
+[mysql-connector-python](https://github.com/mysql/mysql-connector-python),
+[PyYAML](https://github.com/yaml/pyyaml),
+[Paramiko](https://github.com/paramiko/paramiko), and
+[sqlglot](https://github.com/tobymao/sqlglot). The full list, with licences, is
+in [`docs/22-credits-and-libraries.md`](docs/22-credits-and-libraries.md).
 
 ---
 

@@ -124,13 +124,17 @@ def test_ui_thread_stays_responsive_while_a_load_is_slow() -> None:
     _run(scenario)
 
 
-def test_without_a_monitoring_connection_the_load_falls_back_to_the_ui_thread() -> None:
+def test_without_a_monitoring_connection_the_load_runs_on_a_worker_over_the_ui_connection() -> None:
     async def scenario(app: _Host, view: _View) -> None:
         main = threading.current_thread().name
         view.fetched_on.clear()
         view.action_refresh()
+        for _ in range(200):
+            if not view._loading:
+                break
+            await asyncio.sleep(0.02)
         thread, conn = view.fetched_on[-1]
-        assert thread == main and conn is app.db_connection
+        assert thread != main and conn is app.db_connection  # never on the UI thread
         assert _keys(view) == ["1", "2"]
 
     _run(scenario, monitoring=False)
@@ -141,6 +145,10 @@ def test_a_monitoring_outage_falls_back_to_the_ui_connection() -> None:
         app.lost[ConnectionRole.MONITORING] = LostState("reconnecting", 2, 10)
         view.fetched_on.clear()
         view.action_refresh()
+        for _ in range(200):
+            if not view._loading:
+                break
+            await asyncio.sleep(0.02)
         assert view.fetched_on[-1][1] is app.db_connection
 
     _run(scenario)

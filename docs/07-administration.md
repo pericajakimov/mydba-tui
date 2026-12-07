@@ -85,7 +85,7 @@ once at any time, and `I` cycles the refresh interval through a fixed set of
 choices (5, 10, 30, 60 seconds; the choice is shared by every live tab and
 persisted to `refresh_interval`). While live, the cursor position is preserved
 across refreshes by session id, and the info line shows the live state and
-interval. Only the visible tab queries the server: opening Administration loads the first tab only, and every other tab (and Performance sub-tab) loads the first time it is shown. A load that was queued for a tab you have already left is skipped, and runs when you come back to it. Every load (first load, `R`, live refresh) runs on a background thread over the Monitoring connection, so it never blocks the interface; detail views and kills use the UI connection.
+interval. Only the visible tab queries the server: opening Administration loads the first tab only, and every other tab (and Performance sub-tab) loads the first time it is shown. A load that was queued for a tab you have already left is skipped, and runs when you come back to it. Every load (first load, `R`, live refresh) runs on a background thread over the Monitoring connection, so it never blocks the interface; detail dialogs (session, transaction, lock, user, statement, breakdown) open at once with a loading line and fill in from a worker thread over the UI connection; kills also run on a worker, then the view refreshes.
 
 ## Filtering
 
@@ -192,7 +192,7 @@ colour-coded (colours come from the SQL, with an automatic palette fallback).
 - Filtering (`/`) matches across group, user, host, and auth plugin; `Esc`
   clears. Refresh (`r`) reloads on demand.
 - `Enter` opens a detail view with the account summary and its grants, fetched
-  on demand with `SHOW GRANTS` (the one place per-account grant detail is run).
+  on demand with `SHOW GRANTS` (the one place per-account grant detail is run). The dialog opens at once with a loading line; the grants arrive from a worker thread.
 
 ---
 

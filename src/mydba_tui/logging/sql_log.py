@@ -9,7 +9,10 @@ The SQL log is intentionally separate from the application log.
 It exists for transparency, debugging, and query optimization.
 """
 
+import logging
 import re
+import traceback
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -57,6 +60,35 @@ def collapse_sql(sql: str) -> str:
     return _WHITESPACE_PATTERN.sub(" ", cleaned).strip()
 
 
+ui_thread_query_hook: list[Callable[[str], None]] = []
+"""Test hooks, called with the source name of a statement sent on the UI thread."""
+
+
+def _report_ui_thread_query(source: str, duration_seconds: float) -> None:
+    """Warn that a statement ran on the UI thread (``docs/16-coding-standards.md``).
+
+    The UI thread must never talk to the database: on a slow link one statement
+    freezes the interface for a round trip. The line has the source name, the
+    duration, and the screen, never SQL text. At ``DEBUG`` it adds the stack.
+    """
+    from mydba_tui.logging.nav import current_screen_name
+
+    log = logging.getLogger("mydba.ui")
+    log.warning(
+        "Query on UI thread: source=%s ms=%d screen=%s",
+        source,
+        round(duration_seconds * 1000),
+        current_screen_name(),
+    )
+    if log.isEnabledFor(logging.DEBUG):
+        # File, line, and function only: the source lines of a call site can hold SQL.
+        frames = traceback.extract_stack()[:-2]
+        text = "\n".join(f"  {f.filename}:{f.lineno} in {f.name}" for f in frames)
+        log.debug("Stack of the UI-thread query:\n%s", text)
+    for hook in list(ui_thread_query_hook):
+        hook(source)
+
+
 def log_sql(sql: str, duration_seconds: float, source: str) -> None:
     """Write a SQL statement to the SQL log.
 
@@ -69,7 +101,10 @@ def log_sql(sql: str, duration_seconds: float, source: str) -> None:
         source: Identifier for the originating module (e.g. "browser.tables",
             "server.detection", "workspace.execute").
     """
-    from mydba_tui.connection.guard import last_used_role
+    from mydba_tui.connection.guard import _on_ui_thread, last_used_role
+
+    if _on_ui_thread():
+        _report_ui_thread_query(source, duration_seconds)
 
     # Name the connection that ran the statement (workspace, ui, monitoring) unless
     # the source already says it, so the log shows which of the three sessions it was.

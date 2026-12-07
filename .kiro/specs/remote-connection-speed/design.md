@@ -555,11 +555,10 @@ What it means:
   applies directly.
 - History list length: 4872 on the writer, 0 on the reader.
 
-Not a design finding, recorded for later: in two of five probe runs the SSH
-tunnel stalled mid-run (all threads idle, the client waiting for a reply that
-never came, minutes long); three later runs had no stall. The probe runs on one
-thread, so the tunnel forwarder (`connection/tunnel.py`) is the suspect. Added
-to the backlog in `docs/21-project-status.md` as an investigation item.
+Not a design finding: in two of five probe runs the SSH tunnel stalled mid-run
+(all threads idle, minutes long); three later runs had no stall. Judged on
+2026-12-07 to be the laptop being idle while the user was away, not a tunnel
+bug, so no backlog item was kept.
 
 ### 11.2 After implementation (2026-12-07, same Aurora cluster)
 

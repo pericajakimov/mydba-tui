@@ -401,3 +401,96 @@ def test_rows_as_dicts_access_denied_optional_vs_required() -> None:
     assert _rows_as_dicts(_ErrConnection(denied), "SHOW X", "t") == []  # type: ignore[arg-type]
     with pytest.raises(me.DatabaseError):
         _rows_as_dicts(_ErrConnection(denied), "SHOW X", "t", required=True)  # type: ignore[arg-type]
+
+
+# --- Version-based statement forms (remote-connection-speed) ---
+
+
+class _RecordingCursor:
+    """Records each statement; rejects those in ``reject`` with a syntax error."""
+
+    def __init__(self, sent: list[str], reject: set[str]) -> None:
+        self._sent = sent
+        self._reject = reject
+        self.description: list[Any] | None = None
+
+    def execute(self, sql: str) -> None:
+        from mysql.connector import errors
+
+        text = sql.replace("/* mydba */", "").strip()
+        self._sent.append(text)
+        self.description = None
+        for bad in self._reject:
+            if text.startswith(bad):
+                raise errors.ProgrammingError(msg="syntax", errno=1064)
+
+    def fetchall(self) -> list[tuple[Any, ...]]:
+        return []
+
+    def close(self) -> None:
+        pass
+
+
+class _RecordingConnection:
+    def __init__(self, reject: set[str] | None = None) -> None:
+        self.sent: list[str] = []
+        self._reject = reject or set()
+
+    def cursor(self, buffered: bool = False) -> _RecordingCursor:
+        return _RecordingCursor(self.sent, self._reject)
+
+
+def _forms(sent: list[str]) -> list[str]:
+    return [s for s in sent if s.startswith("SHOW") and "VARIABLES" not in s]
+
+
+def test_known_version_sends_one_binlog_status_statement() -> None:
+    """A known 8.4 server gets BINARY LOG STATUS only, never MASTER STATUS."""
+    from mydba_tui.server import ServerInfo
+
+    conn = _RecordingConnection()
+    fetch_replication(conn, ServerInfo(version="8.4.10", vendor="oracle"))  # type: ignore[arg-type]
+    forms = _forms(conn.sent)
+    assert forms.count("SHOW BINARY LOG STATUS") == 1
+    assert "SHOW MASTER STATUS" not in forms
+    assert "SHOW SLAVE STATUS" not in forms
+    assert "SHOW REPLICA STATUS" in forms
+
+
+def test_old_version_sends_master_and_slave_forms() -> None:
+    from mydba_tui.server import ServerInfo
+
+    conn = _RecordingConnection()
+    fetch_replication(conn, ServerInfo(version="8.0.21", vendor="oracle"))  # type: ignore[arg-type]
+    forms = _forms(conn.sent)
+    assert "SHOW SLAVE STATUS" in forms
+    assert "SHOW SLAVE HOSTS" in forms
+    assert "SHOW MASTER STATUS" in forms
+    assert "SHOW BINARY LOG STATUS" not in forms
+    assert "SHOW REPLICA STATUS" not in forms
+
+
+def test_known_version_never_retries_on_syntax_error() -> None:
+    """A rejected statement of a known version is not repeated in another form."""
+    from mydba_tui.server import ServerInfo
+
+    conn = _RecordingConnection(reject={"SHOW BINARY LOG STATUS"})
+    fetch_replication(conn, ServerInfo(version="8.4.10", vendor="oracle"))  # type: ignore[arg-type]
+    assert "SHOW MASTER STATUS" not in conn.sent
+
+
+def test_guessed_version_retries_once_in_the_old_form() -> None:
+    """With an unreadable version a syntax error repeats the read once, old form."""
+    conn = _RecordingConnection(reject={"SHOW REPLICA STATUS"})
+    fetch_replication(conn)  # type: ignore[arg-type]
+    forms = _forms(conn.sent)
+    assert forms.count("SHOW REPLICA STATUS") == 1
+    assert forms.count("SHOW SLAVE STATUS") == 1
+
+
+def test_channels_scope_reads_only_the_replica_status() -> None:
+    """The Monitoring tick reads the replica status and nothing else."""
+    conn = _RecordingConnection()
+    fetch_replication(conn, None, None, "channels", variables={})  # type: ignore[arg-type]
+    assert _forms(conn.sent) == ["SHOW REPLICA STATUS"]
+    assert not any("VARIABLES" in s for s in conn.sent)

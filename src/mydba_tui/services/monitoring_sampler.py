@@ -6,9 +6,12 @@ thread, whichever screen is shown, so the Monitoring graphs are already filled
 when the user opens them (ADR-0008). It starts the first time the Monitoring
 screen opens and then runs until disconnect, reconnect, or exit.
 
-One status snapshot per tick feeds every sub-tab (not one query per sub-tab).
-The Locks sub-tab's blocked-session read and the Replication sub-tab's replica
-read are extra queries in the same tick, on the same connection.
+One snapshot per tick feeds every sub-tab (not one query per sub-tab). It is two
+statements: ``SHOW GLOBAL STATUS`` and one combined select that also carries the
+Locks sub-tab's blocked-session summary (``services/monitoring.py``). The
+replica status is read in the same tick only when the server has replica
+channels (``ServerInfo.replica_channels``), so a standalone server, a primary, or
+an Aurora writer or reader sends no replication statement while sampling.
 
 The history lives here (a thread-safe store), not in widgets, because the sampler
 thread must never touch a widget and the widgets may not exist yet. The screen
@@ -31,7 +34,7 @@ from mydba_tui.connection.guard import ConnectionBusyError
 from mydba_tui.logging import log_error
 from mydba_tui.logging.timing import timed
 from mydba_tui.services.errors import DbError, classify
-from mydba_tui.services.monitoring import Snapshot, fetch_snapshot
+from mydba_tui.services.monitoring import Snapshot, TickCapabilities, fetch_snapshot
 from mydba_tui.services.monitoring_specs import HISTORY_SECONDS, VIEW_SPECS
 
 
@@ -305,8 +308,12 @@ class MonitoringSampler:
 
     def _sample_locked(self, connection: ConnectionResult) -> bool:
         raw = connection.connection
+        caps = getattr(connection, "tick_capabilities", None)
+        if not isinstance(caps, TickCapabilities):
+            caps = TickCapabilities()
+            connection.tick_capabilities = caps
         try:
-            snapshot = fetch_snapshot(raw)
+            snapshot = fetch_snapshot(raw, caps)
         except Exception as exc:
             self._failed(exc, "monitoring.snapshot", connection)
             return False
@@ -316,13 +323,18 @@ class MonitoringSampler:
                 self._notify_update()
             return False
 
-        lock_extras = self._lock_extras(raw)
+        lock_extras = (
+            snapshot.lock_extras if snapshot.lock_extras is not None else self._lock_extras(raw)
+        )
         replication: Any = None
         replication_error: DbError | None = None
+        server_info = self._cb.server_info()
         try:
-            from mydba_tui.services.replication import fetch_replication
+            if self._reads_replication(server_info):
+                from mydba_tui.services.replication import fetch_replication
 
-            replication = fetch_replication(raw, self._cb.server_info())
+                # Only what the Monitoring Replication sub-tab shows: the channels.
+                replication = fetch_replication(raw, server_info, scope="channels", variables={})
         except Exception as exc:
             err = classify(exc, "monitoring.replication")
             if err.is_connection_lost:
@@ -334,6 +346,19 @@ class MonitoringSampler:
         self.history.record(snapshot, self._interval, lock_extras, replication, replication_error)
         self._notify_update()
         return True
+
+    @staticmethod
+    def _reads_replication(server_info: Any) -> bool:
+        """True when the tick should read the replica status.
+
+        Only a server with replica channels (``replica_channels`` from detection,
+        refreshed on every connect) is sampled. Unknown (no detection result, or
+        an older ``ServerInfo``) reads it, as before, so no lag graph is lost.
+        """
+        channels = getattr(server_info, "replica_channels", None)
+        if server_info is None or channels is None or channels < 0:
+            return True
+        return bool(channels > 0)
 
     @staticmethod
     def _lock_extras(raw: Any) -> list[tuple[str, str]]:

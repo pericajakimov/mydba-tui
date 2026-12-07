@@ -1,7 +1,8 @@
 """
 Timing helpers for the application log.
 
-``timed`` measures a data load and writes one summary line: ``DEBUG`` for a fast
+``timed`` measures a data load and writes one summary line (with ``statements=N``,
+the number of statements the load sent, counted by ``log_sql``): ``DEBUG`` for a fast
 ``ok`` or ``empty`` load, ``INFO`` when the load is slow, unavailable, or failed.
 No helper here accepts SQL text; callers pass the same *source* name they give
 to ``log_sql`` so ``app.log`` and ``sql.log`` can be matched by source and time.
@@ -13,6 +14,8 @@ import logging
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+
+from mydba_tui.logging.sql_log import statement_count
 
 SLOW_LOAD_MS = 500
 """A load at least this slow is logged at INFO (becomes a setting later)."""
@@ -50,6 +53,7 @@ def log_load(
     ms: float = 0.0,
     result: str = "ok",
     rows: int | None = None,
+    statements: int | None = None,
 ) -> None:
     """Write one load summary line.
 
@@ -62,14 +66,16 @@ def log_load(
     level = logging.DEBUG if quiet else logging.INFO
     if not logger.isEnabledFor(level):
         return
+    suffix = "" if statements is None else f" statements={statements}"
     logger.log(
         level,
-        "load %s source=%s role=%s rows=%s ms=%d",
+        "load %s source=%s role=%s rows=%s ms=%d%s",
         result,
         source,
         role or "-",
         "-" if rows is None else rows,
         round(ms),
+        suffix,
     )
 
 
@@ -89,17 +95,32 @@ def timed(source: str, role: str = "") -> Iterator[LoadTimer]:
         logger.debug("load start source=%s role=%s", source, role or "-")
     timer = LoadTimer()
     started = _clock()
+    first = statement_count()
     try:
         yield timer
     except BaseException as exc:
         # An exception may name its own result (a cancelled load is not an error).
         result = str(getattr(exc, "log_result", "error"))
-        log_load(source, role, (_clock() - started) * 1000, result, timer.rows)
+        log_load(
+            source,
+            role,
+            (_clock() - started) * 1000,
+            result,
+            timer.rows,
+            statement_count() - first,
+        )
         raise
     result = timer.result
     if result == "ok" and timer.rows == 0:
         result = "empty"
-    log_load(source, role, (_clock() - started) * 1000, result, timer.rows)
+    log_load(
+        source,
+        role,
+        (_clock() - started) * 1000,
+        result,
+        timer.rows,
+        statement_count() - first,
+    )
 
 
 @contextmanager
@@ -114,7 +135,13 @@ def worker_span(name: str) -> Iterator[None]:
         return
     logger.debug("worker start name=%s", name)
     started = _clock()
+    first = statement_count()
     try:
         yield
     finally:
-        logger.debug("worker finish name=%s ms=%d", name, round((_clock() - started) * 1000))
+        logger.debug(
+            "worker finish name=%s ms=%d statements=%d",
+            name,
+            round((_clock() - started) * 1000),
+            statement_count() - first,
+        )

@@ -701,6 +701,15 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
     def _execute_statements(self, conn_result: Any, statements: list[tuple[str, bool]]) -> None:
         """Run the split statements sequentially on the user's session."""
         from mydba_tui.logging import log_sql
+        from mydba_tui.workspace.session_state import database_effect
+
+        # The session's database is tracked from the statements that ran, so a
+        # run sends no extra SELECT DATABASE() unless a statement could have
+        # changed it in a way the client cannot tell (docs/16, SQL Round Trips).
+        info = getattr(self.app, "server_info", None)
+        lower_case_names = int(getattr(info, "lower_case_names", 0) or 0)
+        database = str(getattr(self.app, "workspace_database", "") or "")
+        database_known = True
 
         for stmt, vertical in statements:
             stmt = stmt.strip()
@@ -718,6 +727,12 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
 
                 duration = _time.perf_counter() - start
                 log_sql(stmt, duration, "workspace")
+
+                effect = database_effect(stmt, lower_case_names)
+                if effect.kind == "set":
+                    database = effect.database
+                elif effect.kind == "unknown":
+                    database_known = False
 
                 if cursor.description:
                     col_names = [desc[0] for desc in cursor.description]
@@ -773,9 +788,13 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
                 self._report_exec_error(e, stmt, "workspace.execute")
                 self._log_to_session(stmt, f"ERROR: {e}", duration)
 
-        # The database of the user's session may have changed (USE, a procedure
-        # call). Autocomplete runs on the UI connection and follows this value.
-        if not self._batch_lost:
+        # Autocomplete runs on the UI connection and follows this value. Ask the
+        # server only when a statement could have changed it unknowably.
+        if self._batch_lost:
+            return
+        if database_known:
+            self.app.call_from_thread(self._set_workspace_database, database)
+        else:
             self._read_workspace_database(conn_result)
 
     def _read_workspace_database(self, conn_result: Any) -> None:

@@ -489,6 +489,20 @@ Over an SSH tunnel to Aurora (about 330 ms per statement) every statement on the
 
 ---
 
+# MDBA-0030
+
+**Status:** Accepted (2026-12-07)
+
+## Decision
+
+Get the data a screen needs in as few round trips as possible, preferably one. Reads that belong together are combined into one statement (`UNION ALL` of `(kind, name, value)` rows, `SHOW ... WHERE name IN (...)`, subqueries, `GROUP_CONCAT`), with a fallback to separate statements when the server cannot answer the combined one, remembered per connection. Probes that are expected to fail are not used: the statement form is chosen from the server version. Session setup is one statement. The client tracks what it already knows (current database) instead of asking. The multi-statement mode of the connector is not used, because it is a connection-wide flag and the Monitoring connection also runs every Administration load. The number of statements of each load is written to `app.log` (`statements=N`). See `.kiro/specs/remote-connection-speed/` and `docs/16-coding-standards.md` (SQL Round Trips).
+
+## Rationale
+
+Over an SSH tunnel to Aurora every statement costs about 330 ms whatever it does. One Monitoring tick sent 10 statements (3.3 s), connecting sent 20, and each SQL Workspace run sent an extra `SELECT DATABASE()`. The application mostly reads, and a few extra rows in one result cost microseconds, so one larger statement is always cheaper than several small ones on a slow link.
+
+---
+
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

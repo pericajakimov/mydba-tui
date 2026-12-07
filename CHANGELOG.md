@@ -26,6 +26,15 @@ intermediate changes made on the way; that history is in git.
   with its purpose, version, licence, and link, plus licence notes for the 1.0
   executables. The README has a Credits section.
 
+#### Round trips
+
+- Load lines in `app.log` end with `statements=N`, the number of statements the
+  load sent (counted in the SQL log layer; never SQL text).
+- `scripts/probe_round_trips.py`: a read-only probe that times the combined reads
+  and the replication statements on a server through a stored profile.
+- Rule in `docs/16-coding-standards.md` (SQL Round Trips) and MDBA-0030: get the
+  data a screen needs in as few round trips as possible, preferably one.
+
 #### Application log (`app-logging`, MDBA-0028)
 
 - Every `app.log` line carries a run id and the thread name; a start block
@@ -43,6 +52,20 @@ intermediate changes made on the way; that history is in git.
 
 ### Changed
 
+- Fewer round trips on slow links (`remote-connection-speed`, MDBA-0030). Measured
+  on Aurora over an SSH tunnel (about 330 ms per statement):
+  - A Monitoring tick is 2 statements (was 10): `SHOW GLOBAL STATUS` and one
+    combined select; about 0.67 s instead of 3.3 s. Replication is read in the tick
+    only on a server with replica channels.
+  - Server detection at connect is one statement (was 7); the role comes from the
+    configured replica channels and the attached replicas.
+  - The UI and Monitoring session limits are one `SET SESSION` per connection (was 3).
+  - The InnoDB Status tab sends 2 statements (was 4).
+  - The SQL Workspace no longer sends `SELECT DATABASE()` after every run.
+  - Replication statements are chosen by server version: the failing
+    `SHOW BINARY LOG STATUS` before `SHOW MASTER STATUS` on 8.0 is gone.
+  - Every combined read falls back to the separate statements when the server or
+    account cannot run it, and remembers that for the connection.
 - The UI thread no longer sends any statement: expanding tree nodes, opening an object
   (tabs, DDL), sample data, Administration detail dialogs, kills, SQL Workspace
   autocomplete, and the Monitoring sample without a Monitoring connection all read on

@@ -22,7 +22,7 @@ def test_sampler_stop_without_wait_returns_at_once_and_a_late_failure_reports_no
     lost: list[Any] = []
     updates: list[int] = []
 
-    def slow_snapshot(raw: Any) -> Any:
+    def slow_snapshot(raw: Any, caps: Any = None) -> Any:
         in_tick.set()
         gate.wait(3)
         raise me.OperationalError(msg="Lost connection", errno=2013)  # the old one was closed

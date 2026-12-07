@@ -198,7 +198,25 @@ def _routes(**overrides: Any) -> dict[str, Any]:
         "SHOW ENGINE INNODB STATUS": (["Type", "Name", "Status"], [("InnoDB", "", STATUS_80)]),
     }
     routes.update(overrides)
-    return routes
+    return {"hll_count": _combined_route(routes), **routes}
+
+
+def _combined_route(routes: dict[str, Any]) -> Any:
+    """The combined counters select, built from the separate routes.
+
+    It fails when any of its parts fails (the service then reads the parts one by
+    one, so each keeps its own error), like the server does.
+    """
+    parts = [routes["trx_rseg_history_len"], routes["lock_deadlocks"]]
+    parts.append(routes["information_schema.innodb_trx"])
+    for part in parts:
+        if isinstance(part, Exception):
+            return part
+    hll_rows, dl_rows, trx_rows = (p[1] for p in parts)
+    hll = hll_rows[0][0] if hll_rows else None
+    deadlocks = dl_rows[0][0] if dl_rows else None
+    cols = ["hll_count", "deadlock_count", *_TRX_COLS]
+    return (cols, [(hll, deadlocks, *trx_rows[0])])
 
 
 def test_fetch_all_sources_ok() -> None:
@@ -260,6 +278,7 @@ def test_fetch_no_transactions() -> None:
 
 def test_fetch_each_source_fails_independently() -> None:
     routes = {
+        "hll_count": _Boom("combined"),
         "trx_rseg_history_len": _Boom("a"),
         "lock_deadlocks": _Boom("b"),
         "information_schema.innodb_trx": _Boom("c"),
@@ -320,3 +339,34 @@ def test_fetch_connection_lost_is_raised_not_hidden() -> None:
     routes = _routes(**{"information_schema.innodb_trx": _Boom("Lost connection", 2013)})
     with pytest.raises(me.DatabaseError):
         fetch_innodb_status(_FakeConnection(routes))  # type: ignore[arg-type]
+
+
+# --- Round trips (remote-connection-speed) ---
+
+
+def test_fetch_sends_two_statements_when_the_counters_select_works() -> None:
+    conn = _FakeConnection(_routes())
+    fetch_innodb_status(conn)  # type: ignore[arg-type]
+    assert len(conn.executed) == 2
+    assert "hll_count" in conn.executed[0]
+    assert "SHOW ENGINE INNODB STATUS" in conn.executed[1]
+
+
+def test_fallback_reads_each_part_and_is_remembered_for_the_connection() -> None:
+    denied = _Boom(
+        "Access denied; you need (at least one of) the PROCESS privilege(s) for this operation",
+        1227,
+    )
+    routes = _routes(**{"information_schema.innodb_trx": denied})
+
+    class _WeakConnection(_FakeConnection):
+        pass
+
+    conn = _WeakConnection(routes)
+    first = fetch_innodb_status(conn)  # type: ignore[arg-type]
+    assert first.history_list.length == 12345
+    assert first.transactions.error == "requires the PROCESS privilege"
+    sent_first = len(conn.executed)
+    assert sent_first == 5  # failed counters select, then the four separate reads
+    fetch_innodb_status(conn)  # type: ignore[arg-type]
+    assert len(conn.executed) - sent_first == 4  # no second try on this connection

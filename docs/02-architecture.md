@@ -365,7 +365,14 @@ Workspace connection behind the guard.
   A multi-statement read calls `checkpoint()` between statements, so choosing something
   else stops the old read at its next statement. The screen shows "Loading…" (or what
   it already has) until the data arrives.
-- Server detection at connect runs on the connect worker (`open_and_detect`).
+- Server detection at connect runs on the connect worker (`open_and_detect`), in one
+  statement (`sql/server/detection.sql`): identifying variables, session facts, the
+  number of replica channels, and the hosts of attached replicas (binlog dump
+  threads); separate statements when `performance_schema` cannot answer.
+- **Fewest round trips (MDBA-0030).** Reads that belong together are one statement
+  with a fallback remembered per connection; replication statements are chosen by
+  server version; the UI and Monitoring session limits are one `SET SESSION`. Each
+  load line in `app.log` ends with `statements=N`, counted in `log_sql`.
 - Replacing or closing connections never waits on the UI thread: the sampler and
   supervisor are only signalled, and a `mydba-retire` thread joins them and closes the
   old set (on a worker, `close` waits for each guard, so nothing closes under a running

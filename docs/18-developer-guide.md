@@ -186,6 +186,14 @@ Fast → Complex
 
 Optimize only after measuring.
 
+On a remote server the cost of an action is the number of statements it sends one after another (`docs/16-coding-standards.md`, SQL Round Trips). `app.log` shows `statements=N` on every load line. To measure a server, run the read-only probe (it changes nothing):
+
+```
+.venv/bin/python scripts/probe_round_trips.py PROFILE_NAME
+```
+
+A profile is one endpoint, so run it once for the writer and once for a reader. The output has no password and can be pasted into an issue or a spec.
+
 ---
 
 # Dependencies

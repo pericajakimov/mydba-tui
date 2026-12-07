@@ -4,7 +4,7 @@
 > Keep it short and current. Update it whenever a spec starts, finishes, or a
 > decision is made.
 
-Last reviewed: 2026-12-06
+Last reviewed: 2026-12-07
 
 ---
 
@@ -28,7 +28,7 @@ Milestone 8 (Polish) is partly done. The plan to 1.0 is in `ROADMAP.md`
 
 ## Health Snapshot
 
-- `pytest`: 689 passed after `connection-model` (2026-12-06).
+- `pytest`: 883 passed after `remote-connection-speed` (2026-12-07).
 - Version `0.8.0` in `pyproject.toml` and `src/mydba_tui/__init__.py`. The git
   tag `v0.8.0` is created by the user when committing the release.
 - Release 0.8.0 contents are in `CHANGELOG.md`; new work goes under
@@ -62,13 +62,14 @@ order. Each becomes its own spec in `.kiro/specs/<name>/`. Items marked
 | 1 | `app-logging` (user note) | Proper `app.log`: log in more detail what the app is working on (connections, screen changes, data loads, timings, errors). First, because it helps diagnose item 2 | `docs/12-security.md`, `docs/16-coding-standards.md` | M |
 | 2 | `workspace-exit-speed` (user note) | Going back to the Object Browser freezes the UI (the dependency graph and schema list are loaded on the UI thread on every resume: 0.4 s locally, 3.3 s over an SSH tunnel to Aurora); Administration opens 15 loads at once. Evidence from `app-logging` runs. Requirements drafted 2026-12-06 | `docs/06-object-browser.md`, `.kiro/specs/workspace-exit-speed/` | S-M |
 | 2a | `ui-thread-free` | The UI thread never sends a query; workers prepare the data, screens show loading or not-available states, a detector in `app.log` finds violations. Requirements drafted 2026-12-06 | `docs/02-architecture.md`, `.kiro/specs/ui-thread-free/` | M-L |
-| 2b | `remote-connection-speed` | Fewer round trips on slow links: combined Monitoring reads (one or two statements per tick instead of about 10), replication sampled only on replicas with version-based commands (no failing probes), one-statement session setup, no extra `SELECT DATABASE()` per run, `statements=N` in the log. Requirements drafted 2026-12-06 | `docs/10-monitoring.md`, `.kiro/specs/remote-connection-speed/` | M |
+| 2b | `remote-connection-speed` **Done 2026-12-07** | Fewer round trips on slow links: combined Monitoring reads (one or two statements per tick instead of about 10), replication sampled only on replicas with version-based commands (no failing probes), one-statement session setup, no extra `SELECT DATABASE()` per run, `statements=N` in the log. Requirements drafted 2026-12-06 | `docs/10-monitoring.md`, `.kiro/specs/remote-connection-speed/` | M |
 | 3 | `keymap-review` (user note, merges old `terminal-compatible-keybindings`) | One review and one coherent plan for all key bindings in the SQL Workspace and the whole app. Keys must work in any terminal, without a list of supported terminals; some `Ctrl+Shift+` combinations (reconnect, format, export, save log) are not delivered by every terminal. The Workspace key set has grown messy (many `Ctrl+`, `Ctrl+Shift+`, and function keys with no clear scheme). Do it as one keymap, not key by key. Decide this before item 4 adds keys | `docs/04-navigation.md`, `docs/08-sql-workspace.md` | M |
 | 4 | `sql-editor-editing` (user note) | Standard editing in the SQL editor: undo, redo, cut, copy, paste, select all, and the like. Also a full-screen editor (no results) and a full-screen results view (no editor) | `docs/08-sql-workspace.md` | M |
 | 5 | `sql-copy` (user note) | Every window that shows SQL (DDL viewer, Process List, Performance, Transactions, and so on) can copy it to the clipboard: a button, or selecting part of it | `docs/09-rendering.md` | S |
 | 6 | `sql-comments-and-hints` (user note) | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; the highlighter and the DDL view must show them differently (example: the partitions part of a DDL) | `docs/09-rendering.md`, `docs/08-sql-workspace.md` | S-M |
 | 7 | `profile-order` (user note) | Connection profile environments in the order DEV, QA, Stage, Prod (the reverse of today). Check the current order and whether it is a sort rule or a config setting when specifying | `docs/05-connection-manager.md` | S |
 | 8 | `grid-alignment` | All numbers in all grids (Administration, Performance, results) right-aligned; today most are left-aligned. One pass over the table renderers and the `DataTable` columns | `docs/09-rendering.md`, `docs/03-ui-principles.md` | S |
+| 2c | `ssh-tunnel-stall` (found 2026-12-07) | In 2 of 5 runs of `scripts/probe_round_trips.py` over the SSH tunnel to Aurora the connection stalled for minutes: every thread idle, the client waiting for a reply. Not reproduced in 3 later runs. Suspect the forwarder loop in `connection/tunnel.py` (select on socket and paramiko channel, 4096-byte reads). Reproduce, then fix | `docs/05-connection-manager.md`, `.kiro/specs/remote-connection-speed/design.md` 11.1 | S-M |
 | 8a | `monitoring-graph-render` (user note, 2026-12-07) | Each Monitoring sub tab is slow to show its real graphs: after selecting a tab the user waits a few seconds. On opening, the graphs are small and sit in the top left corner; after a few seconds they go to full scale. Find the cause (first layout and size of the plot widgets, or data loading before the first draw), measure with `app.log`, and make the graphs appear at full size at once | `docs/10-monitoring.md`, `docs/09-rendering.md` | S-M |
 
 ## 0.10.0: Insight
@@ -114,14 +115,14 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-`remote-connection-speed` (0.9.0, backlog item 2b): requirements drafted and
-decisions recorded 2026-12-06 in `.kiro/specs/remote-connection-speed/`; `design.md` is
-next. It needs round-trip numbers from the Aurora run (the user will run it on request).
+None. Next in the 0.9.0 backlog: `ssh-tunnel-stall` (2c, found during this spec) or
+`keymap-review` (3).
 
 # Completed Specs
 
 | Spec | Finished | Notes |
 |---|---|---|
+| `remote-connection-speed` | 2026-12-07 | Fewer round trips on slow links. On Aurora over SSH: Monitoring tick 10 statements and 3.3 s to 2 and 0.67 s (`SHOW GLOBAL STATUS` plus one select; replication only with replica channels), detection 7 to 1, session setup 3 to 1 per connection, InnoDB Status 4 to 2, no `SELECT DATABASE()` per Workspace run, version-based replication statements, `statements=N` in `app.log`, `scripts/probe_round_trips.py`. Fallbacks remembered per connection. `.kiro/specs/remote-connection-speed/`. MDBA-0030 and the SQL Round Trips rule. 883 tests. |
 | `ui-thread-free` | 2026-12-07 | The UI thread never sends a statement: node expansion, object tabs and DDL, sample data, Administration details and kills, autocomplete, and the Monitoring fallback read on workers (`BackgroundLoad`, `use="ui"`); a `Query on UI thread` detector in `app.log`; sampler stop and connection close on a retire thread. `.kiro/specs/ui-thread-free/`. ADR MDBA-0029. 779 tests. |
 | `workspace-exit-speed` | 2026-12-06 | Returning to the Object Browser no longer freezes the UI (3.3 s to 31-81 ms on Aurora over SSH): schema list merged and dependency graph built in the background (`ui/background.py`), server detection moved to the connect worker, Administration loads only the shown tab. `.kiro/specs/workspace-exit-speed/`. 750 tests. |
 | `app-logging` | 2026-12-06 | `app.log` with run id, thread, redaction, start and stop lines, `--log-level`, load and action timing, screen navigation timing, UI-thread stall watchdog; `.kiro/specs/app-logging/`. MDBA-0028. Checked on a local server and on Aurora over an SSH tunnel; the findings started `workspace-exit-speed` and `remote-connection-speed`. 725 tests. |
@@ -166,4 +167,5 @@ Record questions here instead of in chat. Answer them by editing this file.
 | 2026-12-06 | `connection-model` design review: cancel is `F9` only (`Ctrl+C` stays copy); Monitoring samples in the background after the first open; the Monitoring connection also runs all Administration data loading; manual reconnect always drops and reopens all three connections; tool limits are documented only. ADR-0008 and MDBA-0027 added as Proposed. |
 | 2026-11-29 | License is MIT (MDBA-0025). Distribution will be a self-contained single-file executable for Linux and macOS, built when 1.0 is ready to ship. README screenshots (PNG) and demo GIFs are added after the product is stable. |
 | 2026-12-07 | Keep Paramiko (LGPL-2.1) for SSH tunnels; the licence conditions for the 1.0 executables are in `docs/22-credits-and-libraries.md` and are handled in `release-1-0-readiness`. Dolphie and Harlequin are credited as visual inspiration only. Backlog added: `monitoring-graph-render`, `credits-and-libraries` (done), `full-code-review` (last before 1.0 readiness). |
+| 2026-12-07 | Rule (MDBA-0030, `docs/16-coding-standards.md` SQL Round Trips): get the data a screen needs in as few round trips as possible, preferably one; combined reads with a fallback; no multi-statement mode. |
 | 2026-12-06 | Cut `0.8.0` now (the roadmap's old 0.9 label was not reached). One roadmap file only: `docs/17-roadmap.md` merged into `ROADMAP.md`. Path to 1.0 is 0.9.0 Daily Use, 0.10.0 Insight, 0.11.0 Configuration and Performance, 0.12.0 Workflow. `terminal-compatible-keybindings` merged into `keymap-review`. |

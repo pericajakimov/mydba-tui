@@ -268,6 +268,12 @@ counters are read in one batched query and only on a cluster node. Every query
 is best-effort, tagged, and written to the SQL log; a missing privilege or
 unsupported feature yields empty data rather than an error.
 
+The statement forms come from the server version, and only that one form is
+sent (never a form that is expected to fail): `SHOW REPLICA STATUS` and
+`SHOW REPLICAS` from MySQL 8.0.22 (`SHOW SLAVE STATUS` and `SHOW SLAVE HOSTS`
+before, and on MariaDB), `SHOW BINARY LOG STATUS` from 8.2.0 (`SHOW MASTER
+STATUS` before, on Aurora MySQL 3, and on MariaDB).
+
 ## Live updates
 
 Like the other operational tabs, Replication loads once when opened and does
@@ -549,8 +555,12 @@ The InnoDB Status section provides a concise operational summary rather than the
 complete `SHOW ENGINE INNODB STATUS` output. It is a read-only, non-tabular
 cockpit placed after the Metadata Locks tab.
 
-It shows three things, each read independently so a failure in one does not
-hide the others:
+It shows three things, each with its own message when it cannot be read. The
+history list length, the deadlock counter, and the transaction summary are one
+select (`sql/admin/innodb_status_counters.sql`), and `SHOW ENGINE INNODB STATUS`
+is the second statement. Without the PROCESS privilege the select fails, each
+part is then read on its own (so the messages stay the same), and the select is
+not tried again on that connection.
 
 - **History List Length** (purge lag). Read from
   `information_schema.innodb_metrics` (`trx_rseg_history_len`); when that

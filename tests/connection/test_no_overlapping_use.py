@@ -77,7 +77,7 @@ def test_three_connections_under_load_never_overlap() -> None:
     ui, u_raw = _conn(ConnectionRole.UI)
     monitoring, m_raw = _conn(ConnectionRole.MONITORING)
 
-    def fake_snapshot(raw: Any) -> Snapshot:
+    def fake_snapshot(raw: Any, caps: Any = None) -> Snapshot:
         raw.cursor().execute("SHOW GLOBAL STATUS")
         return Snapshot(status={"queries": 1.0}, taken_at=time.perf_counter())
 

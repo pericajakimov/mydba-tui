@@ -331,6 +331,7 @@ def test_cancel_skips_the_rest_of_the_batch() -> None:
     ws._remove_status = lambda: None  # type: ignore[attr-defined]
     ws._log_to_session = lambda *a: None  # type: ignore[attr-defined]
     ws._read_workspace_database = lambda conn: None  # type: ignore[attr-defined]
+    ws._set_workspace_database = lambda db: None  # type: ignore[attr-defined]
     executed: list[str] = []
 
     def append_info(stmt: str, summary: str, duration: float) -> None:
@@ -491,3 +492,65 @@ def test_leaving_during_a_run_explains_it_once_and_finish_toast_is_sticky() -> N
             assert not done[0].has_expired
 
     asyncio.run(go())
+
+
+# --- No SELECT DATABASE() per run (remote-connection-speed) ---
+
+
+def _tracking_workspace(lower_case_names: int = 0) -> tuple[Any, list[str], list[str]]:
+    ws = _RunWorkspace()
+    ws.app.server_info = SimpleNamespace(lower_case_names=lower_case_names)  # type: ignore[attr-defined]
+    ws._results_store = []  # type: ignore[attr-defined]
+    ws._row_limit_idx = 2  # type: ignore[attr-defined]
+    ws._update_status = lambda *a: None  # type: ignore[attr-defined]
+    ws._remove_status = lambda: None  # type: ignore[attr-defined]
+    ws._log_to_session = lambda *a: None  # type: ignore[attr-defined]
+    ws._append_info = lambda *a: None  # type: ignore[attr-defined]
+    ws._set_workspace_database = lambda db: WorkspaceScreen._set_workspace_database(ws, db)  # type: ignore[arg-type,attr-defined]
+    reads: list[str] = []
+    ws._read_workspace_database = lambda conn: reads.append("read")  # type: ignore[attr-defined]
+    sent: list[str] = []
+    cursor = MagicMock(description=None, rowcount=0)
+    cursor.execute.side_effect = lambda sql: sent.append(sql)
+    ws.conn = SimpleNamespace(connection=SimpleNamespace(cursor=lambda **kw: cursor))  # type: ignore[attr-defined]
+    return ws, sent, reads
+
+
+def _run(ws: Any, *statements: str) -> None:
+    WorkspaceScreen._execute_statements(ws, ws.conn, [(s, False) for s in statements])  # type: ignore[arg-type]
+
+
+def test_plain_statements_send_no_select_database() -> None:
+    ws, sent, reads = _tracking_workspace()
+    ws.app.workspace_database = "shop"
+    _run(ws, "SELECT 1", "UPDATE t SET a = 1", "CALL p()")
+    assert reads == [] and not any("DATABASE()" in s for s in sent)
+    assert ws.app.workspace_database == "shop" and ws.app.invalidated == 0
+
+
+def test_use_sets_the_database_without_asking() -> None:
+    ws, sent, reads = _tracking_workspace()
+    _run(ws, "USE `Shop`", "SELECT 1")
+    assert reads == []
+    assert ws.app.workspace_database == "Shop" and ws.app.invalidated == 1
+
+
+def test_use_is_lowercased_when_the_server_stores_lower_case() -> None:
+    ws, _, reads = _tracking_workspace(lower_case_names=1)
+    _run(ws, "USE Shop")
+    assert reads == [] and ws.app.workspace_database == "shop"
+
+
+def test_unknown_statement_reads_the_database_once_per_batch() -> None:
+    ws, _, reads = _tracking_workspace()
+    _run(ws, "DROP DATABASE shop", "SELECT 1", "FOOBAR x")
+    assert reads == ["read"]
+
+
+def test_a_failed_use_changes_nothing() -> None:
+    ws, _, reads = _tracking_workspace()
+    ws.app.workspace_database = "shop"
+    ws._report_exec_error = lambda *a: None  # type: ignore[attr-defined]
+    ws.conn.connection.cursor().execute.side_effect = RuntimeError("Unknown database")
+    _run(ws, "USE nope")
+    assert reads == [] and ws.app.workspace_database == "shop"

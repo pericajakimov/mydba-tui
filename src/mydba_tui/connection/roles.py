@@ -62,9 +62,10 @@ LIMITED_ROLES = frozenset({ConnectionRole.UI, ConnectionRole.MONITORING})
 def apply_tool_limits(connection: Any, role: ConnectionRole) -> list[str]:
     """Set the fixed tool limits on a connection.
 
-    One ``SET SESSION`` per variable, so a server that lacks one (for example
-    ``max_execution_time`` on MariaDB, error 1193) does not lose the others.
-    Failed variables are logged once and skipped.
+    One ``SET SESSION a = .., b = .., c = ..`` (one round trip). If the server
+    rejects it (for example ``max_execution_time`` on MariaDB, error 1193), the
+    variables are set one by one, so a server that lacks one does not lose the
+    others. Failed variables are logged once and skipped.
 
     Args:
         connection: The raw driver connection.
@@ -73,17 +74,13 @@ def apply_tool_limits(connection: Any, role: ConnectionRole) -> list[str]:
     Returns:
         The names of the variables that could not be set.
     """
+    combined = ", ".join(f"{name} = {int(value)}" for name, value in TOOL_LIMITS)
+    if _set_session(connection, role, combined) is None:
+        return []
     failed: list[str] = []
     for name, value in TOOL_LIMITS:
-        sql = tag_sql(f"SET SESSION {name} = {int(value)}")
-        start = time.perf_counter()
-        try:
-            cursor = connection.cursor()
-            try:
-                cursor.execute(sql)
-            finally:
-                cursor.close()
-        except Exception as exc:
+        exc = _set_session(connection, role, f"{name} = {int(value)}")
+        if exc is not None:
             failed.append(name)
             log_event(
                 "Tool limit not applied: role=%s variable=%s error=%s",
@@ -91,5 +88,21 @@ def apply_tool_limits(connection: Any, role: ConnectionRole) -> list[str]:
                 name,
                 type(exc).__name__,
             )
-        log_sql(sql, time.perf_counter() - start, f"{role.value}.setup")
     return failed
+
+
+def _set_session(connection: Any, role: ConnectionRole, assignments: str) -> Exception | None:
+    """Send one ``SET SESSION``; return the error, or None when it worked."""
+    sql = tag_sql(f"SET SESSION {assignments}")
+    start = time.perf_counter()
+    error: Exception | None = None
+    try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(sql)
+        finally:
+            cursor.close()
+    except Exception as exc:
+        error = exc
+    log_sql(sql, time.perf_counter() - start, f"{role.value}.setup")
+    return error

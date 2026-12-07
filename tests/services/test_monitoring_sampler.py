@@ -28,7 +28,7 @@ class Env:
         self.calls = 0
         self.n = 0
 
-    def fetch_snapshot(self, raw: Any) -> Snapshot:
+    def fetch_snapshot(self, raw: Any, caps: Any = None) -> Snapshot:
         self.calls += 1
         self.n += 1
         if self.snapshots:
@@ -196,3 +196,72 @@ def test_interval_change_wakes_the_wait() -> None:
         sampler.set_interval(0.02)
         assert _wait_for(lambda: sampler.history.view().samples >= 3)
         sampler.stop()
+
+
+# --- Replication only on a replica (remote-connection-speed) ---
+
+
+def _sample_with(server_info: Any) -> MagicMock:
+    sampler = MonitoringSampler(server_info=lambda: server_info)
+    with Env():
+        with patch("mydba_tui.services.replication.fetch_replication") as fetch:
+            fetch.return_value = MagicMock(channels=[])
+            assert sampler.sample_once(_conn())
+    return fetch
+
+
+def test_no_replication_read_without_replica_channels() -> None:
+    from mydba_tui.server import ServerInfo
+
+    for role in ("", "primary", "writer", "reader"):
+        info = ServerInfo(role=role, replica_channels=0, replica_hosts=("10.0.0.5",))
+        assert _sample_with(info).call_count == 0, role
+
+
+def test_replica_reads_only_the_channels() -> None:
+    from mydba_tui.server import ServerInfo
+
+    info = ServerInfo(role="replica", version="8.4.10", replica_channels=1)
+    fetch = _sample_with(info)
+    assert fetch.call_count == 1
+    assert fetch.call_args.kwargs["scope"] == "channels"
+
+
+def test_aurora_binlog_replica_is_sampled() -> None:
+    from mydba_tui.server import ServerInfo
+
+    info = ServerInfo(role="writer", aurora_version="3.12.0", replica_channels=1)
+    assert _sample_with(info).call_count == 1
+
+
+def test_snapshot_lock_extras_are_used_without_another_read() -> None:
+    sampler = MonitoringSampler()
+    snap = _snap(100.0, 1.0)
+    snap.lock_extras = [("Blocked sessions", "3"), ("Longest wait", "9s")]
+    with Env([snap]):
+        with patch("mydba_tui.services.locks.fetch_lock_waits") as waits:
+            assert sampler.sample_once(_conn())
+    assert waits.call_count == 0
+    assert sampler.history.view().lock_extras == snap.lock_extras
+
+
+def test_capabilities_are_kept_on_the_connection() -> None:
+    from mydba_tui.services.monitoring import TickCapabilities
+
+    seen: list[Any] = []
+    conn = _conn()
+
+    def fake(raw: Any, caps: Any = None) -> Snapshot:
+        seen.append(caps)
+        return _snap(1.0, float(len(seen)))
+
+    with Env():
+        with patch("mydba_tui.services.monitoring_sampler.fetch_snapshot", fake):
+            sampler = MonitoringSampler()
+            sampler.sample_once(conn)
+            sampler.sample_once(conn)
+    assert isinstance(seen[0], TickCapabilities) and seen[0] is seen[1]
+    assert conn.tick_capabilities is seen[0]
+    assert (
+        ConnectionResult(MagicMock(), None, ConnectionRole.MONITORING, 1).tick_capabilities is None
+    )

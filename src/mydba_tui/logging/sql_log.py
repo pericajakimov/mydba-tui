@@ -11,6 +11,7 @@ It exists for transparency, debugging, and query optimization.
 
 import logging
 import re
+import threading
 import traceback
 from collections.abc import Callable
 from datetime import datetime
@@ -60,6 +61,21 @@ def collapse_sql(sql: str) -> str:
     return _WHITESPACE_PATTERN.sub(" ", cleaned).strip()
 
 
+_statements = threading.local()
+"""Per-thread count of statements written to the SQL log (one per round trip)."""
+
+
+def statement_count() -> int:
+    """Statements logged so far on the calling thread.
+
+    ``log_sql`` is called once for every statement that reaches the server, so
+    the difference between two readings on the same thread is the number of
+    round trips in between. ``timed`` and ``worker_span`` use it to write
+    ``statements=N`` to ``app.log``. It is only a number, never SQL text.
+    """
+    return int(getattr(_statements, "count", 0))
+
+
 ui_thread_query_hook: list[Callable[[str], None]] = []
 """Test hooks, called with the source name of a statement sent on the UI thread."""
 
@@ -103,6 +119,7 @@ def log_sql(sql: str, duration_seconds: float, source: str) -> None:
     """
     from mydba_tui.connection.guard import _on_ui_thread, last_used_role
 
+    _statements.count = statement_count() + 1
     if _on_ui_thread():
         _report_ui_thread_query(source, duration_seconds)
 

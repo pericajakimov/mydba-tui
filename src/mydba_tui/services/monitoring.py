@@ -7,6 +7,13 @@ cheap ``SHOW GLOBAL STATUS`` snapshot plus a few global variables; rates
 (queries/sec, bytes/sec, ...) are computed as the delta between two snapshots
 divided by the elapsed wall-clock time.
 
+A tick is two statements (``docs/16-coding-standards.md``, SQL Round Trips):
+``SHOW GLOBAL STATUS`` and one combined select (``sql/monitoring/tick.sql``) for
+the variables, the history list length, and the lock-wait summary. When the
+server cannot answer the combined select (no ``performance_schema`` or ``sys``,
+no privilege) the tick falls back to the separate statements and remembers that
+for the connection (:class:`TickCapabilities`).
+
 All SQL is tagged and written to the SQL log. Snapshots degrade gracefully: if
 the status counters cannot be read the snapshot is marked unavailable and
 carries the classified error. A lost connection is always raised so the screen
@@ -23,7 +30,7 @@ from mysql.connector import errors as mysql_errors
 
 from mydba_tui.logging import log_sql
 from mydba_tui.services.errors import DbError, classify
-from mydba_tui.services.sql_loader import tag_sql
+from mydba_tui.services.sql_loader import load_sql, tag_sql
 
 if TYPE_CHECKING:
     from mysql.connector.abstracts import MySQLConnectionAbstract
@@ -62,6 +69,9 @@ class Snapshot:
     error: DbError | None = None
     # InnoDB purge lag (trx_rseg_history_len); -1 when it couldn't be read.
     history_list_length: int = -1
+    # Blocked-session count and longest wait, read in the same tick; None when the
+    # snapshot did not read them (the caller then reads them itself).
+    lock_extras: list[tuple[str, str]] | None = None
 
     def gauge(self, name: str) -> float:
         """Return a status counter's current absolute value (0.0 if absent)."""
@@ -85,17 +95,154 @@ _MONITOR_VARIABLES = (
 )
 
 
-def fetch_snapshot(connection: Connection) -> Snapshot:
-    """Capture global status + a few variables in one cheap pass.
+# Errors that mean "this server or account cannot run the combined select" (a
+# missing table or view, no privilege): the combined read is not tried again on
+# this connection. Anything else (a timeout, a lock wait) is retried next tick.
+_STRUCTURAL_ERRNOS = frozenset({1044, 1142, 1143, 1146, 1227, 1286, 1356})
 
-    Returns an unavailable snapshot (with its error) if the status counters
-    cannot be read; raises on a lost connection.
+# The reduced reader refreshes the (rarely changing) variables this often.
+VARIABLES_REFRESH_TICKS = 60
+
+
+@dataclass(slots=True)
+class TickCapabilities:
+    """What one connection can do for the tick, learned once (reset on reconnect).
+
+    Attributes:
+        combined: ``unknown`` (try it), ``ok``, or ``unsupported``.
+        reason: Why ``unsupported`` (an error number or text, never SQL).
+        variables: Variables cached by the reduced reader.
+        ticks_since_variables: Reduced ticks since ``variables`` were read.
+    """
+
+    combined: str = "unknown"
+    reason: str = ""
+    variables: dict[str, str] | None = None
+    ticks_since_variables: int = 0
+
+
+def _tick_sql() -> str:
+    """The combined tick select with the fixed variable names filled in."""
+    names = ", ".join(f"'{n}'" for n in _MONITOR_VARIABLES)
+    return load_sql("monitoring/tick.sql").replace("{variables}", names)
+
+
+def _lock_extras_from(waits: int, longest: int) -> list[tuple[str, str]]:
+    """The Locks tab summary, the same text as the separate read gives."""
+    if waits <= 0:
+        return [("Blocked sessions", "0")]
+    return [("Blocked sessions", str(waits)), ("Longest wait", f"{longest}s")]
+
+
+def _fetch_combined(
+    connection: Connection,
+) -> tuple[dict[str, str], int, list[tuple[str, str]]]:
+    """Run the combined select: variables, history list length, lock extras.
+
+    Raises:
+        mysql.connector.errors.Error: Any failure (the caller decides).
+    """
+    sql = _tick_sql()
+    start = time.perf_counter()
+    cursor = connection.cursor(buffered=True)
+    try:
+        cursor.execute(sql)
+        rows: list[Any] = list(cursor.fetchall())
+    finally:
+        log_sql(sql, time.perf_counter() - start, "monitoring.tick_select")
+        cursor.close()
+    variables: dict[str, str] = {}
+    history = -1
+    waits = 0
+    longest = 0
+    for row in rows:
+        kind, name, value = (list(row) + [None, None, None])[:3]
+        kind = "" if kind is None else str(kind)
+        name = "" if name is None else str(name)
+        if kind == "v":
+            variables[name.lower()] = "" if value is None else str(value)
+        elif kind == "m" and value is not None:
+            history = int(_to_float(value))
+        elif kind == "l" and name == "waits":
+            waits = int(_to_float(value))
+        elif kind == "l" and name == "longest":
+            longest = int(_to_float(value))
+    return variables, history, _lock_extras_from(waits, longest)
+
+
+def _fetch_lock_extras_separately(connection: Connection) -> list[tuple[str, str]]:
+    """Lock summary from the Locks tab query (reduced reader), best effort."""
+    from mydba_tui.services.locks import fetch_lock_waits
+
+    try:
+        waits = fetch_lock_waits(connection)
+    except mysql_errors.Error as exc:
+        _raise_if_lost(exc, "monitoring.locks")
+        return []
+    if not waits:
+        return [("Blocked sessions", "0")]
+    longest = max(w.wait_age_secs for w in waits)
+    return [("Blocked sessions", str(len(waits))), ("Longest wait", f"{longest}s")]
+
+
+def _read_rest(
+    connection: Connection, caps: TickCapabilities
+) -> tuple[dict[str, str], int, list[tuple[str, str]]]:
+    """Variables, history length and lock extras: combined if possible, else reduced."""
+    if caps.combined != "unsupported":
+        try:
+            result = _fetch_combined(connection)
+            caps.combined = "ok"
+            return result
+        except mysql_errors.Error as exc:
+            err = classify(exc, "monitoring.tick_select")
+            if err.is_connection_lost:
+                raise
+            errno = getattr(exc, "errno", None)
+            if errno in _STRUCTURAL_ERRNOS:
+                caps.combined = "unsupported"
+                caps.reason = f"errno={errno}"
+                from mydba_tui.logging import log_event
+
+                log_event(
+                    "Combined monitoring read not available: reason=%s; "
+                    "using separate statements on this connection",
+                    caps.reason,
+                )
+            # Otherwise (timeout, lock wait): separate reads this tick, combined next.
+    return _read_reduced(connection, caps)
+
+
+def _read_reduced(
+    connection: Connection, caps: TickCapabilities
+) -> tuple[dict[str, str], int, list[tuple[str, str]]]:
+    """The fallback: separate statements, with the variables cached."""
+    if caps.variables is None or caps.ticks_since_variables >= VARIABLES_REFRESH_TICKS:
+        caps.variables = _fetch_variables(connection)
+        caps.ticks_since_variables = 0
+    else:
+        caps.ticks_since_variables += 1
+    history = _fetch_history_list_length(connection)
+    extras = _fetch_lock_extras_separately(connection)
+    return dict(caps.variables), history, extras
+
+
+def fetch_snapshot(connection: Connection, caps: TickCapabilities | None = None) -> Snapshot:
+    """Capture one Monitoring tick: status counters, variables, history, locks.
+
+    Two statements when the server can answer the combined select (the normal
+    case, checked on Aurora); three in the fallback. Returns an unavailable
+    snapshot (with its error) if the status counters cannot be read; raises on a
+    lost connection.
 
     Args:
         connection: Active MySQL connection.
+        caps: What this connection can do (kept by the caller per connection);
+            a fresh object when omitted.
 
     Returns:
-        A Snapshot with status counters, selected variables, and a timestamp.
+        A Snapshot with status counters, selected variables, the history list
+        length, the lock-wait summary, and a timestamp.
 
     Raises:
         mysql.connector.errors.Error: If the connection is lost.
@@ -107,12 +254,14 @@ def fetch_snapshot(connection: Connection) -> Snapshot:
         if err.is_connection_lost:
             raise
         return Snapshot(available=False, error=err, taken_at=time.perf_counter())
-    variables = _fetch_variables(connection)
+    taken_at = time.perf_counter()
+    variables, history, extras = _read_rest(connection, caps or TickCapabilities())
     return Snapshot(
         status=status,
         variables=variables,
-        taken_at=time.perf_counter(),
-        history_list_length=_fetch_history_list_length(connection),
+        taken_at=taken_at,
+        history_list_length=history,
+        lock_extras=extras,
     )
 
 

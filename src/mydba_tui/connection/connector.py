@@ -67,6 +67,10 @@ class ConnectionResult:
             GuardedConnection(connection, self.guard),
         )
         self.tunnel = tunnel
+        # What this connection can do for combined reads, learned on first use
+        # (services.monitoring.TickCapabilities). A reconnect makes a new result,
+        # so the knowledge is never carried to another server or session.
+        self.tick_capabilities: Any = None
 
     def is_busy(self) -> bool:
         """True while another thread (a running SQL Workspace statement) holds the connection."""

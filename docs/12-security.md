@@ -197,6 +197,8 @@ The application should not impose additional authentication restrictions beyond 
 
 The application operates entirely within the permissions granted to the authenticated MySQL account.
 
+Combined reads (server detection, the Monitoring tick, the InnoDB Status counters) need `SELECT` on `performance_schema` and `sys` and, for InnoDB, the PROCESS privilege. Without them `mydba` falls back to the separate statements it used before and shows the same "unavailable" messages; it never asks for more privileges. The connector's multi-statement mode is never used (MDBA-0030).
+
 Unavailable functionality should fail naturally with the corresponding MySQL error.
 
 ---

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import time
+import weakref
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -34,6 +35,12 @@ TRX_AGE_ERROR_SECONDS = 600
 _LOG_SOURCE = "administration.innodb_status"
 
 _SQL_FILE_TRX_SUMMARY = "admin/innodb_trx_summary.sql"
+_SQL_FILE_COUNTERS = "admin/innodb_status_counters.sql"
+
+# Connections that cannot run the combined counters select (no PROCESS privilege,
+# for example); they use one statement per part from then on. Weak keys: a closed
+# connection is forgotten with its object, and a reconnect is a new object.
+_COMBINED_UNSUPPORTED: weakref.WeakSet[Any] = weakref.WeakSet()
 _SQL_HLL_METRIC = (
     "SELECT COUNT FROM information_schema.innodb_metrics WHERE NAME = 'trx_rseg_history_len'"
 )
@@ -390,6 +397,66 @@ def _fetch_trx_summary(
     )
 
 
+def _fetch_counters(
+    connection: MySQLConnectionAbstract | PooledMySQLConnection,
+) -> tuple[int | None, int | None, TrxSummary] | None:
+    """History list length, deadlocks and the transaction summary in one select.
+
+    Returns None when the server or account cannot run it (remembered for the
+    connection), so the caller reads each part separately with its own error.
+
+    Raises:
+        Exception: Only when the connection is lost.
+    """
+    if _remembered_unsupported(connection):
+        return None
+    try:
+        names, rows = _run(connection, load_sql(_SQL_FILE_COUNTERS))
+    except mysql_errors.Error as exc:
+        _raise_if_connection_lost(exc)
+        _remember_unsupported(connection)
+        return None
+    if not rows or "hll_count" not in names:
+        return None
+    row: Any = rows[0]
+    idx = {n: i for i, n in enumerate(names)}
+
+    def get(key: str) -> Any:
+        i = idx.get(key)
+        return row[i] if i is not None and i < len(row) else None
+
+    def optional_int(value: Any) -> int | None:
+        if value is None:
+            return None
+        try:
+            return int(value)
+        except (ValueError, TypeError):
+            return None
+
+    trx = TrxSummary(
+        available=True,
+        total=_int(get("total")),
+        lock_wait=_int(get("lock_wait")),
+        oldest_age_seconds=_int(get("oldest_age_seconds")),
+        oldest_conn_id=_int(get("oldest_conn_id")),
+    )
+    return optional_int(get("hll_count")), optional_int(get("deadlock_count")), trx
+
+
+def _remembered_unsupported(connection: Any) -> bool:
+    try:
+        return connection in _COMBINED_UNSUPPORTED
+    except TypeError:
+        return False
+
+
+def _remember_unsupported(connection: Any) -> None:
+    try:
+        _COMBINED_UNSUPPORTED.add(connection)
+    except TypeError:
+        pass  # not weak-referenceable (a test fake); retried next load
+
+
 def _fetch_status_text(
     connection: MySQLConnectionAbstract | PooledMySQLConnection,
 ) -> tuple[str, str]:
@@ -424,8 +491,14 @@ def fetch_innodb_status(
         Exception: Only when the connection is lost (every other failure is
             recorded on its own part).
     """
-    hll_value = _fetch_metric(connection, _SQL_HLL_METRIC)
-    trx = _fetch_trx_summary(connection)
+    # Two statements when the counters select works (the normal case): the
+    # counters, then SHOW ENGINE INNODB STATUS. Four when it does not.
+    combined = _fetch_counters(connection)
+    if combined is not None:
+        hll_value, deadlocks, trx = combined
+    else:
+        hll_value = _fetch_metric(connection, _SQL_HLL_METRIC)
+        trx = _fetch_trx_summary(connection)
     status_text, status_error = _fetch_status_text(connection)
 
     if hll_value is not None:
@@ -441,7 +514,9 @@ def fetch_innodb_status(
         deadlock = DeadlockInfo(available=False, error=status_error)
     else:
         deadlock = parse_deadlock(status_text)
-        deadlock.total_since_startup = _fetch_metric(connection, _SQL_DEADLOCK_METRIC)
+        deadlock.total_since_startup = (
+            deadlocks if combined is not None else _fetch_metric(connection, _SQL_DEADLOCK_METRIC)
+        )
 
     return InnoDbStatus(
         history_list=history,

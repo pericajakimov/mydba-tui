@@ -201,6 +201,8 @@ Rendering should remain fast even for large object definitions and result sets.
 
 Resource consumption should remain reasonable for terminal environments.
 
+On a remote server, speed is the number of round trips. Every screen gets its data in as few statements as possible, preferably one (`docs/16-coding-standards.md`, SQL Round Trips).
+
 ---
 
 # Readability

@@ -293,7 +293,8 @@ def test_limits_applied_on_ui_and_monitoring_only() -> None:
     for role in (ConnectionRole.UI, ConnectionRole.MONITORING):
         fake = _FakeDriverConnection()
         _connect(role, fake)
-        assert len(fake.log) == len(TOOL_LIMITS)
+        assert len(fake.log) == 1  # one SET SESSION for all limits (one round trip)
+        assert len(TOOL_LIMITS) == 3 and fake.log[0].count(" = ") == len(TOOL_LIMITS)
         assert any("lock_wait_timeout = 5" in s for s in fake.log)
         assert any("max_execution_time = 10000" in s for s in fake.log)
     fake = _FakeDriverConnection()
@@ -317,8 +318,23 @@ def test_missing_limit_variable_does_not_stop_the_others() -> None:
     """A server without max_execution_time (error 1193) still gets the lock limits."""
     fake = _FakeDriverConnection(fail_on="max_execution_time")
     _connect(ConnectionRole.MONITORING, fake)
+    # The combined SET fails, then one per variable: the two others are set.
     assert len(fake.log) == len(TOOL_LIMITS) - 1
     assert not any("max_execution_time" in s for s in fake.log)
+    assert any("SET SESSION lock_wait_timeout = 5" in s for s in fake.log)
+    assert any("SET SESSION innodb_lock_wait_timeout = 5" in s for s in fake.log)
+
+
+def test_setup_statement_count_in_the_sql_log() -> None:
+    """One sql.log line per statement that reached the server: 1 normally, 4 on fallback."""
+    from mydba_tui.logging.sql_log import statement_count
+
+    before = statement_count()
+    _connect(ConnectionRole.UI, _FakeDriverConnection())
+    assert statement_count() - before == 1
+    before = statement_count()
+    _connect(ConnectionRole.UI, _FakeDriverConnection(fail_on="max_execution_time"))
+    assert statement_count() - before == 1 + len(TOOL_LIMITS)
 
 
 def test_session_id_and_role_stored() -> None:

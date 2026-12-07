@@ -101,5 +101,71 @@ def test_error_is_info_and_reraised(log: tuple[logging.Logger, Path]) -> None:
 def test_helpers_take_no_sql_parameter() -> None:
     for fn in (timed, log_load):
         names = set(inspect.signature(fn).parameters)
-        assert names <= {"source", "role", "ms", "result", "rows"}
+        assert names <= {"source", "role", "ms", "result", "rows", "statements"}
         assert not names & {"sql", "query", "statement", "params"}
+
+
+# --- Statement count (remote-connection-speed) ---
+
+
+def test_load_line_has_the_statement_count(log: tuple[logging.Logger, Path]) -> None:
+    """Two statements logged inside a load give ``statements=2``, and no SQL text."""
+    from mydba_tui.logging.sql_log import log_sql
+
+    logger, path = log
+    with timed("monitoring.tick", "monitoring"):
+        log_sql("SELECT secret_column FROM t", 0.01, "monitoring.status")
+        log_sql("SHOW GLOBAL VARIABLES", 0.01, "monitoring.variables")
+    text = _text(logger, path)
+    assert "load ok source=monitoring.tick role=monitoring" in text
+    assert "statements=2" in text
+    assert "secret_column" not in text
+
+
+def test_statement_count_is_per_load_and_per_thread(log: tuple[logging.Logger, Path]) -> None:
+    """A load counts only its own statements; another thread's do not count."""
+    import threading
+
+    from mydba_tui.logging.sql_log import log_sql
+
+    logger, path = log
+    log_sql("SELECT 1", 0.0, "test.before")  # outside any load
+    with timed("browser.a", "ui"):
+        log_sql("SELECT 1", 0.0, "test.a")
+        other = threading.Thread(target=lambda: log_sql("SELECT 2", 0.0, "test.other"))
+        other.start()
+        other.join()
+    text = _text(logger, path)
+    assert "load ok source=browser.a role=ui rows=- ms=" in text
+    assert "statements=1" in text
+
+
+def test_failed_load_still_reports_statements(log: tuple[logging.Logger, Path]) -> None:
+    from mydba_tui.logging.sql_log import log_sql
+
+    logger, path = log
+    with pytest.raises(ValueError, match="boom"):
+        with timed("administration.locks", "monitoring"):
+            log_sql("SELECT 1", 0.0, "administration.locks")
+            raise ValueError("boom")
+    assert "load error source=administration.locks" in _text(logger, path)
+    assert "statements=1" in _text(logger, path)
+
+
+def test_log_load_without_a_count_keeps_the_old_text(log: tuple[logging.Logger, Path]) -> None:
+    logger, path = log
+    log_load("administration.locks", "monitoring", ms=900, result="unavailable", rows=None)
+    text = _text(logger, path)
+    assert "load unavailable source=administration.locks" in text
+    assert "statements=" not in text
+
+
+def test_worker_span_reports_statements(log: tuple[logging.Logger, Path]) -> None:
+    from mydba_tui.logging.sql_log import log_sql
+
+    logger, path = log
+    with timing.worker_span("profiles.connect"):
+        log_sql("SELECT 1", 0.0, "server.detection")
+        log_sql("SELECT 2", 0.0, "server.detection")
+    assert "worker finish name=profiles.connect" in _text(logger, path)
+    assert "statements=2" in _text(logger, path)

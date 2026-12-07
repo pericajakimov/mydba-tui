@@ -165,8 +165,13 @@ the session is marked `▶`.
 ## Current database
 
 The editor's autocomplete uses the database of your session: after
-`USE other_db` the completion offers `other_db`'s objects. `mydba` reads it with
-one `SELECT DATABASE()` after each batch.
+`USE other_db` the completion offers `other_db`'s objects. `mydba` follows it
+from the statements you run, without asking the server: `USE name` sets it, and
+statements that cannot change it (`SELECT`, DML, `SHOW`, `SET`, `CALL`, most DDL)
+leave it. Only after a statement that could change it in a way the client cannot
+tell (`DROP DATABASE`, an unknown keyword, or `USE` on a server with
+`lower_case_table_names = 2`) does it send one `SELECT DATABASE()` at the end of
+the batch.
 
 ---
 

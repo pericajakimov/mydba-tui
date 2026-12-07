@@ -275,6 +275,43 @@ The SQL log intentionally contains no Python debug messages.
 
 ---
 
+# SQL Round Trips
+
+The cost of an action on a remote server (an SSH tunnel to Aurora costs about
+330 ms per statement) is the number of statements it sends one after another,
+not the work the server does. The application mostly reads, so almost every
+read can be shaped to save round trips.
+
+**Rule: always look for a way to get the data a screen needs in as few round
+trips as possible, preferably one.**
+
+- Before adding a second statement to a load, check whether the data can come
+  in the first: one `SELECT ... UNION ALL ...` with `(kind, name, value)` rows,
+  one `SHOW ... WHERE name IN (...)` instead of one `SHOW ... LIKE` per name, a
+  scalar subquery, a join, `GROUP_CONCAT`, or a `performance_schema` or
+  `information_schema` table that holds the same facts.
+- Asking for more data in one statement is better than sending several
+  statements for related data, as long as the rows are small. A few hundred
+  extra rows cost microseconds; one extra statement costs a round trip.
+- Do not decide from one value what to ask next when the next question can be
+  answered in the same statement. Probes that are expected to fail (try one
+  syntax, fall back to another) are not allowed; choose by the server version.
+- Do not send a statement whose answer is already known: the server version,
+  the role, and the session facts are read once at connect (`ServerInfo`); the
+  current database is tracked by the client.
+- Group session setup into one statement (`SET SESSION a = 1, b = 2`).
+- Keep a fallback to the separate statements when the combined read needs
+  something the server may not have (for example `performance_schema`), and
+  remember the choice for the connection.
+- The combined statement must give the same values as the separate ones; a
+  test compares them on the same fake data.
+- Never combine user text with the application's own statements, and do not use
+  the multi-statement mode (MDBA-0030).
+- A load that sends more than one statement must say why in a comment. The
+  `statements=N` count in `app.log` shows regressions.
+
+---
+
 # Error Handling
 
 Errors should be handled explicitly.

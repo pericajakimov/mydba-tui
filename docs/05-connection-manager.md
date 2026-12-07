@@ -556,6 +556,13 @@ Traditional replication:
 - Primary
 - Replica
 
+The role is read at connect with the rest of server detection, in one statement:
+a configured replica channel (`performance_schema.replication_connection_configuration`)
+makes a replica, an attached replica (a `Binlog Dump` thread) makes a primary, and
+Aurora uses `innodb_read_only`. Detection also keeps the number of replica channels
+(so an Aurora cluster that replicates from an external source is still sampled in
+Monitoring) and the hosts of attached replicas.
+
 If the role cannot be determined, no role is displayed.
 
 ---
@@ -575,7 +582,9 @@ List with its own program name:
 - The UI and Monitoring connections set `lock_wait_timeout = 5`,
   `innodb_lock_wait_timeout = 5`, and `max_execution_time = 10000` (10 s,
   `SELECT` only), after your init command, so the tool never waits long behind
-  your locks. These values are fixed.
+  your locks. These values are fixed. They are sent as one `SET SESSION` (one
+  round trip); a server that lacks one of them (for example `max_execution_time`
+  on MariaDB) gets them one by one, so the others still apply.
 - The UI and Monitoring connections reconnect automatically; the SQL Workspace
   connection reconnects only when you ask.
 - The SQL Workspace status bar shows your session ID.

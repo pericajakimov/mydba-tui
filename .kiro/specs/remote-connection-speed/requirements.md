@@ -1,6 +1,6 @@
 # Remote Connection Speed Requirements
 
-Status: Draft, 2026-12-06 (waiting for review)
+Status: Approved 2026-12-06; done 2026-12-07 (see `design.md` 11.2)
 
 ## Goal
 

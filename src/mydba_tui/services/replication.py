@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 from mysql.connector import errors as mysql_errors
 
 from mydba_tui.logging import log_error, log_sql
+from mydba_tui.server.syntax import ReplicationSyntax, replication_syntax
 from mydba_tui.services.errors import ErrorCategory, classify
 from mydba_tui.services.sql_loader import tag_sql
 
@@ -241,6 +242,7 @@ def _rows_as_dicts(
     source: str,
     *,
     required: bool = False,
+    retry_sql: str | None = None,
 ) -> list[dict[str, Any]]:
     """Run a SHOW/SELECT and return rows as dicts keyed by column name.
 
@@ -251,6 +253,10 @@ def _rows_as_dicts(
     ``required`` is set (for the main status read, where "no replication" and
     "not allowed to look" must not look the same). Access errors on optional
     reads are written to the application log.
+
+    ``retry_sql`` is only given when the statement form was guessed (the server
+    version could not be read): a syntax error (1064) then repeats the read once
+    in the older form. A known version never retries.
 
     Raises:
         mysql.connector.errors.Error: On a lost connection, or on an access
@@ -266,6 +272,9 @@ def _rows_as_dicts(
         raw = cursor.fetchall()
         result = [dict(zip(cols, row, strict=False)) for row in raw]
     except mysql_errors.Error as exc:
+        if retry_sql is not None and getattr(exc, "errno", None) == 1064:
+            log_sql(tagged, time.perf_counter() - start, source)
+            return _rows_as_dicts(connection, retry_sql, source, required=required)
         err = classify(exc, source)
         if err.category is ErrorCategory.CONNECTION_LOST:
             raise
@@ -373,26 +382,45 @@ def _get(row: dict[str, Any], key: str) -> Any:
 def fetch_replication(
     connection: MySQLConnectionAbstract | PooledMySQLConnection,
     server_info: ServerInfo | None = None,
+    syntax: ReplicationSyntax | None = None,
+    scope: str = "all",
+    variables: dict[str, str] | None = None,
 ) -> ReplicationInfo:
-    """Gather the full replication picture for the connected server.
+    """Gather the replication picture for the connected server.
 
     Args:
         connection: Active MySQL connection.
-        server_info: Detected server info (used only for vendor hints; the
-            actual state is always read live).
+        server_info: Detected server info (its version chooses the statement
+            forms; the actual state is always read live).
+        syntax: The statement forms; derived from ``server_info`` when omitted.
+        scope: ``"all"`` for the Administration tab (channels, primary and
+            binary logs, GTID, cluster), or ``"channels"`` for the Monitoring
+            tick (replica channels only).
+        variables: The ``_REPL_VARIABLES`` values when the caller already read
+            them (the Monitoring tick reads them in its combined select); when
+            omitted they are read here in one statement.
 
     Returns:
         A populated ReplicationInfo (sections empty where not applicable).
     """
+    if syntax is None:
+        syntax = (
+            replication_syntax(server_info.version, server_info.vendor)
+            if server_info is not None
+            else replication_syntax("")
+        )
     # Read all global variables in one query (rather than one round trip per
     # name) and share the map across the sub-fetchers. The wsrep_* status
     # counters are fetched lazily inside _fetch_cluster, and only on an actual
     # cluster node, so a plain server never runs the status query.
-    variables = _fetch_variables(connection, _REPL_VARIABLES)
+    if variables is None:
+        variables = _fetch_variables(connection, _REPL_VARIABLES)
 
     info = ReplicationInfo()
-    info.channels = _fetch_channels(connection, variables)
-    info.primary = _fetch_primary(connection, variables)
+    info.channels = _fetch_channels(connection, variables, syntax, busy_workers=scope != "channels")
+    if scope == "channels":
+        return info
+    info.primary = _fetch_primary(connection, variables, syntax)
     info.gtid = _fetch_gtid(variables)
     info.cluster = _fetch_cluster(connection, variables)
 
@@ -408,13 +436,17 @@ def fetch_replication(
 def _fetch_channels(
     connection: MySQLConnectionAbstract | PooledMySQLConnection,
     variables: dict[str, str],
+    syntax: ReplicationSyntax,
+    *,
+    busy_workers: bool = True,
 ) -> list[ReplicaChannel]:
-    """Read replica channels from SHOW REPLICA STATUS (one row per channel)."""
+    """Read replica channels from the replica status (one row per channel)."""
     rows = _rows_as_dicts(
         connection,
-        "SHOW REPLICA STATUS",
+        syntax.replica_status,
         "administration.replication.replica",
         required=True,
+        retry_sql=syntax.legacy().replica_status if syntax.guessed else None,
     )
     if not rows:
         return []
@@ -422,7 +454,8 @@ def _fetch_channels(
     # Applier configuration is server-global; read from the shared var map.
     parallel_workers = _int_or_none(variables.get("replica_parallel_workers")) or 0
     parallel_type = variables.get("replica_parallel_type", "")
-    busy_by_channel = _busy_workers_by_channel(connection)
+    # The Monitoring sub-tab does not show busy workers, so the tick skips that read.
+    busy_by_channel = _busy_workers_by_channel(connection) if busy_workers else {}
 
     channels: list[ReplicaChannel] = []
     for row in rows:
@@ -482,12 +515,20 @@ def _busy_workers_by_channel(
 def _fetch_primary(
     connection: MySQLConnectionAbstract | PooledMySQLConnection,
     variables: dict[str, str],
+    syntax: ReplicationSyntax,
 ) -> PrimaryInfo:
     """Read binlog state and connected replicas."""
     primary = PrimaryInfo()
+    legacy = syntax.legacy() if syntax.guessed else None
 
-    # Connected replicas.
-    for row in _rows_as_dicts(connection, "SHOW REPLICAS", "administration.replication.replicas"):
+    # Connected replicas. These reads are separate statements because the three
+    # SHOW forms cannot be combined; each is the one form for this server version.
+    for row in _rows_as_dicts(
+        connection,
+        syntax.replicas,
+        "administration.replication.replicas",
+        retry_sql=legacy.replicas if legacy else None,
+    ):
         primary.replicas.append(
             ReplicaRow(
                 server_id=_str(_get(row, "Server_Id")),
@@ -496,15 +537,14 @@ def _fetch_primary(
             )
         )
 
-    # Current binary log status. MySQL 8.4 renamed SHOW MASTER STATUS to
-    # SHOW BINARY LOG STATUS; try the new form first, fall back to the old.
+    # Current binary log status: the one form for this server version (MySQL 8.2
+    # renamed SHOW MASTER STATUS to SHOW BINARY LOG STATUS). Never both.
     status_rows = _rows_as_dicts(
-        connection, "SHOW BINARY LOG STATUS", "administration.replication.binlog_status"
+        connection,
+        syntax.binlog_status,
+        "administration.replication.binlog_status",
+        retry_sql=legacy.binlog_status if legacy else None,
     )
-    if not status_rows:
-        status_rows = _rows_as_dicts(
-            connection, "SHOW MASTER STATUS", "administration.replication.binlog_status"
-        )
     if status_rows:
         primary.binlog_file = _str(_get(status_rows[0], "File"))
         primary.binlog_pos = _str(_get(status_rows[0], "Position"))

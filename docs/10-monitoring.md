@@ -52,8 +52,21 @@ choices used by the Administration live tabs). The default is 5 seconds. Live
 updates can be paused/resumed with `L`, and a manual sample is available with
 `R`.
 
-Every tick executes a single lightweight `SHOW GLOBAL STATUS` (plus a couple of
-small variable/metrics reads). Per-second rates (queries/sec, bytes/sec, ...)
+Every tick is two statements (two network round trips; `docs/16-coding-standards.md`,
+SQL Round Trips): `SHOW GLOBAL STATUS` for the counters, and one select
+(`sql/monitoring/tick.sql`) that returns the few variables, the InnoDB history
+list length, and the blocked-session summary of the Locks sub-tab. The counters
+stay on `SHOW GLOBAL STATUS` because `performance_schema.global_status` has no
+`Com_*` counters. When the server or account cannot run the select (no
+`performance_schema` or `sys`, no privilege), the tick uses separate statements
+instead and remembers that for the connection; the variables are then re-read
+every 60 ticks. Replication is read in the same tick only on a server with
+replica channels (from detection at connect), and only the replica status that
+the Replication sub-tab shows; a standalone server, a primary, or an Aurora
+writer or reader sends no replication statement while sampling. On Aurora over
+an SSH tunnel a tick went from 10 statements and 3.3 s to 2 and about 0.67 s.
+
+Per-second rates (queries/sec, bytes/sec, ...)
 are computed as the delta of a counter between two consecutive snapshots divided
 by the elapsed time; a counter going backwards (a server restart) is treated as
 zero rather than a spike.

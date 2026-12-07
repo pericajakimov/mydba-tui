@@ -77,3 +77,27 @@ Docs: docs/06, docs/07, docs/02, README, ROADMAP, CHANGELOG, project status;
 spec workspace-exit-speed marked done.
 750 tests; make format lint typecheck test pass.
 ```
+
+## Resume prompts for a new session
+
+When the user will continue in a new session (or asks how to resume), give a **resume
+prompt in a fenced code block**, never as quoted text, bold text, or inline file links:
+pasted links lose their file names and the new session cannot tell which file is meant.
+
+- Use plain repository-relative paths written out in full
+  (`.kiro/specs/<spec-name>/requirements.md`, `docs/21-project-status.md`), never a bare
+  `requirements.md` or `design.md`.
+- Name the project and the spec, say what to read first, and say the next step.
+- Include what only the user can do when it matters (for example, "tell me when to run
+  the Aurora session").
+
+Example:
+
+```
+Continue the spec "remote-connection-speed" for the mydba-tui project.
+
+First read docs/21-project-status.md (current state and Active Spec), then
+.kiro/specs/remote-connection-speed/requirements.md (approved, with decisions).
+
+Next step: write .kiro/specs/remote-connection-speed/design.md.
+```

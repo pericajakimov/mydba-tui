@@ -19,6 +19,10 @@ intermediate changes made on the way; that history is in git.
 
 ### Added
 
+- A new setup (no `profiles.yaml`) now gets one starter profile: `Local`, group
+  `DEV`, host `127.0.0.1`, port `3306`, no username or password. The user can
+  edit or rename it, or use it as an example for new profiles.
+
 #### Grid alignment (`grid-alignment`)
 
 - Numeric columns are right-aligned, header included, in all Administration

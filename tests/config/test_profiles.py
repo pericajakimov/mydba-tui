@@ -17,13 +17,20 @@ from mydba_tui.models.profile import Profile, ProfileGroup, SshTunnelConfig, Ssl
 
 
 def test_load_profiles_creates_file_on_first_run(tmp_path: Path) -> None:
-    """First call to load_profiles should create an empty profiles.yaml."""
+    """First call to load_profiles creates profiles.yaml with the Local starter profile."""
     profiles_path = tmp_path / "profiles.yaml"
 
     profiles = load_profiles(profiles_path)
 
     assert profiles_path.exists()
-    assert profiles == []
+    assert len(profiles) == 1
+    local = profiles[0]
+    assert (local.name, local.group, local.host, local.port) == ("Local", "DEV", "127.0.0.1", 3306)
+    assert local.username == ""
+    assert local.password == ""
+    # The file holds the profile, so a second load returns the same data.
+    assert [p.name for p in load_profiles(profiles_path)] == ["Local"]
+    assert "DEV" in [g.name for g in load_profile_groups(profiles_path)]
 
 
 def test_load_profiles_reads_existing_profiles(tmp_path: Path) -> None:

@@ -116,6 +116,9 @@ profiles:
   entry; entries without a name are ignored.
 - A new install (or a file without `profile_groups`) starts with DEV (green),
   QA (light blue), STAGE (orange), and PROD (red), in that order.
+- A new install (no `profiles.yaml`) also gets one starter profile: `Local`,
+  group `DEV`, host `127.0.0.1`, port `3306`, no username or password (asked on
+  connect). It shows how a profile looks; edit or rename it, or add others.
 - A profile whose group is empty or not defined (deleted, renamed by hand, typo)
   is listed under **Ungrouped**, always last, in white. No profile is hidden.
   `Ungrouped` is reserved and cannot be used as a group name.

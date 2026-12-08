@@ -2,7 +2,8 @@
 Connection profile storage.
 
 Handles loading and saving connection profiles from profiles.yaml.
-The profiles file is created on first run, with the default profile groups.
+The profiles file is created on first run, with the default profile groups
+and one starter profile named Local.
 """
 
 from pathlib import Path
@@ -64,6 +65,15 @@ _PROFILES_COMMENT = """\
 """
 
 
+def default_profiles() -> list[Profile]:
+    """Return the starter profiles written on first run.
+
+    One local profile, so a new user sees how a profile looks and can edit or
+    rename it. It has no username and no password (asked on connect).
+    """
+    return [Profile(name="Local", group="DEV", host="127.0.0.1", port=3306)]
+
+
 def _read_file(path: Path) -> dict[str, object]:
     """Read profiles.yaml as a mapping (empty when the file is empty or not a mapping)."""
     with path.open("r", encoding="utf-8") as f:
@@ -74,8 +84,9 @@ def _read_file(path: Path) -> dict[str, object]:
 def load_profiles(path: Path | None = None) -> list[Profile]:
     """Load connection profiles from disk.
 
-    If the profiles file does not exist, a new file with no profiles and the
-    default profile groups is created automatically.
+    If the profiles file does not exist, a new file with the default profile
+    groups and one starter profile (``default_profiles``) is created
+    automatically.
 
     Args:
         path: Optional override for the profiles file path.
@@ -86,8 +97,9 @@ def load_profiles(path: Path | None = None) -> list[Profile]:
     profiles_path = path or get_profiles_path()
 
     if not profiles_path.exists():
-        save_profiles([], profiles_path)
-        return []
+        profiles = default_profiles()
+        save_profiles(profiles, profiles_path)
+        return profiles
 
     raw_profiles = _read_file(profiles_path).get("profiles")
     if not isinstance(raw_profiles, list):

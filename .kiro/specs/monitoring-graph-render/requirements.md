@@ -1,6 +1,6 @@
 # Monitoring Graph Render Requirements
 
-Status: **Draft 2026-12-07, waiting for review.**
+Status: **Done, 2026-12-07.** (Story 3 timings not recorded; confirmed by the user in the app.)
 
 ## Goal
 

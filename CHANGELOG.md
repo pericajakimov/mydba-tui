@@ -110,6 +110,11 @@ intermediate changes made on the way; that history is in git.
 
 ### Fixed
 
+- Monitoring graphs appeared small in the top left corner for a few seconds after a
+  sub tab was selected. A graph now draws only when its box has a size and draws
+  again when the box is resized or its tab is shown, from the history already in
+  memory (no statement, no sampler change). `Graph draw` and `Graph skipped`
+  DEBUG lines in `app.log` (`monitoring-graph-render`).
 - Profiles with an `environment` value other than the four fixed ones were not
   shown and could not be edited; they now appear under Ungrouped and open in
   the form.

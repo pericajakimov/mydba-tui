@@ -1,6 +1,6 @@
 # Monitoring Graph Render Design
 
-Status: **Draft 2026-12-07, waiting for review.**
+Status: **Done, 2026-12-07.**
 Requirements: `.kiro/specs/monitoring-graph-render/requirements.md`.
 
 ## Cause (from the code; to be confirmed by task 1)
@@ -101,3 +101,6 @@ for each sub tab.
    every tab change or guessing a size.
 2. No change to sampling, history or intervals.
 3. The measurement is done before the fix and after, from `app.log` at `DEBUG`.
+4. Result (2026-12-07): the user ran the app after the fix and the graphs show at
+   full size at once. Before and after timings were not recorded; the
+   hypothesis was accepted on that visual confirmation.

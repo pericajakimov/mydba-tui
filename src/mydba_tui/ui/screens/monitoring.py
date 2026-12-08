@@ -17,7 +17,11 @@ changes the interval).
 
 from __future__ import annotations
 
+import time
+from typing import Any
+
 from rich.text import Text
+from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid, Vertical
@@ -27,7 +31,7 @@ from textual.widgets import Footer, Header, Static, TabbedContent, TabPane
 
 from mydba_tui.connection.roles import ConnectionRole
 from mydba_tui.logging.actions import log_interval, log_live
-from mydba_tui.logging.nav import LoggedScreen, log_tab_shown
+from mydba_tui.logging.nav import LoggedScreen, log_graph_draw, log_tab_shown
 from mydba_tui.renderers.chart import render_timeseries
 from mydba_tui.services.monitoring import Snapshot
 from mydba_tui.services.monitoring_sampler import HistoryView, MonitoringSampler
@@ -84,6 +88,11 @@ class MetricGraph(Static):
     }
     """
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Initialize with no stored draw request."""
+        super().__init__(*args, **kwargs)
+        self._draw_args: tuple[str, list[float], str, str, float, int] | None = None
+
     def render_series(
         self,
         title: str,
@@ -93,14 +102,36 @@ class MetricGraph(Static):
         interval: float,
         window_seconds: int,
     ) -> None:
-        """Render the graph for a rolling series over a fixed time window."""
+        """Render the graph for a rolling series over a fixed time window.
+
+        The arguments are kept so the graph can be drawn again when the widget
+        gets its real size (first layout, tab shown, terminal resize). While the
+        widget has no size, nothing is drawn.
+        """
+        self._draw_args = (title, series, unit, color, interval, window_seconds)
+        self._draw()
+
+    def on_resize(self, event: events.Resize) -> None:
+        """Draw again from the stored arguments for the new size (no sampler tick)."""
+        if self._draw_args is not None:
+            self._draw()
+
+    def _draw(self) -> None:
+        """Draw the stored series at the widget's current size."""
+        assert self._draw_args is not None
+        title, series, unit, color, interval, window_seconds = self._draw_args
         self.border_title = title
-        # Account for the border (2 cells each axis) plus the y-axis gutter.
-        width = max(self.size.width - 2, 20)
-        height = max(self.size.height - 4, 3)
         if not series:
             self.update(Text("collecting…", style="dim"))
             return
+        size = self.size
+        if size.width == 0 or size.height == 0:
+            log_graph_draw(self.id, size.width, size.height, len(series))
+            return
+        started = time.perf_counter()
+        # Account for the border (2 cells each axis) plus the y-axis gutter.
+        width = max(size.width - 2, 20)
+        height = max(size.height - 4, 3)
         current = series[-1]
         peak = max(series)
         head = Text()
@@ -119,6 +150,7 @@ class MetricGraph(Static):
             value_fmt=_fmt_num,
         )
         self.update(head + chart)
+        log_graph_draw(self.id, size.width, size.height, len(series), started)
 
 
 class MonitoringSubView(Vertical):
@@ -331,6 +363,7 @@ class ReplicationMonView(MonitoringSubView):
         """Initialize the replication view with its own lag series."""
         super().__init__()
         self._lag_series: list[int] = []
+        self._lag_shown: list[int] = []
 
     def compose(self) -> ComposeResult:
         """Build the lag graph, the status body, and the metrics strip."""
@@ -368,13 +401,22 @@ class ReplicationMonView(MonitoringSubView):
         self._extra_metrics_cache = []
         self._render_metrics()
 
+    def on_resize(self, event: events.Resize) -> None:
+        """Draw the lag chart again for the new width (no sampler tick)."""
+        if self._lag_shown:
+            self._render_lag(self._lag_shown)
+
     def _render_lag(self, series: list[int]) -> None:
         """Render the lag chart via the shared Administration renderer."""
         from mydba_tui.ui.screens.administration import _render_lag_chart
 
+        self._lag_shown = series
         lag = self.query_one("#mon-repl-lag", Static)
         if not series:
             lag.update("")
+            return
+        if self.size.width == 0:
+            log_graph_draw("mon-repl-lag", 0, 0, len(series))
             return
         width = max(self.size.width - 4, 20)
         lag.update(_render_lag_chart(series, width, 6, int(self._interval)))

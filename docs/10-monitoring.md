@@ -97,6 +97,13 @@ toward the left as history accumulates — the window does not grow. The same
 fixed-window braille chart renderer is shared with the Replication tab's
 replica-lag graph so they look and behave identically.
 
+A graph draws only when its box has a real size and draws again from the stored
+series whenever the box is resized (first layout, its sub tab shown, the terminal
+resized), so it never appears small or waits for the next sampler tick. A graph in
+a hidden sub tab keeps its data and draws when the tab is shown. At `DEBUG`,
+`app.log` has one `Graph draw: id=… size=WxH points=N ms=…` line per draw and
+`Graph skipped: id=… size=0x0` when a draw is held back for lack of a size.
+
 ## Sub-tabs
 
 - **Overview** — the one-glance dashboard: queries/sec, threads connected,

@@ -103,6 +103,33 @@ def log_tab_shown(widget: Any, screen: str, tab: str) -> None:
     widget.call_after_refresh(done)
 
 
+def log_graph_draw(
+    widget_id: str | None,
+    width: int,
+    height: int,
+    points: int,
+    started: float | None = None,
+) -> None:
+    """Log (``DEBUG``) a Monitoring graph draw, or a skipped draw when it has no size.
+
+    ``started`` is a ``time.perf_counter()`` value taken before the draw; when
+    it is ``None`` or the size is zero the line says the draw was skipped.
+    """
+    if not _log.isEnabledFor(logging.DEBUG):
+        return
+    if started is None:
+        _log.debug("Graph skipped: id=%s size=%dx%d", widget_id, width, height)
+        return
+    _log.debug(
+        "Graph draw: id=%s size=%dx%d points=%d ms=%.2f",
+        widget_id,
+        width,
+        height,
+        points,
+        (time.perf_counter() - started) * 1000,
+    )
+
+
 class LoggedScreen:
     """Mixin for mydba screens: logs when a screen is left and when it is shown.
 

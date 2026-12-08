@@ -23,6 +23,23 @@ intermediate changes made on the way; that history is in git.
   `DEV`, host `127.0.0.1`, port `3306`, no username or password. The user can
   edit or rename it, or use it as an example for new profiles.
 
+#### SQL comments and hints (`sql-comments-and-hints`)
+- Version comments (`/*!80000 ... */`, MariaDB `/*M!100100 ... */`) and optimizer
+  hints (`/*+ ... */`) are shown as code, not as notes: own marker styles, the
+  content of a version comment highlighted as SQL, hint names in bold. Plain
+  comments keep their style; `--` is a comment only when whitespace follows it.
+- The SQL Workspace editor and the read-only SQL area use the same highlighter
+  as the DDL views and other SQL views (one tokenizer and style table in
+  `utils/sql_tokens.py`), so SQL looks the same everywhere.
+- `Ctrl+Shift+F` keeps and formats version comments and hints. Partition
+  clauses (`PARTITION BY ...`) get their own layout, one partition per line.
+  sqlglot used to drop such blocks or turn them into plain comments.
+- A statement the formatter cannot read is left as written and counted in the
+  notification; the other statements are still formatted (before, one such
+  statement stopped the whole format).
+- The SQL log keeps comments, version comments and hints as sent (it used to
+  strip them). `///` is written where a `--` or `#` comment ends, for example
+  `-- comment /// SELECT 1`.
 #### Grid alignment (`grid-alignment`)
 
 - Numeric columns are right-aligned, header included, in all Administration

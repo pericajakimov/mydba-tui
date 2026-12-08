@@ -263,7 +263,7 @@ Each SQL log entry contains:
 
 The source module helps identify which functionality generated the query.
 
-Multi-line SQL loaded from `.sql` files is collapsed (all whitespace replaced with a single space) before writing to ensure one entry per line.
+Multi-line SQL is collapsed (all whitespace replaced with a single space) before writing to ensure one entry per line. Nothing else is changed: comments, version comments and hints stay, and `///` is written where a `--` or `#` comment ends. (Header comments of the app's own `.sql` files are removed earlier, in `sql_loader`, before the statement is sent.)
 
 Example:
 

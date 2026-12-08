@@ -4,7 +4,7 @@
 > Keep it short and current. Update it whenever a spec starts, finishes, or a
 > decision is made.
 
-Last reviewed: 2026-12-07
+Last reviewed: 2026-12-08
 
 ---
 
@@ -28,7 +28,7 @@ Milestone 8 (Polish) is partly done. The plan to 1.0 is in `ROADMAP.md`
 
 ## Health Snapshot
 
-- `pytest`: 956 passed after `monitoring-graph-render` (2026-12-07).
+- `pytest`: 1004 passed after `sql-comments-and-hints` (2026-12-08).
 - Version `0.8.0` in `pyproject.toml` and `src/mydba_tui/__init__.py`. The git
   tag `v0.8.0` is created by the user when committing the release.
 - Release 0.8.0 contents are in `CHANGELOG.md`; new work goes under
@@ -57,11 +57,11 @@ order. Each becomes its own spec in `.kiro/specs/<name>/`. Items marked
 
 ## Progress at a Glance
 
-Updated 2026-12-07. Done: 8 of 23 items.
+Updated 2026-12-08. Done: 9 of 23 items.
 
 | Version | Done | Open |
 |---|---|---|
-| 0.9.0 Daily Use | `app-logging` (1), `workspace-exit-speed` (2), `ui-thread-free` (2a), `remote-connection-speed` (2b), `profile-groups` (7), `grid-alignment` (8), `monitoring-graph-render` (8a) | `keymap-review` (3), `sql-editor-editing` (4), `sql-copy` (5), `sql-comments-and-hints` (6) |
+| 0.9.0 Daily Use | `app-logging` (1), `workspace-exit-speed` (2), `ui-thread-free` (2a), `remote-connection-speed` (2b), `profile-groups` (7), `grid-alignment` (8), `monitoring-graph-render` (8a), `sql-comments-and-hints` (6) | `keymap-review` (3), `sql-editor-editing` (4), `sql-copy` (5) |
 | 0.10.0 Insight | none | `schema-details` (9), `replication-channels` (10), `performance-query-highlight` (11) |
 | 0.11.0 Configuration and Performance | none | `settings-editor` (12), `themes-and-config-polish` (13), `performance-and-rendering` (14) |
 | 0.12.0 Workflow | `credits-and-libraries` (16a) | `query-history` (15), `search-and-command-palette` (16) |
@@ -78,7 +78,7 @@ Updated 2026-12-07. Done: 8 of 23 items.
 | 3 | `keymap-review` (user note, merges old `terminal-compatible-keybindings`) | One review and one coherent plan for all key bindings in the SQL Workspace and the whole app. Keys must work in any terminal, without a list of supported terminals; some `Ctrl+Shift+` combinations (reconnect, format, export, save log) are not delivered by every terminal. The Workspace key set has grown messy (many `Ctrl+`, `Ctrl+Shift+`, and function keys with no clear scheme). Do it as one keymap, not key by key. Decide this before item 4 adds keys | `docs/04-navigation.md`, `docs/08-sql-workspace.md` | M |
 | 4 | `sql-editor-editing` (user note) | Standard editing in the SQL editor: undo, redo, cut, copy, paste, select all, and the like. Also a full-screen editor (no results) and a full-screen results view (no editor) | `docs/08-sql-workspace.md` | M |
 | 5 | `sql-copy` (user note) | Every window that shows SQL (DDL viewer, Process List, Performance, Transactions, and so on) can copy it to the clipboard: a button, or selecting part of it | `docs/09-rendering.md` | S |
-| 6 | `sql-comments-and-hints` (user note) | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; the highlighter and the DDL view must show them differently (example: the partitions part of a DDL) | `docs/09-rendering.md`, `docs/08-sql-workspace.md` | S-M |
+| 6 | `sql-comments-and-hints` (user note) **Done 2026-12-08** | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; the highlighter and the DDL view must show them differently (example: the partitions part of a DDL) | `docs/09-rendering.md`, `docs/08-sql-workspace.md` | S-M |
 | 7 | `profile-groups` (user note, replaces `profile-order`, closed 2026-12-07) **Done 2026-12-07** | User-defined profile groups (name, colour, order, stored in `profiles.yaml`, managed with G in the Connection Profiles screen) replace the fixed environments PROD, STAGE, QA, DEV. Needed because on a production tooling server every endpoint is PROD; the DBA wants to group by cluster, role or application. Profile field `environment` becomes `group`; the default group list is DEV, QA, STAGE, PROD (the order the user first asked for). Requirements drafted 2026-12-07 | `docs/05-connection-manager.md`, `.kiro/specs/profile-groups/` | M |
 | 8 | `grid-alignment` **Done 2026-12-07** | All numbers in all grids (Administration, Performance, results) right-aligned; today most are left-aligned. One pass over the table renderers and the `DataTable` columns | `docs/09-rendering.md`, `docs/03-ui-principles.md` | S |
 | 8a | `monitoring-graph-render` (user note, 2026-12-07) **Done 2026-12-07** | Each Monitoring sub tab is slow to show its real graphs: after selecting a tab the user waits a few seconds. On opening, the graphs are small and sit in the top left corner; after a few seconds they go to full scale. Find the cause (first layout and size of the plot widgets, or data loading before the first draw), measure with `app.log`, and make the graphs appear at full size at once | `docs/10-monitoring.md`, `docs/09-rendering.md` | S-M |
@@ -126,12 +126,13 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-None. Backlog items 3 to 6 are postponed by the user's choice.
+None. Backlog items 3 to 5 are postponed by the user's choice.
 
 # Completed Specs
 
 | Spec | Finished | Notes |
 |---|---|---|
+| `sql-comments-and-hints` | 2026-12-08 | One tokenizer and style table (`utils/sql_tokens.py`) for the Rich views and the SQL Workspace editor (`SqlTextArea`); version comments (`/*!80000 ... */`, MariaDB `/*M!` too) and hints (`/*+ ... */`) shown as code with their own styles; the formatter (`workspace/formatting.py`) keeps and formats them and lays out partition clauses, and leaves only statements sqlglot cannot read as written; the SQL log keeps all comments and writes `///` where a `--` or `#` comment ends. Confirmed by the user in the real app. Observation: sqlglot rewrites `` DEFINER=`u`@`h` `` to `DEFINER="u"@"h"` (valid unless `ANSI_QUOTES`); not changed. Highlighting 105 KB takes about 54 ms per edit (typical statements a few ms). `.kiro/specs/sql-comments-and-hints/`. MDBA-0032. 1004 tests. |
 | `monitoring-graph-render` | 2026-12-07 | Monitoring graphs draw only when their box has a size and redraw on resize (`on_resize` in `MetricGraph` and `ReplicationMonView`), from the history in memory; no more small graphs in the top left corner for a few seconds. `Graph draw` and `Graph skipped` DEBUG lines. Confirmed by the user in the real app; no before and after timings were recorded. `.kiro/specs/monitoring-graph-render/`. 956 tests. |
 | `grid-alignment` | 2026-12-07 | Numeric columns right-aligned (header included) in all Administration grids, Variables and Status, breakdown detail grids and SQL Workspace results; one rule in `renderers/table.py` (numbers or blanks only, formatted values with a fixed unit list incl. `ps` and `bytes`); Performance grids colour number-shaped values. `.kiro/specs/grid-alignment/`. 953 tests. |
 | `profile-groups` | 2026-12-07 | User-defined profile groups (name, colour, order) replace the fixed environments, stored in `profiles.yaml` (`profile_groups`); profile field `group`; Connection Profiles screen: cursor skips headers, `Ungrouped` last, `G` opens a Groups screen (add, edit, delete, move with `U` / `N`, rename renames profiles). `.kiro/specs/profile-groups/`. MDBA-0031. 909 tests. |

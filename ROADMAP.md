@@ -65,7 +65,7 @@ build order. Versions and their content can be adjusted; changes are recorded in
 | `keymap-review` | One review and one coherent plan for all key bindings in the SQL Workspace and the whole app; keys that work in any terminal (no `Ctrl+Shift+` dependence) | M |
 | `sql-editor-editing` | Standard editing in the SQL editor: undo, redo, cut, copy, paste, select all, and so on; full-screen editor (no results) and full-screen results (no editor) | M |
 | `sql-copy` | Every window that shows SQL can copy it: a copy button or selecting part of it | S |
-| `sql-comments-and-hints` | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; show them differently (for example the partitions part of a DDL) | S-M |
+| `sql-comments-and-hints` | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; show them differently (for example the partitions part of a DDL); the editor uses the same highlighter as the views, the formatter handles them, the SQL log keeps them. **Done** | S-M |
 | `profile-groups` | User-defined connection groups (name, colour, order in `profiles.yaml`, managed in the app with G) replace the fixed environments PROD, STAGE, QA, DEV; the default list is DEV, QA, STAGE, PROD. **Done** | M |
 | `grid-alignment` | Numbers right-aligned in every grid, with number colours in the Performance grids. **Done** | S |
 | `monitoring-graph-render` | Monitoring sub tabs show their graphs at full size at once (today: a few seconds of wait, and small graphs in the top left corner first). **Done** | S-M |

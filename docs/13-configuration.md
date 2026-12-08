@@ -252,7 +252,7 @@ Two independent logging systems are configured via `settings.yaml`:
 - Controlled by: `sql_log_enabled` setting (true/false)
 - Contains every SQL statement executed against the server
 - Format: `timestamp | duration | source | sql`
-- SQL is collapsed to one line per entry for grep-friendly output
+- SQL is collapsed to one line per entry for grep-friendly output; comments, version comments and hints are kept, and `///` marks where a `--` or `#` comment ends
 
 SQL logging is enabled by default to ensure complete transparency of generated SQL.
 

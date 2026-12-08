@@ -193,6 +193,14 @@ The objective is to improve readability rather than introduce visual decoration.
 
 Formatting should remain consistent with the rendering used throughout the application.
 
+The editor uses the same highlighter as every other place that shows SQL (the DDL views, routine and trigger bodies, the Administration details). One tokenizer and one style table (`utils/sql_tokens.py`) serve both, so SQL looks the same in the editor and in the views, and code copied from a view looks the same in the editor.
+
+Executable comments and hints are code, not notes, and are shown differently from plain comments:
+
+- **Version comments** `/*!80000 ... */` (and MariaDB `/*M!100100 ... */`) run on servers of that version or newer. `SHOW CREATE TABLE` uses them for the partitions part of a DDL. The opening marker (`/*!80000`) and the closing `*/` have their own style (red-pink, bold); the content between them is highlighted as normal SQL.
+- **Optimizer hints** `/*+ ... */`: the marker and arguments are blue, the hint names (`INDEX`, `MAX_EXECUTION_TIME`, ...) are bold.
+- **Plain comments** (`/* */`, `-- `, `#`) keep the comment style. `--` is a comment only when whitespace follows it, as in MySQL (`1--1` is arithmetic).
+
 ---
 
 # SQL Formatting
@@ -222,7 +230,16 @@ format_rules:
   indent_width: 2            # Spaces per indent level
 ```
 
-The formatter is powered by sqlglot with MySQL dialect awareness.
+The formatter is powered by sqlglot with MySQL dialect awareness (`workspace/formatting.py`).
+
+sqlglot drops or damages version comments and cannot read partition clauses, so the formatter handles them itself:
+
+- Optimizer hints stay right after their keyword.
+- A version comment at the end of a statement (the `PARTITION BY` part of a DDL) is formatted on its own: keywords in the chosen case, one partition per line, sub-partitions nested.
+- A version comment inside a statement (`SELECT /*!40001 SQL_NO_CACHE */ ...`) stays around the same tokens after the statement is laid out.
+- A version comment that is a whole statement (`/*!40101 SET ... */`) has its content formatted.
+- A block is never dropped, moved to other tokens, or turned into a plain comment.
+- A statement sqlglot cannot read at all is left as written; the other statements are still formatted, and the notification says how many were left and why.
 
 ---
 
@@ -334,6 +351,8 @@ This avoids consuming unnecessary memory while exporting large datasets.
 Every SQL statement executed from the workspace is recorded in the SQL log.
 
 The SQL log contains only SQL statements together with execution timestamps and execution duration.
+
+Statements are logged as sent: comments, version comments (`/*!80000 ... */`) and hints (`/*+ ... */`) are kept, because they change what runs. Whitespace is collapsed so an entry is one line, and `///` is written where a `--` or `#` comment ends, so the reader sees where the comment stops and the SQL goes on (`-- comment /// SELECT 1`).
 
 No Python logging messages appear in the SQL log.
 

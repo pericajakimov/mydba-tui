@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
-from mydba_tui.ui.mysql_highlight import _FLOW_KEYWORDS, _FUNCTIONS, _KEYWORDS, _TYPES
+from mydba_tui.utils.sql_tokens import _FLOW_KEYWORDS, _FUNCTIONS, _KEYWORDS, _TYPES
 
 
 class CompletionKind(Enum):

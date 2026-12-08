@@ -74,6 +74,8 @@ SQL displayed by the application should be:
 
 Keywords should be visually distinct from identifiers and literals.
 
+Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code and are shown differently from plain comments; see `docs/08-sql-workspace.md`, Syntax Highlighting. The SQL Workspace editor and every Rich view use one tokenizer and one style table, so the look is the same everywhere.
+
 The formatting should resemble professionally formatted SQL rather than the raw output returned by MySQL.
 
 ---
@@ -300,7 +302,7 @@ The renderer must never modify SQL statements in a way that changes their meanin
 
 Formatting affects presentation only.
 
-The SQL log always contains the original executed SQL.
+The SQL log always contains the original executed SQL, with its comments, version comments and hints.
 
 ---
 

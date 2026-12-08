@@ -15,6 +15,8 @@ from textual.reactive import reactive
 from textual.widget import Widget
 from textual.widgets import Static, TextArea
 
+from mydba_tui.ui.widgets.sql_text_area import SqlTextArea
+
 
 class CompletionPopup(Widget):
     """A non-focusable completion popup that displays suggestions."""
@@ -114,7 +116,7 @@ class CompletionPopup(Widget):
             self.mount(Static(item, classes=cls))
 
 
-class _CompletingTextArea(TextArea):
+class _CompletingTextArea(SqlTextArea):
     """TextArea subclass that intercepts keys for completion."""
 
     def __init__(self, *args: object, **kwargs: object) -> None:
@@ -180,7 +182,7 @@ class SQLEditor(Vertical):
         self._skip_next_trigger = False
 
     def compose(self) -> ComposeResult:
-        ta = _CompletingTextArea.code_editor("", language="sql")
+        ta = _CompletingTextArea.code_editor("")
         ta.id = "sql-editor-inner"
         ta._on_accept_completion = self._accept_current  # type: ignore[attr-defined]
         ta._on_dismiss_completion = self.hide_completions  # type: ignore[attr-defined]

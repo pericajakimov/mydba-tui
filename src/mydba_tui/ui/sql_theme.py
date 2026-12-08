@@ -1,14 +1,15 @@
 """
 Custom SQL theme for TextArea widgets.
 
-Extends vscode_dark with additional highlight group mappings
-for SQL-specific node types (attributes, storage classes, qualifiers, fields).
+Takes the editor chrome (cursor, selection, gutter) from vscode_dark and the
+token styles from ``mydba_tui.utils.sql_tokens``, the same styles the Rich views use.
 """
 
 from __future__ import annotations
 
-from rich.style import Style
 from textual.widgets._text_area import TextAreaTheme  # type: ignore[attr-defined]
+
+from mydba_tui.utils.sql_tokens import STYLES, highlight_name
 
 # Name used to register and reference this theme
 SQL_THEME_NAME = "mydba"
@@ -26,14 +27,7 @@ SQL_THEME = TextAreaTheme(
     cursor_line_gutter_style=_base.cursor_line_gutter_style,
     selection_style=_base.selection_style,
     gutter_style=_base.gutter_style,
-    syntax_styles={
-        **_base.syntax_styles,
-        # SQL-specific additions for unmapped highlight groups
-        "attribute": Style(color="#9cdcfe"),
-        "storageclass": Style(color="#569cd6"),
-        "type.qualifier": Style(color="#4ec9b0"),
-        "field": Style(color="#9cdcfe"),
-        "variable": Style(color="#9cdcfe"),
-        "parameter": Style(color="#9cdcfe"),
-    },
+    # One entry per token kind, from the same table the Rich views use, so SQL
+    # looks the same in the editor and everywhere else.
+    syntax_styles={highlight_name(kind): style for kind, style in STYLES.items()},
 )

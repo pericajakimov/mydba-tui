@@ -28,7 +28,7 @@ this document was written (2026-12-07).
 
 | Library | Minimum | Tested with | Licence | Used for | Link |
 |---|---|---|---|---|---|
-| Textual (`textual[syntax]`) | 0.80.0 | 8.2.8 | MIT | The whole terminal UI: screens, widgets, themes, key bindings, workers, the SQL editor (`TextArea`). The `syntax` extra brings tree-sitter and the SQL grammar for highlighting | <https://github.com/Textualize/textual> |
+| Textual (`textual[syntax]`) | 0.80.0 | 8.2.8 | MIT | The whole terminal UI: screens, widgets, themes, key bindings, workers, the SQL editor (`TextArea`). The `syntax` extra brings tree-sitter and its grammars; SQL highlighting no longer uses them (it uses `utils/sql_tokens.py`), so the extra can be reviewed in `full-code-review` | <https://github.com/Textualize/textual> |
 | Rich | 13.7.0 | 15.0.0 | MIT | Text styling and markup, tables and renderables inside Textual widgets | <https://github.com/Textualize/rich> |
 | mysql-connector-python | 9.0.0 | 9.7.0 | GPL-2.0 with the FOSS License Exception | The MySQL driver for all three connections (SQL Workspace, UI, Monitoring) | <https://github.com/mysql/mysql-connector-python> |
 | PyYAML | 6.0 | 6.0.3 | MIT | Reading and writing `settings.yaml` and the connection profiles | <https://github.com/yaml/pyyaml> |

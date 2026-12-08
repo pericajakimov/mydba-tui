@@ -1381,9 +1381,11 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         """Format SQL in the editor using sqlglot (MySQL dialect).
 
         Formats selected text if any, otherwise formats entire editor contents.
-        Applies configurable post-processing rules from settings.
+        Version comments (``/*!80000 ... */``), hints (``/*+ ... */``) and
+        partition clauses are handled by ``workspace.formatting``. Applies
+        configurable post-processing rules from settings.
         """
-        import sqlglot
+        from mydba_tui.workspace.formatting import format_sql_text
 
         editor = self.query_one("#sql-editor", SQLEditor).editor
         selected = editor.selected_text
@@ -1394,13 +1396,9 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
             return
 
         try:
-            formatted = sqlglot.transpile(sql.strip(), read="mysql", write="mysql", pretty=True)
-            result = ";\n\n".join(formatted)
-            if not result.endswith(";"):
-                result += ";"
-
-            # Apply post-processing rules
-            result = _apply_format_rules(result, self.app)
+            rules = getattr(getattr(self.app, "settings", None), "format_rules", None)
+            outcome = format_sql_text(sql, rules)
+            result = outcome.text
 
             if has_selection:
                 # Replace only the selected text
@@ -1413,7 +1411,14 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
                 editor.clear()
                 editor.insert(result)
 
-            self.notify("SQL formatted.")
+            if outcome.left_as_written:
+                self.notify(
+                    f"SQL formatted. {outcome.left_as_written} statement(s) left as written "
+                    f"(not readable by the formatter): {outcome.first_reason}",
+                    severity="warning",
+                )
+            else:
+                self.notify("SQL formatted.")
         except Exception as e:
             notify_failure(self, "Format failed", e, "workspace.format")
 
@@ -1679,49 +1684,6 @@ def _is_statement_start(text_before_cursor: str) -> bool:
     if before_word.endswith(";"):
         return True
     return False
-
-
-def _apply_format_rules(sql: str, app: Any) -> str:
-    """Apply configurable post-processing rules to formatted SQL.
-
-    Rules are read from app.settings.format_rules (dict) if available.
-    Supported rules:
-        select_star_inline (bool): Keep SELECT * on one line. Default: true.
-        keyword_case (str): 'upper', 'lower', 'preserve'. Default: 'upper'.
-        indent_width (int): Spaces per indent. Default: 2 (sqlglot default).
-    """
-    rules = getattr(getattr(app, "settings", None), "format_rules", None)
-    if rules is None:
-        rules = {}
-
-    # Rule: select_star_inline (default: true)
-    if rules.get("select_star_inline", True):
-        sql = re.sub(r"SELECT\s*\n\s+\*", "SELECT *", sql, flags=re.IGNORECASE)
-
-    # Rule: keyword_case
-    case = rules.get("keyword_case", "upper")
-    if case == "lower":
-        from mydba_tui.ui.mysql_highlight import _FLOW_KEYWORDS, _KEYWORDS
-
-        all_kw = _KEYWORDS | _FLOW_KEYWORDS
-        for kw in sorted(all_kw, key=len, reverse=True):
-            sql = re.sub(rf"\b{kw}\b", kw.lower(), sql, flags=re.IGNORECASE)
-
-    # Rule: indent_width (post-process indentation)
-    indent_width = rules.get("indent_width", 2)
-    if indent_width != 2:
-        lines = sql.split("\n")
-        adjusted = []
-        for line in lines:
-            stripped = line.lstrip()
-            current_indent = len(line) - len(stripped)
-            # Convert from 2-space to target width
-            indent_level = current_indent // 2
-            new_indent = " " * (indent_level * indent_width)
-            adjusted.append(new_indent + stripped)
-        sql = "\n".join(adjusted)
-
-    return sql
 
 
 def _build_table_text(col_names: list[str], rows: list[Any], fmt: str) -> Text:

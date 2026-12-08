@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from mydba_tui.config.paths import get_config_dir
+from mydba_tui.utils.sql_tokens import SpanKind, scan_comments
 
 SQL_LOG_FILENAME = "sql.log"
 """Default SQL log filename."""
@@ -25,11 +26,8 @@ SQL_LOG_FILENAME = "sql.log"
 _WHITESPACE_PATTERN = re.compile(r"\s+")
 """Pattern matching consecutive whitespace characters."""
 
-_LINE_COMMENT_PATTERN = re.compile(r"--[^\n]*|#[^\n]*")
-"""Pattern matching SQL single-line comments (-- or # to end of line)."""
-
-_BLOCK_COMMENT_PATTERN = re.compile(r"/\*.*?\*/", re.DOTALL)
-"""Pattern matching SQL block comments (/* ... */)."""
+LINE_COMMENT_END_MARKER = "///"
+"""Written where a ``--`` or ``#`` comment ends in a collapsed log line."""
 
 
 def get_sql_log_path() -> Path:
@@ -44,21 +42,32 @@ def get_sql_log_path() -> Path:
 def collapse_sql(sql: str) -> str:
     """Collapse a multi-line SQL statement into a single line.
 
-    Removes SQL comments (--, #, and /* */ styles), replaces all newlines,
-    tabs, and consecutive spaces with a single space. This ensures every
-    SQL log entry occupies exactly one line, making the log grep-friendly.
+    Nothing is removed: the log shows the statement as it was sent, including
+    comments, executable comments (``/*!80000 ... */``) and optimizer hints
+    (``/*+ ... */``), which change what runs. Newlines, tabs, and consecutive
+    spaces become a single space so every entry occupies exactly one line.
+    Where a ``--`` or ``#`` comment ends, ``///`` is written after it, so the
+    reader sees where the comment stops and the SQL goes on.
 
     Args:
         sql: Raw SQL text, possibly multi-line with comments.
 
     Returns:
-        Single-line SQL string without comments.
+        Single-line SQL string.
     """
-    # Remove block comments first (can span multiple lines)
-    cleaned = _BLOCK_COMMENT_PATTERN.sub("", sql)
-    # Remove single-line comments
-    cleaned = _LINE_COMMENT_PATTERN.sub("", cleaned)
-    return _WHITESPACE_PATTERN.sub(" ", cleaned).strip()
+    pieces: list[str] = []
+    position = 0
+    for span in scan_comments(sql):
+        if span.kind != SpanKind.LINE:
+            continue
+        # A comment that ends the text needs no marker.
+        if not sql[span.end :].strip():
+            continue
+        pieces.append(sql[position : span.end])
+        pieces.append(f" {LINE_COMMENT_END_MARKER} ")
+        position = span.end
+    pieces.append(sql[position:])
+    return _WHITESPACE_PATTERN.sub(" ", "".join(pieces)).strip()
 
 
 _statements = threading.local()

@@ -517,6 +517,20 @@ Connection profiles belong to user-defined **groups** (name, colour, order), not
 
 ---
 
+# MDBA-0032
+
+**Status:** Accepted (2026-12-08)
+
+## Decision
+
+SQL is highlighted by one tokenizer and one style table (`utils/sql_tokens.py`), used by the Rich views (`highlight_mysql`) and by the SQL Workspace editor (`SqlTextArea`, `language=None`, tree-sitter highlighting not used). Version comments (`/*!NNNNN ... */`, `/*M!NNNNN ... */`) and optimizer hints (`/*+ ... */`) are executable code and have their own styles. The formatter keeps and formats them itself (`workspace/formatting.py`), because sqlglot drops them and cannot read partition clauses. The SQL log keeps every comment and writes `///` where a `--` or `#` comment ends. See `.kiro/specs/sql-comments-and-hints/`.
+
+## Rationale
+
+A DBA scans SQL quickly only if it looks the same everywhere, and code copied from a view into the editor must look the same. Showing executable comments as notes hides code (the partitions of a DDL), and a log that strips them shows a statement that differs from what ran. The editor override uses private Textual names (`_build_highlight_map`, `_highlights`); a test fails if an upgrade changes them.
+
+---
+
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

@@ -316,9 +316,9 @@ Each entry records:
 - Source module (e.g. `browser.tables`, `server.detection`, `workspace.execute`),
   followed by `@ui` or `@monitoring` when the statement ran on one of the tool's
   own connections (the SQL Workspace's statements are logged as `workspace...`).
-- SQL text collapsed to a single line.
+- SQL text collapsed to a single line, with comments kept (`///` marks the end of a `--` or `#` comment).
 
-Multi-line SQL from `.sql` files is collapsed into one line for grep-friendly log output.
+Multi-line SQL is collapsed into one line for grep-friendly log output; nothing is removed from it.
 
 The SQL log never contains Python logging messages.
 

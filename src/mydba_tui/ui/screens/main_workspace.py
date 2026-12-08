@@ -18,7 +18,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Footer, Header, Static, TabbedContent, TabPane, TextArea, Tree
+from textual.widgets import Button, Footer, Header, Static, TabbedContent, TabPane, Tree
 from textual.widgets.tree import TreeNode
 
 from mydba_tui.logging import log_error
@@ -1397,13 +1397,14 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
             pass
 
     def _update_tab_plain_sql(self, tab_id: str, sql_content: str) -> None:
-        """Update a tab with SQL in a TextArea (no highlighting, but selectable)."""
+        """Update a tab with SQL in a read-only text area (highlighted, selectable)."""
         from mydba_tui.ui.sql_theme import SQL_THEME, SQL_THEME_NAME
+        from mydba_tui.ui.widgets.sql_text_area import SqlTextArea
 
         try:
             pane = self.query_one(f"#{tab_id}", TabPane)
             pane.remove_children()
-            editor = TextArea(
+            editor = SqlTextArea(
                 sql_content,
                 read_only=True,
                 show_line_numbers=True,

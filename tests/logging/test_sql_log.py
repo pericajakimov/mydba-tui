@@ -64,38 +64,45 @@ class TestCollapseSql:
         )
         assert collapse_sql(sql) == expected
 
-    def test_strips_line_comments(self) -> None:
-        """SQL comments (-- style) should be removed."""
+    def test_keeps_line_comments_with_end_marker(self) -> None:
+        """-- comments stay; /// shows where each one ends."""
         sql = "-- Load schemas\nSELECT schema_name\n-- Filter\nFROM schemata"
-        assert collapse_sql(sql) == "SELECT schema_name FROM schemata"
+        assert collapse_sql(sql) == (
+            "-- Load schemas /// SELECT schema_name -- Filter /// FROM schemata"
+        )
 
-    def test_strips_hash_comments(self) -> None:
-        """SQL comments (# style) should be removed."""
+    def test_keeps_hash_comments_with_end_marker(self) -> None:
+        """# comments stay; /// shows where each one ends."""
         sql = "# Load schemas\nSELECT schema_name\n# Filter\nFROM schemata"
-        assert collapse_sql(sql) == "SELECT schema_name FROM schemata"
+        assert collapse_sql(sql) == (
+            "# Load schemas /// SELECT schema_name # Filter /// FROM schemata"
+        )
 
-    def test_strips_block_comments(self) -> None:
-        """SQL block comments (/* */ style) should be removed."""
+    def test_line_comment_at_the_end_has_no_marker(self) -> None:
+        """A comment that ends the text needs no end marker."""
+        assert collapse_sql("SELECT 1 -- done\n") == "SELECT 1 -- done"
+
+    def test_dashes_in_a_string_are_not_a_comment(self) -> None:
+        """-- and # inside a string are data, so no marker is written."""
+        sql = "SELECT '-- not # a comment'\nFROM t"
+        assert collapse_sql(sql) == "SELECT '-- not # a comment' FROM t"
+
+    def test_keeps_block_comments(self) -> None:
+        """Block comments stay as they were sent."""
         sql = "/* Load schemas */\nSELECT schema_name /* inline */ FROM schemata"
-        assert collapse_sql(sql) == "SELECT schema_name FROM schemata"
+        assert (
+            collapse_sql(sql) == "/* Load schemas */ SELECT schema_name /* inline */ FROM schemata"
+        )
 
-    def test_strips_multiline_block_comments(self) -> None:
-        """Multi-line block comments should be removed."""
+    def test_keeps_multiline_block_comments_on_one_line(self) -> None:
+        """A multi-line block comment is collapsed to one line, not removed."""
         sql = "/*\n * Multi-line\n * comment\n */\nSELECT 1"
-        assert collapse_sql(sql) == "SELECT 1"
+        assert collapse_sql(sql) == "/* * Multi-line * comment */ SELECT 1"
 
-    def test_strips_comments_from_sql_file(self) -> None:
-        """Comments at the start of .sql file content should be stripped."""
-        sql = """-- List all schemas on the server.
-SELECT
-    schema_name
-FROM
-    information_schema.schemata
-ORDER BY
-    schema_name"""
-        result = collapse_sql(sql)
-        assert result.startswith("SELECT")
-        assert "--" not in result
+    def test_keeps_version_comments_and_hints(self) -> None:
+        """Executable comments and hints change what runs, so the log keeps them."""
+        sql = "SELECT /*+ INDEX(t i) */ /*!40001 SQL_NO_CACHE */ a\nFROM t"
+        assert collapse_sql(sql) == "SELECT /*+ INDEX(t i) */ /*!40001 SQL_NO_CACHE */ a FROM t"
 
 
 class TestLogSql:

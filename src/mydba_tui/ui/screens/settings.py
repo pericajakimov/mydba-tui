@@ -5,19 +5,18 @@ Placeholder for the application settings module.
 """
 
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import Footer, Header, Static
+from textual.widgets import Header, Static
 
 from mydba_tui.logging.nav import LoggedScreen
+from mydba_tui.ui import keymap
+from mydba_tui.ui.widgets.key_footer import KeyFooter
 
 
 class SettingsScreen(LoggedScreen, Screen[None]):
     """Settings — application configuration."""
 
-    BINDINGS = [
-        Binding("escape", "app.pop_screen", "Back", key_display="Esc"),
-    ]
+    BINDINGS = keymap.bindings("stub.back")
 
     def compose(self) -> ComposeResult:
         """Build the settings screen layout."""
@@ -26,4 +25,4 @@ class SettingsScreen(LoggedScreen, Screen[None]):
             "[b]Settings[/b]\n\n  [dim]Application settings will be available here.[/dim]",
             id="settings-content",
         )
-        yield Footer()
+        yield KeyFooter()

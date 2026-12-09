@@ -39,11 +39,11 @@ def test_move_down_and_up_saves_order() -> None:
         app = _Host()
         async with app.run_test() as pilot:
             await pilot.pause()
-            await pilot.press("n")
+            await pilot.press("shift+down")
             await pilot.pause()
             assert _names(app) == ["B", "A"]
             assert _selected(app) == "A"
-            await pilot.press("u")
+            await pilot.press("shift+up")
             await pilot.pause()
             assert _names(app) == ["A", "B"]
 

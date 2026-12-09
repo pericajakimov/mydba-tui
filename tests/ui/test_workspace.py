@@ -5,21 +5,23 @@ from mydba_tui.ui.screens.workspace import WorkspaceScreen
 
 
 def test_workspace_has_bindings() -> None:
-    """Workspace should have execution and navigation bindings."""
+    """Workspace has the F-key row, file keys and Esc (keymap-review)."""
     screen = WorkspaceScreen()
-    binding_keys = [b.key for b in screen.BINDINGS]
-
-    assert "f5" in binding_keys
-    assert "f7" in binding_keys
-    assert "f8" in binding_keys
-    assert "ctrl+s" in binding_keys
-    assert "ctrl+o" in binding_keys
-    assert "ctrl+l" in binding_keys
-    assert "ctrl+r" in binding_keys
-    assert "ctrl+shift+s" in binding_keys
-    assert "f6" in binding_keys
-    assert "f10" in binding_keys
-    assert "escape" in binding_keys
+    by_key = {b.key: b.action for b in screen.BINDINGS}
+    assert by_key == {
+        "f2": "more_actions",
+        "f3": "format_sql",
+        "f4": "switch_focus",
+        "f5": "execute",
+        "f6": "explain_menu",
+        "f7": "view_editor",
+        "f8": "view_results",
+        "f9": "cancel_statement",
+        "f10": "quit",
+        "ctrl+s": "save_file",
+        "ctrl+o": "load_file",
+        "escape": "go_back",
+    }
 
 
 def test_workspace_split_statements() -> None:
@@ -226,6 +228,7 @@ class _RunWorkspace:
         self._batch_failed = 0
         self._batch_lost = False
         self._run_started = 0.0
+        self._view_mode = "split"
         self.notices: list[str] = []
         self.workers: list[str] = []
         self.shown_info: list[tuple[str, str]] = []

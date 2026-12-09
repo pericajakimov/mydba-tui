@@ -531,6 +531,22 @@ A DBA scans SQL quickly only if it looks the same everywhere, and code copied fr
 
 ---
 
+# MDBA-0033
+
+**Status:** Accepted (2026-12-08)
+
+## Decision
+
+One keymap for the whole app, declared in one table (`ui/keymap.py`) that builds every screen's bindings; the footer is built from the same bindings, and one reference (`docs/23-key-reference.md`) lists every key, ours and Textual's. A test fails when the table, the reference or the installed Textual disagree.
+
+Rules: (1) a key with a standard meaning (`Ctrl+Z`, `Ctrl+C`, `Tab`, arrows, `Enter`, `Esc`) is never taken for something else; (2) keys must work in any terminal, so no `Ctrl+Shift+`, `Alt+`, `Shift+F` keys and no `Ctrl+Tab`; (3) letter keys work in both cases; (4) the same letter goes to the same module from every module (`B A M W C`, `S` kept for Settings); (5) the SQL Workspace uses plain function keys (`F1` help, `F2` more actions, `F3` format, `F4` focus, `F5` run, `F6` explain menu, `F7` editor full screen, `F8` results full screen, `F9` cancel, `F10` exit) and menus for the rarer actions; (6) `K` kills a connection or blocker, `Q` kills a query.
+
+## Rationale
+
+Keys had been added one feature at a time (`F7` for EXPLAIN was arbitrary), four Workspace keys were `Ctrl+Shift+` combinations that many terminals never deliver, select all was unreachable, and nothing listed the keys. Function keys never clash with editing and reach the app in every terminal; the cost is that they need `fn` on a Mac laptop, and some Linux terminals use `F1` and `F10` themselves. Tab keys stay Textual's (keys such as `Ctrl+PgUp` are not delivered by many terminals). The footer became two lines (`ui/widgets/key_footer.py`) because the Workspace has 14 entries.
+
+---
+
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

@@ -209,3 +209,11 @@ Future enhancements may include:
 Any future additions must preserve the project's guiding principle:
 
 > A professional MySQL DBA should be able to use the entire application efficiently without touching a mouse.
+
+---
+
+# Update 2026-12-08
+
+The function keys listed above were the first plan. The current keymap (F-key
+row of the SQL Workspace, module letters, case-insensitive letters, `F1` help)
+is decided in MDBA-0033 and listed in `docs/23-key-reference.md`.

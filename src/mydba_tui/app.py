@@ -17,9 +17,8 @@ from typing import TYPE_CHECKING, Any
 from rich.text import Text
 from textual import work
 from textual.app import App, ComposeResult
-from textual.binding import Binding
 from textual.command import DiscoveryHit, Hit, Hits, Provider
-from textual.widgets import Footer, Header
+from textual.widgets import Header
 
 from mydba_tui import __version__
 from mydba_tui.config import Settings, load_settings, save_settings
@@ -42,6 +41,7 @@ from mydba_tui.logging.timing import worker_span
 from mydba_tui.logging.watchdog import StallWatchdog
 from mydba_tui.services.monitoring_sampler import MonitoringSampler
 from mydba_tui.services.sessions import SessionRegistry
+from mydba_tui.ui import keymap
 from mydba_tui.ui.errors import notify_failure
 from mydba_tui.ui.screens import (
     AdministrationScreen,
@@ -52,6 +52,7 @@ from mydba_tui.ui.screens import (
     WorkspaceScreen,
 )
 from mydba_tui.ui.screens.main_workspace import MainWorkspaceScreen
+from mydba_tui.ui.widgets.key_footer import KeyFooter
 
 if TYPE_CHECKING:
     from mydba_tui.cli import CliOptions
@@ -168,15 +169,7 @@ class MyDBAApp(App[None]):
 
     # Works on every screen (priority, so also inside the SQL editor): messages such as
     # "statement finished" stay until dismissed, and dismissing must not need the mouse.
-    BINDINGS = [
-        Binding(
-            "ctrl+n",
-            "clear_messages",
-            "Dismiss Messages",
-            key_display="^N",
-            priority=True,
-        ),
-    ]
+    BINDINGS = keymap.bindings("app")
 
     SCREENS = {
         "browser": BrowserScreen,
@@ -290,6 +283,16 @@ class MyDBAApp(App[None]):
             return bool(self._notifications)
         return super().check_action(action, parameters)
 
+    def action_show_help(self) -> None:
+        """Open the help for the screen on view (``F1``); a second press closes it."""
+        from mydba_tui.ui.widgets.help_modal import HelpModal, focus_path
+
+        screen = self.screen
+        if isinstance(screen, HelpModal):
+            self.pop_screen()
+            return
+        self.push_screen(HelpModal(type(screen).__name__, focus_path(screen)))
+
     def action_clear_messages(self) -> None:
         """Dismiss every message (toast) on screen."""
         self.clear_notifications()
@@ -322,7 +325,7 @@ class MyDBAApp(App[None]):
     def compose(self) -> ComposeResult:
         """Build the default screen layout (used before home screen mounts)."""
         yield Header()
-        yield Footer()
+        yield KeyFooter()
 
     def _setup_logging(self) -> None:
         """Initialize application logging based on settings."""

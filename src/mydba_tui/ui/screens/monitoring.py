@@ -23,11 +23,10 @@ from typing import Any
 from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.containers import Grid, Vertical
 from textual.screen import Screen
 from textual.timer import Timer
-from textual.widgets import Footer, Header, Static, TabbedContent, TabPane
+from textual.widgets import Header, Static, TabbedContent, TabPane
 
 from mydba_tui.connection.roles import ConnectionRole
 from mydba_tui.logging.actions import log_interval, log_live
@@ -50,10 +49,13 @@ from mydba_tui.services.monitoring_specs import (
     fmt_num,
     fmt_uptime,
 )
+from mydba_tui.ui import keymap
 from mydba_tui.ui.background import BackgroundLoad
 from mydba_tui.ui.errors import error_markup, reconnect_hint
+from mydba_tui.ui.navigation import ModuleKeys
 from mydba_tui.ui.screens.administration import _can_poll, _current_interval, _cycle_interval
 from mydba_tui.ui.widgets import StatusBar
+from mydba_tui.ui.widgets.key_footer import KeyFooter
 
 # Kept under their old names: the graphs, metrics, and formatters moved to
 # ``services/monitoring_specs.py`` so the sampler thread can use them UI-free.
@@ -451,17 +453,10 @@ class ReplicationMonView(MonitoringSubView):
             pass
 
 
-class MonitoringScreen(LoggedScreen, Screen[None]):
+class MonitoringScreen(ModuleKeys, LoggedScreen, Screen[None]):
     """Monitoring — a lightweight live dashboard, organized into sub-tabs."""
 
-    BINDINGS = [
-        Binding("r", "refresh", "Refresh", key_display="R", priority=True),
-        Binding("l", "toggle_live", "Live On/Off", key_display="L"),
-        Binding("i", "cycle_interval", "Interval", key_display="I"),
-        Binding("x", "reconnect", "Reconnect", key_display="X"),
-        Binding("escape", "go_back", "Back", key_display="Esc"),
-        Binding("f10", "quit", "Exit", key_display="F10"),
-    ]
+    BINDINGS = keymap.screen_bindings("monitoring")
 
     CSS = """
     MonitoringScreen {
@@ -472,7 +467,7 @@ class MonitoringScreen(LoggedScreen, Screen[None]):
         height: 1fr;
     }
 
-    MonitoringScreen Footer {
+    MonitoringScreen KeyFooter {
         dock: bottom;
     }
 
@@ -497,7 +492,7 @@ class MonitoringScreen(LoggedScreen, Screen[None]):
                 yield LocksView()
             with TabPane("Replication", id="mon-tab-replication"):
                 yield ReplicationMonView()
-        yield Footer()
+        yield KeyFooter()
 
     def __init__(self) -> None:
         """Initialize screen-level interval and fallback-timer state."""

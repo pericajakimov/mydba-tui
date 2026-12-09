@@ -18,13 +18,11 @@ from rich.markup import escape as rich_escape
 from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
 from textual.timer import Timer
 from textual.widgets import (
     DataTable,
-    Footer,
     Header,
     Input,
     Static,
@@ -88,6 +86,7 @@ from mydba_tui.services.transactions import (
 )
 from mydba_tui.services.users import USER_COLUMNS, UserAccount, fetch_users
 from mydba_tui.services.variables import fetch_variables
+from mydba_tui.ui import keymap
 from mydba_tui.ui.background import LOADING, BackgroundLoad, background_connection
 from mydba_tui.ui.errors import (
     error_markup,
@@ -95,8 +94,10 @@ from mydba_tui.ui.errors import (
     reconnect_hint,
     report_view_error,
 )
+from mydba_tui.ui.navigation import ModuleKeys
 from mydba_tui.ui.screens.workspace import WorkspaceScreen
 from mydba_tui.ui.widgets import ConfirmDialog, StatusBar
+from mydba_tui.ui.widgets.key_footer import KeyFooter
 
 
 def _current_interval(app: object) -> int:
@@ -695,18 +696,12 @@ class LiveTableView(Vertical):
     ``_row_cells``, and ``_matches``.
     """
 
-    BINDINGS = [
-        Binding("r", "refresh", "Refresh", key_display="R", priority=True),
-        Binding("slash", "filter", "Filter", key_display="/"),
-    ]
+    BINDINGS = keymap.bindings("admin.table")
 
     # Live-update bindings, added by subclasses that support live refresh (all
     # except Users). Kept out of the base BINDINGS so manual-only tabs don't
     # surface L/I in the footer (Textual merges bindings up the MRO).
-    LIVE_BINDINGS = [
-        Binding("l", "toggle_live", "Live On/Off", key_display="L"),
-        Binding("i", "cycle_interval", "Interval", key_display="I"),
-    ]
+    LIVE_BINDINGS = keymap.bindings("admin.live")
 
     DEFAULT_CSS = """
     LiveTableView {
@@ -1121,10 +1116,7 @@ class ProcessListView(LiveTableView):
 
     BINDINGS = [
         *LiveTableView.LIVE_BINDINGS,
-        Binding("s", "toggle_sleeping", "Hide Sleeping", key_display="S"),
-        Binding("k", "kill_query", "Kill Query", key_display="k"),
-        Binding("K", "kill_connection", "Kill Conn", key_display="K"),
-        Binding("w", "open_in_workspace", "To Workspace", key_display="W"),
+        *keymap.bindings("admin.processlist"),
     ]
 
     id_prefix = "process"
@@ -1341,8 +1333,7 @@ class TransactionsView(LiveTableView):
 
     BINDINGS = [
         *LiveTableView.LIVE_BINDINGS,
-        Binding("k", "kill_connection", "Kill Conn", key_display="K"),
-        Binding("w", "open_in_workspace", "To Workspace", key_display="W"),
+        *keymap.bindings("admin.transactions"),
     ]
 
     id_prefix = "trx"
@@ -1468,7 +1459,7 @@ class LocksView(LiveTableView):
 
     BINDINGS = [
         *LiveTableView.LIVE_BINDINGS,
-        Binding("k", "kill_blocker", "Kill Blocker", key_display="K"),
+        *keymap.bindings("admin.locks"),
     ]
 
     id_prefix = "locks"
@@ -1588,7 +1579,7 @@ class MetadataLocksView(LiveTableView):
 
     BINDINGS = [
         *LiveTableView.LIVE_BINDINGS,
-        Binding("k", "kill_blocker", "Kill Blocker", key_display="K"),
+        *keymap.bindings("admin.locks"),
     ]
 
     id_prefix = "mdl"
@@ -1702,10 +1693,7 @@ class UsersView(LiveTableView):
     # No live updates for Users — only manual refresh and filter. Overriding
     # BINDINGS drops the inherited L (live) and I (interval) keys so they don't
     # appear in the footer for a tab that never auto-refreshes.
-    BINDINGS = [
-        Binding("r", "refresh", "Refresh", key_display="R", priority=True),
-        Binding("slash", "filter", "Filter", key_display="/"),
-    ]
+    BINDINGS = keymap.bindings("admin.table")
 
     id_prefix = "users"
     columns = tuple(USER_COLUMNS)
@@ -1801,11 +1789,7 @@ class ReplicationView(Vertical):
     cluster state. Auto-refreshes (pausable); read-only.
     """
 
-    BINDINGS = [
-        Binding("r", "refresh", "Refresh", key_display="R", priority=True),
-        Binding("l", "toggle_live", "Live On/Off", key_display="L"),
-        Binding("i", "cycle_interval", "Interval", key_display="I"),
-    ]
+    BINDINGS = keymap.bindings("admin.pane")
 
     # Focusable so its bindings surface in the Footer and Tab moves focus into
     # the content (matching the table-based tabs). The body is Static-only, so
@@ -1916,7 +1900,7 @@ class ReplicationView(Vertical):
 
     def on_focus(self) -> None:
         """Reflect focus in the pane title."""
-        self.border_title = "Replication  (focused — R refresh · L live)"
+        self.border_title = "Replication  (focused)"
 
     def on_blur(self) -> None:
         """Reflect loss of focus in the pane title."""
@@ -2209,14 +2193,7 @@ class InnoDbStatusView(Vertical):
     the tab is re-entered, and offers opt-in live updates like Replication.
     """
 
-    BINDINGS = [
-        Binding("r", "refresh", "Refresh", key_display="R", priority=True),
-        Binding("l", "toggle_live", "Live On/Off", key_display="L"),
-        Binding("i", "cycle_interval", "Interval", key_display="I"),
-        Binding("d", "show_deadlock", "Deadlock", key_display="D"),
-        Binding("enter", "show_deadlock", "Deadlock", show=False),
-        Binding("w", "open_in_workspace", "To Workspace", key_display="W"),
-    ]
+    BINDINGS = keymap.bindings("admin.pane", "admin.innodb")
 
     # Focusable so its bindings surface in the Footer (the body is Static-only).
     can_focus = True
@@ -2319,7 +2296,7 @@ class InnoDbStatusView(Vertical):
 
     def on_focus(self) -> None:
         """Reflect focus in the pane title."""
-        self.border_title = "InnoDB Status  (focused — R refresh · L live · D deadlock)"
+        self.border_title = "InnoDB Status  (focused)"
 
     def on_blur(self) -> None:
         """Reflect loss of focus in the pane title."""
@@ -2576,9 +2553,7 @@ class InnoDbStatusView(Vertical):
 class _DeadlockDetailScreen(ModalScreen[None]):
     """Modal showing the latest detected deadlock in full."""
 
-    BINDINGS = [
-        Binding("escape", "close", "Close", key_display="Esc"),
-    ]
+    BINDINGS = keymap.bindings("dialog.close")
 
     CSS = """
     _DeadlockDetailScreen {
@@ -2657,10 +2632,7 @@ class KeyValueView(Vertical):
     (matching name and value), manual refresh, and a full-value detail modal.
     """
 
-    BINDINGS = [
-        Binding("r", "refresh", "Refresh", key_display="R", priority=True),
-        Binding("slash", "filter", "Filter", key_display="/"),
-    ]
+    BINDINGS = keymap.bindings("admin.table")
 
     DEFAULT_CSS = """
     KeyValueView {
@@ -2953,9 +2925,7 @@ class _SessionDetailScreen(ModalScreen[None]):
     when the session has one.
     """
 
-    BINDINGS = [
-        Binding("escape", "close", "Close", key_display="Esc"),
-    ]
+    BINDINGS = keymap.bindings("dialog.close")
 
     CSS = """
     _SessionDetailScreen {
@@ -3030,9 +3000,7 @@ class _SessionDetailScreen(ModalScreen[None]):
 class _TransactionDetailScreen(ModalScreen[None]):
     """Modal showing the full details of a transaction plus its query."""
 
-    BINDINGS = [
-        Binding("escape", "close", "Close", key_display="Esc"),
-    ]
+    BINDINGS = keymap.bindings("dialog.close")
 
     CSS = """
     _TransactionDetailScreen {
@@ -3124,9 +3092,7 @@ class _TransactionDetailScreen(ModalScreen[None]):
 class _LockDetailScreen(ModalScreen[None]):
     """Modal showing a lock wait: the blocked and blocking sessions in full."""
 
-    BINDINGS = [
-        Binding("escape", "close", "Close", key_display="Esc"),
-    ]
+    BINDINGS = keymap.bindings("dialog.close")
 
     CSS = """
     _LockDetailScreen {
@@ -3239,9 +3205,7 @@ class _LockDetailScreen(ModalScreen[None]):
 class _MetadataLockDetailScreen(ModalScreen[None]):
     """Modal showing a metadata-lock wait: waiting/blocking sessions in full."""
 
-    BINDINGS = [
-        Binding("escape", "close", "Close", key_display="Esc"),
-    ]
+    BINDINGS = keymap.bindings("dialog.close")
 
     CSS = """
     _MetadataLockDetailScreen {
@@ -3341,9 +3305,7 @@ class _MetadataLockDetailScreen(ModalScreen[None]):
 class _UserDetailScreen(ModalScreen[None]):
     """Modal showing an account's summary plus its grants (fetched on demand)."""
 
-    BINDINGS = [
-        Binding("escape", "close", "Close", key_display="Esc"),
-    ]
+    BINDINGS = keymap.bindings("dialog.close")
 
     CSS = """
     _UserDetailScreen {
@@ -3460,9 +3422,7 @@ class _UserDetailScreen(ModalScreen[None]):
 class _KeyValueDetailScreen(ModalScreen[None]):
     """Modal showing a single key/value entry's full name and value."""
 
-    BINDINGS = [
-        Binding("escape", "close", "Close", key_display="Esc"),
-    ]
+    BINDINGS = keymap.bindings("dialog.close")
 
     CSS = """
     _KeyValueDetailScreen {
@@ -3618,7 +3578,7 @@ class TopQueriesView(PerfGridView):
 
     BINDINGS = [
         *LiveTableView.LIVE_BINDINGS,
-        Binding("w", "open_in_workspace", "To Workspace", key_display="W"),
+        *keymap.bindings("admin.topqueries"),
     ]
 
     id_prefix = "perf-stmts"
@@ -3695,9 +3655,7 @@ class TopQueriesView(PerfGridView):
 class _StatementDetailScreen(ModalScreen[None]):
     """Modal showing a statement digest's full normalized text and a sample."""
 
-    BINDINGS = [
-        Binding("escape", "close", "Close", key_display="Esc"),
-    ]
+    BINDINGS = keymap.bindings("dialog.close")
 
     CSS = """
     _StatementDetailScreen {
@@ -3875,9 +3833,7 @@ class _BreakdownDetailScreen(ModalScreen[None]):
     the sys-schema "summary + _by_* breakdowns" pattern.
     """
 
-    BINDINGS = [
-        Binding("escape", "close", "Close", key_display="Esc"),
-    ]
+    BINDINGS = keymap.bindings("dialog.close")
 
     CSS = """
     _BreakdownDetailScreen {
@@ -4361,14 +4317,18 @@ class PerformanceView(Vertical):
             live.refresh_data()
 
 
-class AdministrationScreen(LoggedScreen, Screen[None]):
+class AdministrationScreen(ModuleKeys, LoggedScreen, Screen[None]):
     """Administration — tabbed operational views (Process List, Variables, ...)."""
 
-    BINDINGS = [
-        Binding("x", "reconnect", "Reconnect", key_display="X"),
-        Binding("escape", "go_back", "Back", key_display="Esc"),
-        Binding("f10", "quit", "Exit", key_display="F10"),
-    ]
+    BINDINGS = keymap.bindings(
+        "administration",
+        "nav.back",
+        "nav.exit",
+        "module.browser",
+        "module.monitoring",
+        "module.workspace",
+        "module.connections",
+    )
 
     CSS = """
     AdministrationScreen {
@@ -4379,7 +4339,7 @@ class AdministrationScreen(LoggedScreen, Screen[None]):
         height: 1fr;
     }
 
-    AdministrationScreen Footer {
+    AdministrationScreen KeyFooter {
         dock: bottom;
     }
 
@@ -4419,7 +4379,7 @@ class AdministrationScreen(LoggedScreen, Screen[None]):
                 yield ReplicationView()
             with TabPane("Performance", id="tab-performance"):
                 yield PerformanceView()
-        yield Footer()
+        yield KeyFooter()
 
     def on_mount(self) -> None:
         """Sync the status bar on mount."""

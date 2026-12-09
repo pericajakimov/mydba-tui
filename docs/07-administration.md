@@ -101,12 +101,16 @@ when the session has one.
 
 ## Terminating sessions
 
-A selected session's running query can be terminated with `KILL QUERY`, or the
-whole session with `KILL`. Both require confirmation.
+A selected session's running query can be terminated with `KILL QUERY` (`Q`),
+or the whole session with `KILL` (`K`). Both require confirmation. `K` kills the
+connection on every tab that has a kill action (Process List, Transactions, and
+the blocking connection on InnoDB Locks and Metadata Locks); `Q` exists only on
+the Process List. `H` hides sleeping sessions and `T` sends the selected
+statement to the SQL Workspace.
 
 - The tool's own UI and Monitoring sessions cannot be killed.
 - `KILL QUERY` on your own SQL Workspace session is allowed (it cancels the
-  running statement; `F9` in the SQL Workspace does the same) and says so in the
+  running statement; `F9` in the SQL Workspace does the same; `Q` is the key) and says so in the
   confirmation.
 - `KILL` on your own SQL Workspace session is allowed with a strong
   confirmation: it ends your SQL session, rolls back an open transaction, and
@@ -677,7 +681,7 @@ Reporting).
 - **Connection busy**: only in single-connection mode, while a statement runs
   in the SQL Workspace; refresh again when it finishes.
 - `X` reconnects from any Administration tab (it is also available in the
-  Object Browser and Monitoring; `Ctrl+Shift+X` in the SQL Workspace).
+  Object Browser and Monitoring; `F2`, `X` in the SQL Workspace).
 
 ---
 

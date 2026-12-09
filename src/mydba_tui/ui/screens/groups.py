@@ -13,7 +13,6 @@ import logging
 from collections.abc import Sequence
 
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.color import Color, ColorParseError
 from textual.containers import Horizontal, Vertical
 from textual.markup import escape
@@ -33,6 +32,7 @@ from mydba_tui.models.profile import (
     group_name_error,
     rename_profile_group,
 )
+from mydba_tui.ui import keymap
 from mydba_tui.ui.widgets import ConfirmDialog
 
 _log = logging.getLogger("mydba.ui")
@@ -55,7 +55,7 @@ def group_style(group: ProfileGroup) -> str:
 class GroupFormScreen(ModalScreen[ProfileGroup | None]):
     """Form for adding or editing one profile group."""
 
-    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+    BINDINGS = keymap.bindings("dialog.cancel")
 
     CSS = """
     GroupFormScreen {
@@ -167,14 +167,7 @@ class GroupFormScreen(ModalScreen[ProfileGroup | None]):
 class GroupsScreen(ModalScreen[None]):
     """List and manage the profile groups."""
 
-    BINDINGS = [
-        Binding("a", "add_group", "Add"),
-        Binding("e", "edit_group", "Edit"),
-        Binding("d", "delete_group", "Delete"),
-        Binding("u", "move_up", "Move up"),
-        Binding("n", "move_down", "Move down"),
-        Binding("escape", "close", "Close"),
-    ]
+    BINDINGS = keymap.screen_bindings("groups")
 
     CSS = """
     GroupsScreen {

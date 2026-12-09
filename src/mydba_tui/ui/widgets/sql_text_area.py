@@ -19,11 +19,30 @@ from bisect import bisect_right
 
 from textual.widgets import TextArea
 
+from mydba_tui.ui import keymap
 from mydba_tui.utils.sql_tokens import Kind, highlight_name, tokenize
 
 
 class SqlTextArea(TextArea):
-    """A ``TextArea`` whose highlights come from ``sql_tokens.tokenize``."""
+    """A ``TextArea`` whose highlights come from ``sql_tokens.tokenize``.
+
+    Keys (``ui/keymap.py``, scope ``editor``): ``Ctrl+A`` selects all (Textual
+    binds it to line start; ``Home`` still goes to line start). Textual's own
+    ``F6`` (select line) and ``F7`` (select all) are switched off, so no hidden
+    key lives on the editor and the function keys stay free for the screens.
+    """
+
+    BINDINGS = keymap.bindings("editor")
+
+    def action_select_everything(self) -> None:
+        """Select all the text (``Ctrl+A``)."""
+        self.action_select_all()
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """Turn off Textual's ``F6`` / ``F7`` (their actions are only reached by those keys)."""
+        if action in ("select_line", "select_all"):
+            return False
+        return super().check_action(action, parameters)
 
     def _build_highlight_map(self) -> None:
         """Rebuild the per-line highlights from the shared tokenizer.

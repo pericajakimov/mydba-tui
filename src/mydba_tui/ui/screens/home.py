@@ -6,20 +6,18 @@ Prompts the user to connect.
 """
 
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import Footer, Header, Static
+from textual.widgets import Header, Static
 
+from mydba_tui.ui import keymap
 from mydba_tui.ui.widgets import StatusBar
+from mydba_tui.ui.widgets.key_footer import KeyFooter
 
 
 class HomeScreen(Screen[None]):
     """Home screen — shown before connecting."""
 
-    BINDINGS = [
-        Binding("c", "open_profiles", "Connections", key_display="C"),
-        Binding("f10", "quit", "Exit", key_display="F10"),
-    ]
+    BINDINGS = keymap.screen_bindings("home")
 
     def compose(self) -> ComposeResult:
         """Build the home screen layout."""
@@ -35,7 +33,7 @@ class HomeScreen(Screen[None]):
             id="home-menu",
         )
 
-        yield Footer()
+        yield KeyFooter()
 
     def on_screen_resume(self) -> None:
         """Update status bar when returning to this screen."""

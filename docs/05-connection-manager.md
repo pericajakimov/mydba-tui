@@ -636,7 +636,8 @@ Reconnect is an explicit user action, triggered with the `X` key. It is
 available from both the Object Browser and the SQL Workspace.
 
 > In the SQL Workspace the editor captures single letters, so reconnect is
-> bound to `Ctrl+Shift+X` there. On the Object Browser it is the bare `X` key.
+> in the `F2` menu there (`F2`, then `X`). On the other screens it is the bare
+> `X` key.
 
 It establishes new database connections using the current profile:
 
@@ -644,7 +645,7 @@ It establishes new database connections using the current profile:
 - New MySQL connections are established to the same endpoint, giving new
   connection IDs and a fresh SQL session context.
 - Reconnect always drops all three connections and opens three new ones
-  (`Ctrl+Shift+X` in the SQL Workspace, `X` elsewhere; `X` outside the SQL
+  (`F2`, `X` in the SQL Workspace, `X` elsewhere; `X` outside the SQL
   Workspace asks for confirmation while your SQL session is alive, because the
   session ends). The UI and Monitoring connections reconnect by themselves, so
   you reconnect only to get a fresh main session (see Three Connections above).

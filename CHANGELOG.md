@@ -23,6 +23,20 @@ intermediate changes made on the way; that history is in git.
   `DEV`, host `127.0.0.1`, port `3306`, no username or password. The user can
   edit or rename it, or use it as an example for new profiles.
 
+#### Keymap (`keymap-review`, MDBA-0033)
+- One key table (`ui/keymap.py`) builds every screen's bindings; new
+  `docs/23-key-reference.md` lists every key, ours and Textual's, and a test keeps
+  it in line.
+- Module keys: `B` Object Browser, `A` Administration, `M` Monitoring, `W` SQL
+  Workspace, `C` Connections work from every module (`S` is kept for Settings).
+- `F1` opens a help modal on every screen (empty for now; the content comes with
+  `contextual-help`).
+- SQL Workspace: `F2` more-actions menu, `F6` explain menu, `F7` editor full
+  screen, `F8` results full screen, `Ctrl+A` selects all.
+- A footer of up to two lines that shows every key of the screen (the Workspace
+  needs 14), with `Ctrl+P` (command palette) shown.
+- A message when a statement finishes while the results are hidden.
+
 #### SQL comments and hints (`sql-comments-and-hints`)
 - Version comments (`/*!80000 ... */`, MariaDB `/*M!100100 ... */`) and optimizer
   hints (`/*+ ... */`) are shown as code, not as notes: own marker styles, the
@@ -94,6 +108,23 @@ intermediate changes made on the way; that history is in git.
   log file that cannot be written no longer stops the application.
 
 ### Changed
+
+- **Keys moved (SQL Workspace):** format `Ctrl+Shift+F` is now `F3`; switch focus
+  `F6` is `F4`; EXPLAIN `F7`, `Shift+F7`, `F8` are now one menu on `F6` (`T`, `J`,
+  `A`); export `Ctrl+E`, direct export `Ctrl+Shift+E`, clear `Ctrl+L`, row limit
+  `Ctrl+R`, session log `Ctrl+Shift+S` and reconnect `Ctrl+Shift+X` are now in the
+  `F2` menu (`E`, `D`, `L`, `R`, `G`, `X`). `F5`, `F9`, `F10`, `Ctrl+S`,
+  `Ctrl+O` and `Esc` are unchanged. No old key keeps working.
+- **Keys moved (other screens):** the Object Browser's switch panel `F6` is now
+  `F4`; in the Process List kill connection is `K` (case no longer matters), kill
+  query is `Q` (was `k`), hide sleeping is `H` (was `S`); "To Workspace" is `T`
+  (was `W`) on Process List, Transactions, InnoDB Status and Top Queries;
+  Transactions and the lock tabs kill with `K`; Groups move with `Shift+Up` /
+  `Shift+Down` (were `U` / `N`).
+- All letter keys work in both cases.
+- Format, loading a file and sending a query from Administration are one undo
+  step each, and the last one no longer erases the undo history.
+- The Replication and InnoDB Status pane titles no longer list keys.
 
 - Fewer round trips on slow links (`remote-connection-speed`, MDBA-0030). Measured
   on Aurora over an SSH tunnel (about 330 ms per statement):

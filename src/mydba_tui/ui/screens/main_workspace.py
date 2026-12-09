@@ -15,10 +15,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Footer, Header, Static, TabbedContent, TabPane, Tree
+from textual.widgets import Button, Header, Static, TabbedContent, TabPane, Tree
 from textual.widgets.tree import TreeNode
 
 from mydba_tui.logging import log_error
@@ -45,9 +44,12 @@ from mydba_tui.services.browser import (
     get_view_info,
 )
 from mydba_tui.services.errors import DbError, ErrorCategory, classify
+from mydba_tui.ui import keymap
 from mydba_tui.ui.background import BackgroundLoad, LoadCancelled, checkpoint, loading
 from mydba_tui.ui.errors import error_markup, notify_failure, reconnect_hint, report_view_error
+from mydba_tui.ui.navigation import ModuleKeys
 from mydba_tui.ui.widgets import StatusBar
+from mydba_tui.ui.widgets.key_footer import KeyFooter
 
 # Object Browser reads run on worker threads: the schema list and the dependency graph on
 # the Monitoring connection, what the user asks for (nodes, objects, DDL, sample data) on
@@ -85,19 +87,13 @@ def _read_ddl(conn: Any, sql: str, col: int) -> str:
     return ""
 
 
-class MainWorkspaceScreen(LoggedScreen, Screen[None]):
-    """Main workspace with split-pane layout."""
+class MainWorkspaceScreen(ModuleKeys, LoggedScreen, Screen[None]):
+    """Main workspace with split-pane layout (the Object Browser, the base screen)."""
 
-    BINDINGS = [
-        Binding("c", "open_profiles", "Connections", key_display="C"),
-        Binding("w", "open_workspace", "SQL Workspace", key_display="W"),
-        Binding("a", "open_administration", "Administration", key_display="A"),
-        Binding("m", "open_monitoring", "Monitoring", key_display="M"),
-        Binding("r", "refresh", "Refresh", key_display="R"),
-        Binding("x", "reconnect", "Reconnect", key_display="X"),
-        Binding("f6", "switch_focus", "Switch Panel", key_display="F6"),
-        Binding("f10", "quit", "Exit", key_display="F10"),
-    ]
+    IS_OBJECT_BROWSER = True
+    """Marks the base screen for ``ui.navigation.go_to_module``."""
+
+    BINDINGS = keymap.screen_bindings("browser")
 
     CSS = """
     #workspace-layout {
@@ -209,7 +205,7 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
                     "[dim]Select an object from the browser to view its metadata.[/dim]",
                 )
 
-        yield Footer()
+        yield KeyFooter()
 
     def on_mount(self) -> None:
         """Focus the tree; the data loads when the screen is first shown (resume)."""
@@ -1448,22 +1444,6 @@ class MainWorkspaceScreen(LoggedScreen, Screen[None]):
                 tabs.focus()
             except Exception:
                 pass
-
-    def action_open_profiles(self) -> None:
-        """Navigate to Connection Profiles."""
-        self.app.push_screen("profiles")
-
-    def action_open_workspace(self) -> None:
-        """Navigate to SQL Workspace."""
-        self.app.push_screen("workspace")
-
-    def action_open_administration(self) -> None:
-        """Navigate to the Administration Process List."""
-        self.app.push_screen("administration")
-
-    def action_open_monitoring(self) -> None:
-        """Navigate to the Monitoring dashboard."""
-        self.app.push_screen("monitoring")
 
     def action_reconnect(self) -> None:
         """Reconnect to the current profile and reload the browser."""

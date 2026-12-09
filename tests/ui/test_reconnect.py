@@ -70,11 +70,11 @@ def test_both_none_is_not_same_endpoint() -> None:
 
 
 def test_workspace_has_reconnect_binding() -> None:
-    """SQL workspace exposes reconnect via ctrl+shift+x (editor-safe)."""
+    """SQL workspace exposes reconnect in its F2 menu (letters would type in the editor)."""
     from mydba_tui.ui.screens.workspace import WorkspaceScreen
 
-    keys = [b.key for b in WorkspaceScreen.BINDINGS]
-    assert "ctrl+shift+x" in keys
+    assert hasattr(WorkspaceScreen, "action_reconnect")
+    assert "reconnect" not in [b.action for b in WorkspaceScreen.BINDINGS]
 
 
 def test_main_workspace_has_reconnect_binding() -> None:

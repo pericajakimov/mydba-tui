@@ -7,10 +7,11 @@ destructive actions.
 """
 
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Static
+
+from mydba_tui.ui import keymap
 
 
 class ConfirmDialog(ModalScreen[bool]):
@@ -20,9 +21,7 @@ class ConfirmDialog(ModalScreen[bool]):
     and press Enter to confirm a destructive action.
     """
 
-    BINDINGS = [
-        Binding("escape", "cancel", "Cancel", show=False),
-    ]
+    BINDINGS = keymap.bindings("dialog.cancel.hidden")
 
     CSS = """
     ConfirmDialog {

@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 from textual import work
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.containers import Vertical
 from textual.markup import escape
 from textual.screen import ModalScreen
@@ -27,6 +26,7 @@ from mydba_tui.config.profiles import (
 from mydba_tui.logging.nav import LoggedScreen
 from mydba_tui.logging.timing import worker_span
 from mydba_tui.models.profile import UNGROUPED_NAME, Profile, ProfileGroup, group_profiles
+from mydba_tui.ui import keymap
 from mydba_tui.ui.errors import notify_failure
 from mydba_tui.ui.screens.groups import GroupsScreen, group_style
 from mydba_tui.ui.screens.password_prompt import Credentials, CredentialsPromptScreen
@@ -43,15 +43,7 @@ if TYPE_CHECKING:
 class ProfilesScreen(LoggedScreen, ModalScreen[None]):
     """Connection profile list and management screen."""
 
-    BINDINGS = [
-        Binding("a", "add_profile", "Add"),
-        Binding("e", "edit_profile", "Edit"),
-        Binding("d", "delete_profile", "Delete"),
-        Binding("c", "copy_profile", "Copy"),
-        Binding("g", "manage_groups", "Groups"),
-        Binding("escape", "go_back", "Back"),
-        Binding("f10", "quit", "Exit"),
-    ]
+    BINDINGS = keymap.screen_bindings("profiles")
 
     CSS = """
     ProfilesScreen {

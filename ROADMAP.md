@@ -62,8 +62,9 @@ build order. Versions and their content can be adjusted; changes are recorded in
 | `workspace-exit-speed` | Going back to the Object Browser must not freeze the UI (dependency graph and schema list off the UI thread, built once); Administration loads only the shown tab **Done** | S-M |
 | `ui-thread-free` | The UI thread never sends a query: workers prepare data, screens show loading or not-available states, a detector in `app.log` finds violations. **Done** | M-L |
 | `remote-connection-speed` | Fewer round trips on slow links (SSH tunnel, Aurora): combined Monitoring reads, replication sampled only on replicas with version-based commands, one-statement session setup, no extra statement per run. **Done** | M |
-| `keymap-review` | One review and one coherent plan for all key bindings in the SQL Workspace and the whole app; keys that work in any terminal (no `Ctrl+Shift+` dependence) | M |
-| `sql-editor-editing` | Standard editing in the SQL editor: undo, redo, cut, copy, paste, select all, and so on; full-screen editor (no results) and full-screen results (no editor) | M |
+| `keymap-review` | One review and one coherent plan for all key bindings in the SQL Workspace and the whole app; keys that work in any terminal (no `Ctrl+Shift+` dependence) **Done** | M |
+| `sql-editor-editing` | Standard editing in the SQL editor: undo, redo, cut, copy, paste, select all, and so on; full-screen editor (no results) and full-screen results (no editor) Merged into `keymap-review`. **Done** | M |
+| `contextual-help` | `F1` opens a contextual help modal for the current window and focused part: what it shows, how it works, its keys. `keymap-review` binds `F1` with an empty modal; this writes the content | M |
 | `sql-copy` | Every window that shows SQL can copy it: a copy button or selecting part of it | S |
 | `sql-comments-and-hints` | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; show them differently (for example the partitions part of a DDL); the editor uses the same highlighter as the views, the formatter handles them, the SQL log keeps them. **Done** | S-M |
 | `profile-groups` | User-defined connection groups (name, colour, order in `profiles.yaml`, managed in the app with G) replace the fixed environments PROD, STAGE, QA, DEV; the default list is DEV, QA, STAGE, PROD. **Done** | M |

@@ -8,12 +8,12 @@ Returns the Profile on dismiss, or None if cancelled.
 from collections.abc import Sequence
 
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Collapsible, Input, Label, Select, Static, Switch
 
 from mydba_tui.models.profile import Profile, ProfileGroup, SshTunnelConfig, SslConfig
+from mydba_tui.ui import keymap
 
 
 def group_options(current: str, groups: Sequence[ProfileGroup]) -> list[tuple[str, str]]:
@@ -32,9 +32,7 @@ def group_options(current: str, groups: Sequence[ProfileGroup]) -> list[tuple[st
 class ProfileFormScreen(ModalScreen[Profile | None]):
     """Form for creating or editing a connection profile."""
 
-    BINDINGS = [
-        Binding("escape", "cancel", "Cancel"),
-    ]
+    BINDINGS = keymap.bindings("dialog.cancel")
 
     CSS = """
     ProfileFormScreen {

@@ -309,7 +309,7 @@ messages name the reconnect key for the current screen:
 | Object Browser | `X` |
 | Administration | `X` |
 | Monitoring | `X` |
-| SQL Workspace | `Ctrl+Shift+X` |
+| SQL Workspace | `F2`, then `X` |
 
 Reconnecting reopens the same profile; the visible screen reloads. Reconnect
 and profile switching are refused while a statement is still running in the SQL
@@ -321,13 +321,34 @@ The UI and Monitoring connections reconnect **automatically** in the background
 because it holds your session state (transaction, session variables, temporary
 tables).
 
-Manual reconnect is about your main session. `Ctrl+Shift+X` in the SQL
+Manual reconnect is about your main session. The `F2` menu in the SQL
 Workspace (and `X` on the other screens) drops **all three** connections and
 opens three new ones, giving you a fresh SQL session. Your session state
 (transaction, session variables, temporary tables) is reset, and `mydba` tells
 you so. It also leaves single-connection mode. On the other screens `X` asks for
 confirmation first while your SQL session is alive. You normally never need it
 for the UI and Monitoring connections: they heal themselves.
+
+# Keys
+
+The whole keymap follows these rules (MDBA-0033). Every key is in
+[`23-key-reference.md`](23-key-reference.md).
+
+- A key with a standard meaning (`Ctrl+Z`, `Ctrl+C`, `Tab`, arrows, `Home`,
+  `End`, `Enter`, `Esc`) is never taken for something else.
+- Keys work in any terminal: no `Ctrl+Shift+`, `Alt+` or `Shift+F` keys and no
+  `Ctrl+Tab`.
+- Letter keys work in both cases and only on screens where nothing is typed.
+- The same letter goes to the same module from every module: `B` Object
+  Browser, `A` Administration, `M` Monitoring, `W` SQL Workspace, `C`
+  Connections (`S` is kept for Settings). The SQL Workspace has them in its `F2`
+  menu, because the editor types letters.
+- `F1` help, `F10` exit, `Esc` back, `F4` switch focus between the two parts of
+  a screen.
+- Tabs are switched with `Left` / `Right` while the tab bar has focus (`Tab`
+  moves there), as in Textual.
+- The footer shows up to two lines of keys; `F1`, `F10` and `Esc` are never left
+  out.
 
 # Cancel
 

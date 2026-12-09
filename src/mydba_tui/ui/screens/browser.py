@@ -5,19 +5,18 @@ Placeholder for the database object browser module.
 """
 
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import Footer, Header, Static
+from textual.widgets import Header, Static
 
 from mydba_tui.logging.nav import LoggedScreen
+from mydba_tui.ui import keymap
+from mydba_tui.ui.widgets.key_footer import KeyFooter
 
 
 class BrowserScreen(LoggedScreen, Screen[None]):
     """Object Browser — browse database schemas and objects."""
 
-    BINDINGS = [
-        Binding("escape", "app.pop_screen", "Back", key_display="Esc"),
-    ]
+    BINDINGS = keymap.bindings("stub.back")
 
     def compose(self) -> ComposeResult:
         """Build the browser screen layout."""
@@ -26,4 +25,4 @@ class BrowserScreen(LoggedScreen, Screen[None]):
             "[b]Object Browser[/b]\n\n  [dim]Connect to a database to browse objects.[/dim]",
             id="browser-content",
         )
-        yield Footer()
+        yield KeyFooter()

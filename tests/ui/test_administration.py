@@ -51,9 +51,9 @@ def _all_binding_keys(view_cls: type) -> set[str]:
 
 
 def test_process_list_view_bindings_present() -> None:
-    """The Process List view exposes refresh, live, interval, filter, and kill."""
+    """The Process List view exposes refresh, live, interval, filter, kill and to-workspace."""
     keys = _all_binding_keys(ProcessListView)
-    for key in ("r", "l", "i", "s", "slash", "k", "K", "w"):
+    for key in ("r", "l", "i", "h", "slash", "k", "K", "q", "Q", "t", "T"):
         assert key in keys, f"missing binding {key}"
 
 
@@ -280,7 +280,7 @@ def _trx(**overrides: object):
 def test_transactions_view_bindings_present() -> None:
     """The Transactions view exposes refresh, live, filter, kill, workspace."""
     keys = _all_binding_keys(TransactionsView)
-    for key in ("r", "l", "i", "slash", "k", "w"):
+    for key in ("r", "l", "i", "slash", "k", "K", "t"):
         assert key in keys, f"missing binding {key}"
 
 
@@ -679,7 +679,7 @@ def test_top_queries_view_bindings_present() -> None:
     keys: set[str] = set()
     for cls in (TopQueriesView, LiveTableView):
         keys.update(b.key for b in cls.BINDINGS)
-    for key in ("r", "l", "i", "slash", "w"):
+    for key in ("r", "l", "i", "slash", "t"):
         assert key in keys, f"missing binding {key}"
 
 
@@ -818,7 +818,7 @@ def test_innodb_status_view_bindings_present() -> None:
     from mydba_tui.ui.screens.administration import InnoDbStatusView
 
     by_key = {b.key: b.action for b in InnoDbStatusView.BINDINGS}
-    for key in ("r", "l", "i", "d", "w"):
+    for key in ("r", "l", "i", "d", "t"):
         assert key in by_key, f"missing binding {key}"
     assert by_key["enter"] == "show_deadlock"
     assert by_key["d"] == "show_deadlock"

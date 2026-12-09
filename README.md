@@ -92,19 +92,22 @@ first release.
 
 | Key | Action |
 |---|---|
-| `C` | Connections (profiles) |
-| `W` | SQL Workspace |
-| `A` | Administration |
-| `M` | Monitoring |
-| `X` | Reconnect (Object Browser, Administration, Monitoring; `Ctrl+Shift+X` in SQL Workspace) |
-| `F9` | Cancel the running statement (SQL Workspace) |
-| `F6` | Switch panel |
+| `B` `A` `M` `W` `C` | Go to the Object Browser, Administration, Monitoring, SQL Workspace, Connections (the same letters on every module) |
+| `X` | Reconnect (Object Browser, Administration, Monitoring; in the SQL Workspace it is in the `F2` menu) |
+| `F1` | Help for the current screen (the help text is still empty) |
+| `F4` | Switch focus between the two parts of a screen (editor and results, tree and details) |
 | `Ctrl+N` | Dismiss messages (for example "statement finished", which stays until dismissed) |
+| `Ctrl+P` | Command palette (colour themes) |
 | `F10` | Exit |
 
-In SQL Workspace, `F5` executes and `F7` explains. In live Administration and
-Monitoring tabs, `R` refreshes, `L` toggles live updates, and `I` cycles the
-interval. The footer always shows the keys for the current screen.
+In the SQL Workspace: `F5` runs, `F6` explains (tree, JSON, analyze), `F3`
+formats, `F9` cancels, `F7` / `F8` show the editor / the results full screen, and
+`F2` opens a menu with export, clear, row limit, session log and reconnect.
+In live Administration and Monitoring tabs, `R` refreshes, `L` toggles live
+updates, and `I` cycles the interval; `K` and `Q` kill a connection or a query
+in the Process List. Letter keys work in both cases. The footer shows the keys
+for the current screen, and every key is listed in
+[`docs/23-key-reference.md`](docs/23-key-reference.md).
 
 ---
 
@@ -114,7 +117,8 @@ interval. The footer always shows the keys for the current screen.
 |---|---|
 | [`docs/00-vision.md`](docs/00-vision.md), [`docs/01-philosophy.md`](docs/01-philosophy.md) | Vision and design philosophy |
 | [`docs/02-architecture.md`](docs/02-architecture.md) | Architecture |
-| [`docs/04-navigation.md`](docs/04-navigation.md) | Navigation and keybindings |
+| [`docs/04-navigation.md`](docs/04-navigation.md) | Navigation |
+| [`docs/23-key-reference.md`](docs/23-key-reference.md) | Every key, ours and Textual's |
 | [`docs/05-connection-manager.md`](docs/05-connection-manager.md) | Connection profiles |
 | [`docs/06-object-browser.md`](docs/06-object-browser.md) | Object Browser |
 | [`docs/07-administration.md`](docs/07-administration.md) | Administration tabs |

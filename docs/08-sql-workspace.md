@@ -205,7 +205,7 @@ Executable comments and hints are code, not notes, and are shown differently fro
 
 # SQL Formatting
 
-The workspace provides automatic SQL formatting via `Ctrl+Shift+F`.
+The workspace provides automatic SQL formatting via `F3`.
 
 Autocomplete never waits for the server: it answers from what it already has (keywords and the data cached so far) and the schema and object names are read in the background on first use; the popup refreshes when they arrive.
 
@@ -398,14 +398,14 @@ lazily on the first execution and persists while you move between the Object
 Browser and the SQL Workspace.
 
 The log is deleted on a clean exit (F10) unless you explicitly save it
-(`Ctrl+Shift+S`).
+(`F2`, then `G`).
 
 ## Reconnect and profile changes
 
 The lifetime of the editor contents and session log depends on how the
 connection changes:
 
-- **Reconnect to the same endpoint (`Ctrl+Shift+X`)** — a fresh MySQL session
+- **Reconnect to the same endpoint (`F2`, then `X`)** — a fresh MySQL session
   against the same host, port, and user. The editor contents and session log are
   **preserved**; only server metadata (schema tree, autocomplete cache) is
   reloaded. Server-side session state (open transaction, session variables,
@@ -419,29 +419,63 @@ connection changes:
 
 # Keybindings
 
-The following keybindings are available in the SQL Workspace:
+Every key is listed in [`23-key-reference.md`](23-key-reference.md). The
+SQL Workspace uses plain function keys; they work whichever panel has focus.
 
 | Key | Action |
 |-----|--------|
-| F5 | Execute SQL (selected text or all) |
-| F7 | EXPLAIN (tree format) |
-| Shift+F7 | EXPLAIN FORMAT=JSON |
-| F8 | EXPLAIN ANALYZE |
-| Ctrl+Shift+F | Format SQL |
+| F1 | Help for this screen (empty for now) |
+| F2 | More actions menu |
+| F3 | Format SQL (selected text or all) |
+| F4 | Switch focus (editor / results); in a full-screen view it restores the split |
+| F5 | Run SQL (selected text or all) |
+| F6 | Explain menu: tree, JSON, analyze |
+| F7 | Editor full screen (press again to restore) |
+| F8 | Results full screen (press again to restore) |
+| F9 | Cancel the running statement |
+| F10 | Exit application |
 | Ctrl+S | Save SQL file |
 | Ctrl+O | Open SQL file |
-| Ctrl+L | Clear results |
-| Ctrl+E | Export last result set |
-| Ctrl+Shift+E | Direct export (stream to file) |
-| Ctrl+R | Cycle row display limit |
-| Ctrl+Shift+S | Save session log |
-| F9 | Cancel the running statement |
-| Ctrl+Shift+X | Reconnect (same profile) |
-| F6 | Switch focus (editor / results) |
-| F10 | Exit application |
 | Esc | Back to Object Browser |
 
-All keybindings work regardless of which panel has focus.
+## The `F2` menu
+
+A letter picks an item (either case), or `Up` / `Down` and `Enter`; `Esc`
+closes it.
+
+| Letter | Action |
+|---|---|
+| E | Export last result set |
+| D | Direct export (stream to file) |
+| L | Clear results |
+| R | Cycle row display limit (the menu shows the current one) |
+| G | Save session log |
+| X | Reconnect (same profile) |
+| B A M C | Go to the Object Browser, Administration, Monitoring, Connections |
+
+## The `F6` menu
+
+`T` EXPLAIN (tree), `J` EXPLAIN FORMAT=JSON, `A` EXPLAIN ANALYZE. `Enter` takes
+the highlighted one (the tree). Like `F5`, it uses the selected text, or the
+whole editor when nothing is selected.
+
+## Full-screen editor and results
+
+`F7` hides the results so the editor fills the screen; `F8` hides the editor so
+the results fill it. The hidden part stays as it is (text, undo history,
+results). From one full-screen view the other key goes straight to the other
+view, and `F4` or the same key again returns to the split. A statement run
+while the results are hidden shows a message when it finishes (it stays until
+`Ctrl+N`); the view does not change by itself, `F8` shows the results.
+
+## Editing keys
+
+The editor is a normal text editor: `Ctrl+Z` undo, `Ctrl+Y` redo, `Ctrl+X`
+cut, `Ctrl+C` copy, `Ctrl+V` paste, `Ctrl+A` select all, `Home` / `End` line
+start and end, `Tab` indent. Cut with no selection cuts the line. Format, a file
+load and a query sent from another screen are each one undo step. `Ctrl+V`
+pastes what was copied inside `mydba`; use the terminal's own paste for text
+copied elsewhere. `F4`, not `Tab`, leaves the editor.
 
 ---
 

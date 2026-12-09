@@ -17,10 +17,9 @@ from typing import Any
 from rich.markup import escape as rich_escape
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.containers import ScrollableContainer, Vertical
 from textual.screen import Screen
-from textual.widgets import Footer, Header, Input, Static, TextArea
+from textual.widgets import Header, Input, Static, TextArea
 
 from mydba_tui.connection.roles import ConnectionRole
 from mydba_tui.logging import log_error, log_event, log_sql
@@ -33,9 +32,14 @@ from mydba_tui.renderers.table import numeric_columns
 from mydba_tui.renderers.table import styled_cell as _styled_cell
 from mydba_tui.services.errors import classify
 from mydba_tui.services.sql_loader import load_sql, tag_sql
+from mydba_tui.ui import keymap
 from mydba_tui.ui.background import BackgroundLoad
 from mydba_tui.ui.errors import notify_failure, reconnect_hint
+from mydba_tui.ui.navigation import go_to_module
 from mydba_tui.ui.widgets import StatusBar
+from mydba_tui.ui.widgets.action_menu import ActionMenu, MenuHeading, MenuItem
+from mydba_tui.ui.widgets.help_modal import HelpModal
+from mydba_tui.ui.widgets.key_footer import KeyFooter
 from mydba_tui.ui.widgets.sql_editor import SQLEditor
 
 _SESSIONS_DIR = Path.home() / ".config" / "mydba" / "logs" / "sessions"
@@ -109,103 +113,7 @@ def _run_ac(cursor: Any, sql: str) -> list[Any]:
 class WorkspaceScreen(LoggedScreen, Screen[None]):
     """SQL Workspace — interactive SQL editor and results viewer."""
 
-    BINDINGS = [
-        Binding("f5", "execute", "Execute", key_display="F5", priority=True),
-        Binding("f7", "explain", "Explain", key_display="F7", priority=True),
-        Binding(
-            "shift+f7",
-            "explain_json",
-            "Explain JSON",
-            key_display="⇧F7",
-            priority=True,
-        ),
-        Binding(
-            "f8",
-            "explain_analyze",
-            "Analyze",
-            key_display="F8",
-            priority=True,
-        ),
-        Binding(
-            "f9",
-            "cancel_statement",
-            "Cancel",
-            key_display="F9",
-            priority=True,
-        ),
-        Binding(
-            "ctrl+s",
-            "save_file",
-            "Save SQL",
-            key_display="^S",
-            priority=True,
-        ),
-        Binding(
-            "ctrl+o",
-            "load_file",
-            "Open SQL",
-            key_display="^O",
-            priority=True,
-        ),
-        Binding(
-            "ctrl+l",
-            "clear_results",
-            "Clear",
-            key_display="^L",
-            priority=True,
-        ),
-        Binding(
-            "ctrl+e",
-            "export_results",
-            "Export",
-            key_display="^E",
-            priority=True,
-        ),
-        Binding(
-            "ctrl+shift+e",
-            "direct_export",
-            "Direct Export",
-            key_display="^⇧E",
-            priority=True,
-        ),
-        Binding(
-            "ctrl+r",
-            "cycle_row_limit",
-            "Row Limit",
-            key_display="^R",
-            priority=True,
-        ),
-        Binding(
-            "ctrl+shift+s",
-            "save_log",
-            "Save Log",
-            key_display="^⇧S",
-            priority=True,
-        ),
-        Binding(
-            "ctrl+shift+f",
-            "format_sql",
-            "Format",
-            key_display="^⇧F",
-            priority=True,
-        ),
-        Binding(
-            "f6",
-            "switch_focus",
-            "Switch Panel",
-            key_display="F6",
-            priority=True,
-        ),
-        Binding(
-            "ctrl+shift+x",
-            "reconnect",
-            "Reconnect",
-            key_display="^⇧X",
-            priority=True,
-        ),
-        Binding("f10", "quit", "Exit", key_display="F10", priority=True),
-        Binding("escape", "go_back", "Back", key_display="Esc"),
-    ]
+    BINDINGS = keymap.bindings("workspace")
 
     CSS = """
     #workspace-layout {
@@ -222,6 +130,29 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         height: 60%;
         overflow-x: auto;
         overflow-y: auto;
+    }
+    #view-hint {
+        display: none;
+        height: 1;
+        padding: 0 1;
+        color: $text-muted;
+        background: $panel;
+    }
+    #view-hint.visible {
+        display: block;
+    }
+    #workspace-layout.view-editor #results-panel {
+        display: none;
+    }
+    #workspace-layout.view-editor #sql-editor {
+        height: 1fr;
+        border-bottom: none;
+    }
+    #workspace-layout.view-results #sql-editor {
+        display: none;
+    }
+    #workspace-layout.view-results #results-panel {
+        height: 1fr;
     }
 
     .result-block {
@@ -245,6 +176,8 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         super().__init__()
         self._file_path: str = ""
         self._focus_on_editor: bool = True
+        # Which part of the screen is on view: the split, or one part full screen.
+        self._view_mode: str = "split"  # "split" | "editor" | "results"
         self._result_count: int = 0
         self._session_log_path: Path | None = None
         self._session_saved: bool = False
@@ -272,18 +205,19 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         """Build the workspace layout."""
         yield Header()
         yield StatusBar(id="status-bar")
+        yield Static("", id="view-hint")
 
         with Vertical(id="workspace-layout"):
             yield SQLEditor(id="sql-editor")
             yield ScrollableContainer(
                 Static(
-                    "[dim]Press F5 to execute SQL. F7 for EXPLAIN. F8 for EXPLAIN ANALYZE.[/dim]",
+                    "[dim]F5 runs SQL, F6 explains, F2 more actions, F1 help.[/dim]",
                     classes="result-info",
                 ),
                 id="results-panel",
             )
 
-        yield Footer()
+        yield KeyFooter()
 
     def on_mount(self) -> None:
         """Focus the editor on mount and apply custom SQL theme."""
@@ -415,7 +349,7 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
             panel.remove_children()
             panel.mount(
                 Static(
-                    "[dim]Press F5 to execute SQL. F7 for EXPLAIN. F8 for EXPLAIN ANALYZE.[/dim]",
+                    "[dim]F5 runs SQL, F6 explains, F2 more actions, F1 help.[/dim]",
                     classes="result-info",
                 )
             )
@@ -463,12 +397,22 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         existing = editor.text
         if existing.strip():
             separator = "\n\n" if not existing.endswith("\n") else "\n"
-            editor.text = existing + separator + text
+            # An edit, not ``editor.text = ...``: setting the text wipes the undo history.
+            editor.insert(separator + text, editor.document.end)
         else:
-            editor.text = text
+            self._replace_all_text(editor, text)
         # Place the cursor at the end and focus so EXPLAIN/execute is ready.
         editor.move_cursor(editor.document.end)
         editor.focus()
+
+    @staticmethod
+    def _replace_all_text(editor: TextArea, text: str) -> None:
+        """Replace the whole document as one undoable edit (cursor at the end).
+
+        ``clear()`` then ``insert()`` is two undo steps and ``editor.text = ...``
+        wipes the undo history; ``replace()`` over the whole document is neither.
+        """
+        editor.replace(text, (0, 0), editor.document.end, maintain_selection_offset=False)
 
     # --- Execution ---
 
@@ -479,6 +423,50 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
             return
         self._ensure_session_log()
         self._run_in_worker(sql)
+
+    def action_explain_menu(self) -> None:
+        """Ask which EXPLAIN to run (F6): tree, JSON or analyze."""
+        menu = ActionMenu(
+            "Explain",
+            [
+                MenuItem("explain", "t", "Tree (EXPLAIN)"),
+                MenuItem("explain_json", "j", "JSON (EXPLAIN FORMAT=JSON)"),
+                MenuItem("explain_analyze", "a", "Analyze (EXPLAIN ANALYZE)"),
+            ],
+        )
+        self.app.push_screen(menu, self._run_menu_action)
+
+    def action_more_actions(self) -> None:
+        """Open the menu of the less frequent actions (F2)."""
+        limit = _ROW_LIMIT_LABELS[self._row_limit_idx]
+        menu = ActionMenu(
+            "More actions",
+            [
+                MenuItem("export_results", "e", "Export last result"),
+                MenuItem("direct_export", "d", "Direct export (stream to file)"),
+                MenuItem("clear_results", "l", "Clear results"),
+                MenuItem("cycle_row_limit", "r", f"Row limit: {limit} (cycle)"),
+                MenuItem("save_log", "g", "Save session log"),
+                MenuItem("reconnect", "x", "Reconnect"),
+                MenuHeading("Go to"),
+                MenuItem("module:browser", "b", "Object Browser"),
+                MenuItem("module:administration", "a", "Administration"),
+                MenuItem("module:monitoring", "m", "Monitoring"),
+                MenuItem("module:connections", "c", "Connections"),
+            ],
+        )
+        self.app.push_screen(menu, self._run_menu_action)
+
+    def _run_menu_action(self, choice: str | None) -> None:
+        """Run what a menu picked (the menu has closed by now)."""
+        if not choice:
+            return
+        if choice.startswith("module:"):
+            module = choice.split(":", 1)[1]
+            # Leave on the next refresh, so the menu is fully gone first.
+            self.call_after_refresh(go_to_module, self.app, module)
+            return
+        getattr(self, f"action_{choice}")()
 
     def action_explain(self) -> None:
         """Run EXPLAIN on the selected text or editor contents."""
@@ -554,7 +542,9 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
             return
         current = self.app.screen
         # Opening this screen's own dialogs (export format, file prompt) is not leaving.
-        if current is self or isinstance(current, _ExportFormatScreen | _FilePromptScreen):
+        if current is self or isinstance(
+            current, _ExportFormatScreen | _FilePromptScreen | ActionMenu | HelpModal
+        ):
             return
         self._left_notice_shown = True
         self.app.notify(
@@ -572,12 +562,16 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         failed = self._batch_failed
         self._statement_running = False
         self._cancel_requested = False
-        if getattr(self.app, "screen", self) is self:
+        on_screen = getattr(self.app, "screen", self) is self
+        results_hidden = on_screen and self._view_mode == "editor"
+        if on_screen and not results_hidden:
             return
         seconds = _time.perf_counter() - self._run_started
         took = _format_duration(seconds)
         # These stay until dismissed (Ctrl+N), so they are still there on return.
         dismiss = "\n(Press Ctrl+N to dismiss.)"
+        where = "Press F8 to see them." if results_hidden else "Results are in the Workspace."
+        details = "Press F8 for details." if results_hidden else "See the Workspace for details."
         if was_cancelled:
             self.app.notify(
                 f"Statement cancelled after {took}.{dismiss}",
@@ -587,14 +581,14 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
             )
         elif failed:
             self.app.notify(
-                f"Statement failed after {took}. See the Workspace for details.{dismiss}",
+                f"Statement failed after {took}. {details}{dismiss}",
                 title="SQL Workspace",
                 severity="error",
                 timeout=_STICKY_TOAST_SECONDS,
             )
         else:
             self.app.notify(
-                f"Statement finished after {took}. Results are in the Workspace.{dismiss}",
+                f"Statement finished after {took}. {where}{dismiss}",
                 title="SQL Workspace",
                 severity="information",
                 timeout=_STICKY_TOAST_SECONDS,
@@ -1074,8 +1068,7 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         try:
             text = Path(path).read_text(encoding="utf-8")
             editor = self.query_one("#sql-editor", SQLEditor).editor
-            editor.clear()
-            editor.insert(text)
+            self._replace_all_text(editor, text)
             self._file_path = path
             self.notify(f"Loaded {path}")
         except Exception as e:
@@ -1084,12 +1077,51 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
     # --- Focus, Clear, and Exit ---
 
     def action_switch_focus(self) -> None:
-        """Switch focus between editor and results panel."""
-        self._focus_on_editor = not self._focus_on_editor
-        if self._focus_on_editor:
+        """Switch focus between the editor and the results (F4).
+
+        In a full-screen view it restores the split and focuses the other part.
+        """
+        if self._view_mode == "editor":
+            self._set_view("split", focus_editor=False)
+        elif self._view_mode == "results":
+            self._set_view("split", focus_editor=True)
+        else:
+            self._focus_part(editor=not self._focus_on_editor)
+
+    def action_view_editor(self) -> None:
+        """Editor full screen, or back to the split (F7)."""
+        self._set_view("split" if self._view_mode == "editor" else "editor", focus_editor=True)
+
+    def action_view_results(self) -> None:
+        """Results full screen, or back to the split (F8)."""
+        self._set_view("split" if self._view_mode == "results" else "results", focus_editor=False)
+
+    def _focus_part(self, *, editor: bool) -> None:
+        """Move focus to the editor or the results panel."""
+        self._focus_on_editor = editor
+        if editor:
             self.query_one("#sql-editor", SQLEditor).editor.focus()
         else:
             self.query_one("#results-panel", ScrollableContainer).focus()
+
+    def _set_view(self, mode: str, *, focus_editor: bool) -> None:
+        """Show the split or one part full screen, and focus a part.
+
+        The hidden part stays mounted, so the editor text, its undo history and
+        the results are untouched.
+        """
+        self._view_mode = mode
+        layout = self.query_one("#workspace-layout", Vertical)
+        layout.set_class(mode == "editor", "view-editor")
+        layout.set_class(mode == "results", "view-results")
+        hint = self.query_one("#view-hint", Static)
+        hint.set_class(mode != "split", "visible")
+        if mode == "editor":
+            hint.update("Editor full screen.  F7 restores the split, F8 shows the results.")
+        elif mode == "results":
+            hint.update("Results full screen.  F8 restores the split, F7 shows the editor.")
+        self.query_one("#sql-editor", SQLEditor).hide_completions()
+        self._focus_part(editor=focus_editor)
 
     def action_clear_results(self) -> None:
         """Clear all results from the results panel."""
@@ -1408,8 +1440,7 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
                 editor.replace(result, start, end)
             else:
                 # Replace all content
-                editor.clear()
-                editor.insert(result)
+                self._replace_all_text(editor, result)
 
             if outcome.left_as_written:
                 self.notify(
@@ -1846,9 +1877,7 @@ def _build_vertical_plain(col_names: list[str], rows: list[Any]) -> list[str]:
 class _ExportFormatScreen(LoggedScreen, Screen[str]):
     """Modal dialog for selecting export format."""
 
-    BINDINGS = [
-        Binding("escape", "cancel", "Cancel"),
-    ]
+    BINDINGS = keymap.bindings("dialog.cancel")
 
     DEFAULT_CSS = """
     _ExportFormatScreen {
@@ -1912,9 +1941,7 @@ class _ExportFormatScreen(LoggedScreen, Screen[str]):
 class _FilePromptScreen(LoggedScreen, Screen[str]):
     """Modal file browser for selecting or entering file paths."""
 
-    BINDINGS = [
-        Binding("escape", "cancel", "Cancel"),
-    ]
+    BINDINGS = keymap.bindings("dialog.cancel")
 
     DEFAULT_CSS = """
     _FilePromptScreen {

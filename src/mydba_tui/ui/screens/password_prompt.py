@@ -8,12 +8,12 @@ Fields are pre-populated from the profile when available.
 from dataclasses import dataclass
 
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.containers import Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Label, Static
 
 from mydba_tui.logging.nav import LoggedScreen
+from mydba_tui.ui import keymap
 
 
 @dataclass(slots=True)
@@ -33,9 +33,7 @@ class CredentialsPromptScreen(LoggedScreen, ModalScreen[Credentials | None]):
     Returns Credentials on submit, or None if cancelled.
     """
 
-    BINDINGS = [
-        Binding("escape", "cancel", "Cancel", show=False),
-    ]
+    BINDINGS = keymap.bindings("dialog.cancel.hidden")
 
     CSS = """
     CredentialsPromptScreen {

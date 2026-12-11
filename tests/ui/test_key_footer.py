@@ -130,6 +130,10 @@ def test_build_entries_takes_priority_from_the_key_table() -> None:
 class _WorkspaceLike(Screen[None]):
     BINDINGS = keymap.bindings("app", "workspace")
 
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """``Ctrl+N`` shows only while there are messages, as on the real app."""
+        return False if action == "clear_messages" else super().check_action(action, parameters)
+
     def compose(self) -> ComposeResult:
         yield KeyFooter()
 
@@ -169,7 +173,23 @@ def _run(coro: Any) -> Any:
 
 
 def test_workspace_footer_shows_every_key_at_80_and_120_columns() -> None:
-    wanted = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "^S", "^O", "Esc", "^P"]
+    wanted = [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6",
+        "F7",
+        "F8",
+        "F9",
+        "F10",
+        "^S",
+        "^G",
+        "^O",
+        "Esc",
+        "^P",
+    ]
     for width in (80, 120):
         plain, height = _run(_footer_text(_WorkspaceLike(), width))
         assert height <= 2, (width, height)

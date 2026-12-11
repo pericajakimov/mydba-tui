@@ -547,6 +547,13 @@ Keys had been added one feature at a time (`F7` for EXPLAIN was arbitrary), four
 
 ---
 
+# MDBA-0034
+**Status:** Accepted (2026-12-09)
+## Decision
+Everything the user sees can be copied with one key (`G`; `F` saves it to a file; `Ctrl+G` and `Ctrl+S` in the SQL editor, where letters type). Each view builds a copy text next to its display text, from the same data. Views about SQL copy statements closed with `;` and every other line as a `-- ` comment, so the text runs when pasted; views that only inform copy plain text; tables are copied in the `result_format` style, while on screen all tables look alike. The text goes to the app's clipboard, to the terminal with OSC 52 (the one way from a server over ssh or AWS SSM to the user's own clipboard), and to a local tool where one works (`clipboard` setting: `auto`, `osc52`, `local`, `off`). No terminal answers an OSC 52 write, so the app judges from the environment and, in `tmux`, from its options, and says what it did: accepted, sent (unknown), or only in the app's clipboard (a warning), with `F` as the way out.
+## Rationale
+The tool lives on tooling servers reached over AWS SSM, where no local clipboard tool can reach the user's machine, and a DBA pastes SQL and details into tickets and the Workspace all day. Showing the real state in the message beats a promise the app cannot keep. The copy text is built where the display text is built, so the two cannot drift; the copy actions are named `copy_view` and `save_view` because Textual's `Screen.action_copy_text` is `Ctrl+C`. Mouse selection is out of scope (keyboard first), and `Ctrl+F` stays free for a future search.
+---
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

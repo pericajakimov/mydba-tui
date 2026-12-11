@@ -301,6 +301,22 @@ KEYMAP: tuple[KeyDef, ...] = (
     ),
     _row("dialog.close", "escape", "close", "Close", "Close this view"),
     _row("stub.back", "escape", "app.pop_screen", "Back", "Back to the previous screen"),
+    # --- Copying: what is shown goes to the clipboard, or to a file ---
+    _row(
+        "copy",
+        "g",
+        "copy_view",
+        "Copy",
+        "Copy what is shown to the clipboard (the selected row, or the whole view)",
+    ),
+    _row(
+        "copy",
+        "f",
+        "save_view",
+        "Save copy",
+        "Save what is shown to a file (the same text G copies)",
+        footer_priority=3,
+    ),
     # --- SQL Workspace (every key works whichever panel has focus) ---
     _row(
         "workspace",
@@ -379,8 +395,17 @@ KEYMAP: tuple[KeyDef, ...] = (
         "workspace",
         "ctrl+s",
         "save_file",
-        "Save",
-        "Save the editor contents to a SQL file",
+        "Save SQL",
+        "Save the editor contents to a SQL file (the SQL, whichever part has focus)",
+        priority=True,
+        footer_priority=2,
+    ),
+    _row(
+        "workspace",
+        "ctrl+g",
+        "copy_here",
+        "Copy",
+        "Copy the SQL (the selection, or all of it); in the editor, where G types a letter",
         priority=True,
         footer_priority=2,
     ),
@@ -391,7 +416,7 @@ KEYMAP: tuple[KeyDef, ...] = (
         "Open",
         "Open a SQL file into the editor",
         priority=True,
-        footer_priority=2,
+        footer_priority=3,
     ),
     _row(
         "workspace",
@@ -428,11 +453,18 @@ def _others(*own: str) -> tuple[str, ...]:
     return tuple(m for m in _MODULES if m != f"module.{own[0]}")
 
 
-_ADMIN_BASE = ("app", "administration", "nav.back", "nav.exit", *_others("administration"))
+_ADMIN_BASE = (
+    "app",
+    "administration",
+    "nav.back",
+    "nav.exit",
+    "copy",
+    *_others("administration"),
+)
 
 SCREEN_SCOPES: dict[str, tuple[str, ...]] = {
     "home": ("app", "home", "nav.exit"),
-    "browser": ("app", "browser", "nav.exit", *_others("browser")),
+    "browser": ("app", "browser", "nav.exit", "copy", *_others("browser")),
     "administration:table": (*_ADMIN_BASE, "admin.table"),
     "administration:processlist": (
         *_ADMIN_BASE,
@@ -458,7 +490,8 @@ SCREEN_SCOPES: dict[str, tuple[str, ...]] = {
         "nav.exit",
         *_others("monitoring"),
     ),
-    "workspace": ("app", "workspace", "editor"),
+    "workspace": ("app", "workspace", "editor", "copy"),
+    "dialog:detail": ("app", "dialog.close", "copy"),
     "profiles": ("app", "profiles", "nav.back", "nav.exit"),
     "groups": ("app", "groups", "dialog.close"),
 }

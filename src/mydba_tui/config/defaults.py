@@ -27,6 +27,12 @@ DEFAULT_EXPORT_FORMAT = "csv"
 DEFAULT_RESULT_FORMAT = "mysql"
 """Default result table format: 'mysql' (bordered) or 'simple' (plain)."""
 
+DEFAULT_CLIPBOARD = "auto"
+"""Default clipboard mode (see ``CLIPBOARD_MODES``)."""
+
+CLIPBOARD_MODES = ("auto", "osc52", "local", "off")
+"""Accepted values of the ``clipboard`` setting."""
+
 DEFAULT_PROFILE_GROUPS = (
     ("DEV", "green"),
     ("QA", "#5cacee"),

@@ -296,6 +296,40 @@ The current environment remains visible in the application header.
 
 ---
 
+# Copy Text
+
+Everything the user sees can be copied with one key, without the mouse. Each view
+prepares its copy text next to its display text, from the same data
+(`renderers/copy_text.py`, `ui/copy_docs.py`, `ui/copying.py`), because the two are
+not always the same.
+
+- **Views about SQL** (Process List, Transactions, locks, a deadlock, grants, a
+  statement digest, DDL and definitions) copy the statements first, closed with
+  `;`, and write every other line as a `-- ` comment above the statement it
+  belongs to (connection details, headings, a statement history as numbered
+  comments). The result can be pasted into the SQL Workspace and run.
+- **Views that only inform** (Replication, InnoDB Status, Variables, Status, the
+  info tabs of the Object Browser) copy as plain text, with no comments:
+  `Label: value`, and `name = value` for a variable.
+- **A grid row** copies the selected row. A grid that has a detail view copies the
+  same text as that view; a plain grid copies `Column: value` lines. A whole grid
+  is exported, not copied.
+- **Tables are copied as they are shown in the SQL Workspace results**, with the
+  `result_format` setting (`renderers/table.py`, `table_text`). On screen, every
+  table in a grid or a detail view is drawn the same way (`ui/widgets/grid_table.py`):
+  numbers right-aligned, number-shaped values coloured.
+- **Where it goes.** The text is kept in the app's own clipboard (`Ctrl+V`), sent
+  to the terminal with OSC 52 (which sets the clipboard of the machine the terminal
+  runs on, also over ssh or AWS SSM) and written with a local tool where one works.
+  No terminal answers an OSC 52 write, so the message says what was done: green for
+  copied or "sent to the terminal", a warning when the text is only in the app's
+  clipboard. `F` saves the same text to a file. The `clipboard` setting and the
+  terminals are in `docs/13-configuration.md` and `docs/23-key-reference.md`.
+- Copy changes nothing and sends no statement; a view that is still loading is
+  waited for.
+
+---
+
 # SQL Transparency
 
 The renderer must never modify SQL statements in a way that changes their meaning.

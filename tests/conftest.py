@@ -33,6 +33,19 @@ def _reset_last_used_connection_role() -> None:
     guard._last_used.role = ""
 
 
+@pytest.fixture(autouse=True)
+def _no_real_clipboard_tool(monkeypatch: pytest.MonkeyPatch) -> list[tuple[list[str], str]]:
+    """A test must never write to the developer's real clipboard (``pbcopy``, ``xclip``)."""
+    written: list[tuple[list[str], str]] = []
+
+    def fake(command: list[str], text: str, *args: object, **kwargs: object) -> bool:
+        written.append((command, text))
+        return False
+
+    monkeypatch.setattr("mydba_tui.ui.clipboard.write_tool", fake)
+    return written
+
+
 @pytest.fixture
 def applog(tmp_path: Path) -> Iterator[Callable[[], str]]:
     logger = logging.getLogger("mydba")

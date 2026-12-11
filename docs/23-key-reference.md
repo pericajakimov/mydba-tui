@@ -111,7 +111,8 @@ when nothing is selected.
 | `F8` | Results full screen (the editor is hidden). Press again to restore. | Ours |
 | `F9` | Cancel the running statement. | Ours |
 | `F10` | Exit the application. | Ours |
-| `Ctrl+S` | Save the editor contents to a SQL file. | Ours |
+| `Ctrl+S` | Save the editor contents to a SQL file. Always the SQL, whichever part has focus. | Ours |
+| `Ctrl+G` | Copy the SQL (the selection, or all of it). Only in the editor, where `G` types a letter; on the results use `G`. | Ours |
 | `Ctrl+O` | Open a SQL file into the editor. | Ours |
 | `Esc` | Back to the Object Browser (first closes the autocomplete popup). | Ours |
 
@@ -127,6 +128,8 @@ message tells you when a statement has finished. `F4` returns to the split.
 |---|---|
 | `E` | Export the last result |
 | `D` | Direct export (stream the query output to a file) |
+| `Y` | Copy: "Copy results" when the results panel had focus, "Copy SQL" when the editor had (the selection, or all the text) |
+| `F` | Save the same text to a file |
 | `L` | Clear the results |
 | `R` | Cycle the row display limit (the menu shows the current one) |
 | `G` | Save the session log |
@@ -393,6 +396,81 @@ from any module). `Enter` connects to the selected profile; `Up` / `Down` move.
 | `D` | Delete the selected group (asks first). | Ours |
 | `Shift+Up` | Move the selected group up. | Ours |
 | `Shift+Down` | Move the selected group down. | Ours |
+
+---
+
+# Copying
+
+`G` copies what you see, with no mouse. It works on the Object Browser tabs,
+every Administration tab, the detail views that open with `Enter`, and, in the
+SQL Workspace, the results. `F` saves the same text to a file.
+
+<!-- scope: copy -->
+
+| Key | What it does | Source |
+|---|---|---|
+| `G` | Copy to the clipboard: the selected row of a grid, or the whole tab or detail view. | Ours |
+| `F` | Save the same text to a file (a file dialog opens with a proposed name). | Ours |
+
+- **What is copied.** A view about SQL (Process List, Transactions, locks, grants,
+  a DDL) gives the statements, closed with `;`, with the other details above them
+  as `-- ` comments, so the text can be pasted into the SQL Workspace and run.
+  A view that only informs (Replication, InnoDB Status, Variables, Status, info
+  tabs) gives plain text, with no comments. Tables are copied as they are shown,
+  in the `result_format` of `settings.yaml`. A grid copies its selected row; to
+  get a whole grid, use Export.
+- **While data is still loading** (a statement history, grants), `G` waits for it,
+  then copies. A second `G` cancels the wait.
+- **In the SQL Workspace** the editor types letters, so there `Ctrl+G` copies the SQL
+  (the selection, or all of it) and `Ctrl+S` saves it to a file (`Ctrl+S` works from
+  every part). With the results panel focused, `G` copies the results and `F` saves
+  them to a file; `Ctrl+G` does nothing there, and `G` and `F` type letters while the
+  editor has focus. The `F2` menu has the same actions ("Copy results" or "Copy SQL"
+  and the save, by where the focus was). `Ctrl+A`, `Ctrl+C` in the editor works as in
+  any editor.
+- **The message.** Green: copied. Warning: the text is only in `mydba`'s own
+  clipboard (`Ctrl+V` pastes it inside `mydba`) because the terminal is known not
+  to take a copy from the app, `tmux` cannot pass it on, or the text is too large;
+  the message names `F` as the way out. "Sent to the terminal" means the app sent
+  it and cannot tell whether the terminal took it: no terminal answers.
+- **Where it goes: the `clipboard` setting** in `settings.yaml`:
+
+| Value | What it does | Use it when |
+|---|---|---|
+| `auto` (default) | Keeps the text in `mydba`'s own clipboard, sends it to the terminal with OSC 52 (the terminal sets the clipboard of the machine it runs on, also when `mydba` runs on a server over ssh or AWS SSM), and writes it with a local tool when one works (`pbcopy` on macOS; `wl-copy`, `xclip` or `xsel` on a Linux desktop with a display). | Almost always. |
+| `osc52` | Own clipboard and OSC 52 only. Says that your terminal accepts OSC 52, so the message is green without any check. | You work over ssh or SSM, your terminal accepts OSC 52, and `auto` shows the warning by mistake. |
+| `local` | Own clipboard and the local tool only; no escape sequence is sent. | `mydba` runs on your machine in a terminal that ignores OSC 52 (macOS Terminal, GNOME Terminal). |
+| `off` | Own clipboard only; nothing leaves `mydba`. | A program on a server must not write to your clipboard. |
+
+- **A server has no clipboard of its own.** A tooling server reached over ssh or
+  SSM has no display, so `xclip`, `xsel` and `wl-copy` cannot work there and are
+  not tried. Only OSC 52, carried back through your terminal, reaches your
+  machine. Over `ssh -X` (a forwarded display) the local tools work as on a
+  desktop.
+- **How the app judges the terminal.** From the environment: `TERM_PROGRAM`,
+  `VTE_VERSION`, `WT_SESSION`, `KITTY_WINDOW_ID`, `LC_TERMINAL` and the like.
+  Over ssh or SSM most of these never reach the server, so the answer is often
+  "unknown". It also reads the `tmux` options when it runs in `tmux`.
+- **OSC 52 by terminal.** From public sources, not yet tested here (the terminal
+  test round, `docs/24-terminal-test-plan.md`, fills in what was tested):
+
+| Terminal | Accepts a copy from the app |
+|---|---|
+| iTerm2 (macOS) | Yes, when "Applications in terminal may access clipboard" is on |
+| macOS Terminal | No (use `clipboard: local` when `mydba` runs on the Mac; against a server use `F` or `Ctrl+V` in the Workspace) |
+| kitty, Alacritty, WezTerm | Yes |
+| Windows Terminal | Yes |
+| GNOME Terminal and other VTE terminals | No (from documentation; check your version) |
+| Konsole, xfce4-terminal, VS Code terminal | Not known |
+| `tmux` | Only with `set -g set-clipboard on`, or `set -g allow-passthrough on` (then the app also sends a wrapped sequence). The `tmux` default does not pass a program's copy on |
+| `screen` | Not wrapped by `mydba`; not tested |
+
+- **Last resort.** Whatever the terminal does, the text is in `mydba`'s clipboard:
+  open the SQL Workspace, press `Ctrl+V` in the editor, and save with `Ctrl+S`; or
+  press `F` to write the file directly.
+- **Size.** Text over 74,000 bytes is not sent as OSC 52 (some terminals ignore
+  or cut a longer one). It stays in `mydba`'s clipboard and local tools get it;
+  use `F` for the rest.
 
 ---
 

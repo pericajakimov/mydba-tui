@@ -37,6 +37,29 @@ intermediate changes made on the way; that history is in git.
   needs 14), with `Ctrl+P` (command palette) shown.
 - A message when a statement finishes while the results are hidden.
 
+#### Copy text (`copy-text`, MDBA-0034)
+- **`G` copies what you see**, with no mouse, on the Object Browser tabs, every
+  Administration tab and detail view, and the SQL Workspace results; **`F` saves the
+  same text to a file** (a file dialog with a proposed name; it asks before
+  overwriting). In the SQL editor, where letters type, `Ctrl+G` copies the SQL (the
+  selection, or all of it) and `Ctrl+S` saves it.
+- Views about SQL (Process List, Transactions, InnoDB Locks, Metadata Locks, the
+  deadlock, grants, Top Queries and Full Scans, DDL and definitions) copy the
+  statements, closed with `;`, with the details as `-- ` comments above them, so the
+  text can be pasted into the Workspace and run. Views that only inform
+  (Replication, InnoDB Status, Variables, Status, info tabs) copy plain text; a
+  variable is `name = value`. A grid row copies the full statement, not the cut cell.
+  Data that is still loading (a statement history, grants, a digest sample) is waited
+  for.
+- The copy reaches the clipboard of your own machine, also from a server over ssh or
+  AWS SSM (OSC 52), with a local tool where one works. A new `clipboard` setting
+  (`auto`, `osc52`, `local`, `off`, each explained in `settings.yaml`) tunes it. The
+  message says what happened: green, "sent to the terminal" with the `F` way out, or a
+  warning when the text is only in the app's clipboard (a terminal that is known not to
+  take it, `tmux` that cannot pass it on, a text over 74,000 bytes).
+- `docs/24-terminal-test-plan.md`: the terminals and set-ups to try before 1.0.
+- Spec `copy-text` (`.kiro/specs/copy-text/`); whole-grid export is the later item
+  `grid-export`.
 #### SQL comments and hints (`sql-comments-and-hints`)
 - Version comments (`/*!80000 ... */`, MariaDB `/*M!100100 ... */`) and optimizer
   hints (`/*+ ... */`) are shown as code, not as notes: own marker styles, the
@@ -108,6 +131,17 @@ intermediate changes made on the way; that history is in git.
   log file that cannot be written no longer stops the application.
 
 ### Changed
+- SQL Workspace: the statement in each result block is highlighted like the editor
+  (it was grey). The editor has focus every time the Workspace is shown, `F4` works
+  from the real focus (the first press used to do nothing after a return), the results
+  panel has the same focus frame as the editor, and both parts have a title. One focus
+  frame everywhere: the filter boxes and the Replication and InnoDB panes use the theme's
+  border colour like the editor, not the accent colour.
+- The tables in the Performance detail views (breakdowns) are the same `DataTable` as
+  the main grids: numbers right-aligned, `ms` / `ps` values coloured, a cursor, and
+  scrolling with the keyboard (`Tab` moves into the table).
+- `Ctrl+S` in the SQL Workspace names what it saved ("Saved the SQL to ..."); the footer
+  drops `^O Open` first on a narrow terminal.
 
 - **Keys moved (SQL Workspace):** format `Ctrl+Shift+F` is now `F3`; switch focus
   `F6` is `F4`; EXPLAIN `F7`, `Shift+F7`, `F8` are now one menu on `F6` (`T`, `J`,

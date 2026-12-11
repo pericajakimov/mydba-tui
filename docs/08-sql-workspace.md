@@ -477,6 +477,16 @@ load and a query sent from another screen are each one undo step. `Ctrl+V`
 pastes what was copied inside `mydba`; use the terminal's own paste for text
 copied elsewhere. `F4`, not `Tab`, leaves the editor.
 
+## Copy and save
+In the editor, `Ctrl+G` copies the SQL (the selection, or all of it) and `Ctrl+S`
+saves it to a file. With the results focused, `G` copies them as shown (the
+statements, the tables in the `result_format` style, the summaries, with the blank
+lines of the screen) and `F` saves them to a file; `G` and `F` type letters while
+the editor has focus. The `F2` menu has the same actions for the part that had focus.
+The statement in each result block is highlighted like the editor. The editor has
+focus whenever the Workspace is shown (the results when they are full screen), and the
+focused part has the theme's focus frame.
+
 ---
 
 # Design Principles

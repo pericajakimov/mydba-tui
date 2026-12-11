@@ -299,3 +299,137 @@ def explain_lock_mode(mode: str) -> str:
     parts = [p.strip() for p in mode.split(",") if p.strip()]
     explained = [_INNODB_LOCK_COMPONENTS.get(p, p) for p in parts]
     return ", ".join(explained)
+
+
+# --- Text tables (SQL Workspace results, Administration detail views, copy text) ---
+
+
+def table_rich(col_names: Sequence[str], rows: Sequence[Sequence[Any]], fmt: str) -> Text:
+    """Build a coloured Rich Text table (``fmt``: ``mysql`` bordered or ``simple``)."""
+    # Calculate widths and format cells
+    col_widths = [len(name) for name in col_names]
+    cell_strings: list[list[str]] = []
+    for row in rows:
+        str_row = []
+        for i, val in enumerate(row):
+            s = format_cell(val)
+            str_row.append(s)
+            if i < len(col_widths):
+                col_widths[i] = max(col_widths[i], len(s))
+        cell_strings.append(str_row)
+
+    # Numeric columns are right-aligned: header and cells pad on the left.
+    numeric = numeric_columns(rows, parse_strings=False)
+    numeric = (numeric + [False] * len(col_widths))[: len(col_widths)]
+
+    def pad(i: int, cell_len: int) -> str:
+        """Padding that fills a cell to its column width (none past the last name)."""
+        return " " * (col_widths[i] - cell_len) if i < len(col_widths) else ""
+
+    def lead(i: int, cell_len: int) -> str:
+        """Left padding for a numeric column's cell (empty otherwise)."""
+        return pad(i, cell_len) if i < len(numeric) and numeric[i] else ""
+
+    def trail(i: int, cell_len: int) -> str:
+        """Right padding for a text column's cell (empty for numeric ones)."""
+        return "" if i < len(numeric) and numeric[i] else pad(i, cell_len)
+
+    def head(i: int, name: str) -> str:
+        """A header padded to the column width, aligned like its cells."""
+        if numeric[i]:
+            return f"{name:>{col_widths[i]}}"
+        return f"{name:<{col_widths[i]}}"
+
+    text = Text()
+
+    if fmt == "mysql":
+        border = "+" + "+".join("-" * (w + 2) for w in col_widths) + "+"
+        text.append(border + "\n", style=S_BORDER)
+
+        # Header
+        text.append("|", style=S_BORDER)
+        for i, name in enumerate(col_names):
+            text.append(f" {head(i, name)} ", style=S_HEADER)
+            text.append("|", style=S_BORDER)
+        text.append("\n")
+        text.append(border + "\n", style=S_BORDER)
+
+        # Data rows
+        for row_idx, row in enumerate(rows):
+            text.append("|", style=S_BORDER)
+            for i, val in enumerate(row):
+                n = len(cell_strings[row_idx][i])
+                text.append(" ")
+                text.append(lead(i, n))
+                text.append_text(styled_cell(val))
+                text.append(trail(i, n))
+                text.append(" ", style=S_BORDER)
+                text.append("|", style=S_BORDER)
+            text.append("\n")
+        text.append(border, style=S_BORDER)
+    else:
+        # Simple format
+        hdr = "  ".join(head(i, name) for i, name in enumerate(col_names))
+        text.append(hdr + "\n", style=S_HEADER)
+        sep = "  ".join("-" * w for w in col_widths)
+        text.append(sep + "\n", style=S_BORDER)
+
+        for row_idx, row in enumerate(rows):
+            for i, val in enumerate(row):
+                n = len(cell_strings[row_idx][i])
+                text.append(lead(i, n))
+                text.append_text(styled_cell(val))
+                text.append(trail(i, n))
+                if i < len(row) - 1:
+                    text.append("  ")
+            text.append("\n")
+
+    return text
+
+
+def table_lines(col_names: Sequence[str], rows: Sequence[Sequence[Any]], fmt: str) -> list[str]:
+    """Build the same table as plain lines (log file, copy text; no colours)."""
+    col_widths = [len(name) for name in col_names]
+    str_rows: list[list[str]] = []
+    for row in rows:
+        str_row = [format_cell(val) for val in row]
+        for i, s in enumerate(str_row):
+            if i < len(col_widths):
+                col_widths[i] = max(col_widths[i], len(s))
+        str_rows.append(str_row)
+
+    lines: list[str] = []
+    if fmt == "mysql":
+        border = "+" + "+".join("-" * (w + 2) for w in col_widths) + "+"
+        hdr = "|" + "|".join(f" {name:<{col_widths[i]}} " for i, name in enumerate(col_names)) + "|"
+        lines.append(border)
+        lines.append(hdr)
+        lines.append(border)
+        for str_row in str_rows:
+            row_line = (
+                "|"
+                + "|".join(
+                    f" {val:<{col_widths[i]}} " if i < len(col_widths) else f" {val} "
+                    for i, val in enumerate(str_row)
+                )
+                + "|"
+            )
+            lines.append(row_line)
+        lines.append(border)
+    else:
+        hdr = "  ".join(f"{name:<{col_widths[i]}}" for i, name in enumerate(col_names))
+        sep = "  ".join("-" * w for w in col_widths)
+        lines.append(hdr)
+        lines.append(sep)
+        for str_row in str_rows:
+            row_line = "  ".join(
+                f"{val:<{col_widths[i]}}" if i < len(col_widths) else val
+                for i, val in enumerate(str_row)
+            )
+            lines.append(row_line)
+    return lines
+
+
+def table_text(col_names: Sequence[str], rows: Sequence[Sequence[Any]], fmt: str) -> str:
+    """The plain table as one string (no trailing newline)."""
+    return "\n".join(table_lines(col_names, rows, fmt))

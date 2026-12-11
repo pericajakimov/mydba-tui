@@ -19,8 +19,14 @@ def test_workspace_has_bindings() -> None:
         "f9": "cancel_statement",
         "f10": "quit",
         "ctrl+s": "save_file",
+        "ctrl+g": "copy_here",
         "ctrl+o": "load_file",
         "escape": "go_back",
+        # Results copy and save (G and F): only while the results have focus.
+        "g": "copy_view",
+        "G": "copy_view",
+        "f": "save_view",
+        "F": "save_view",
     }
 
 
@@ -176,7 +182,7 @@ def test_append_error_renders_hint_line_dim() -> None:
             return _Panel()
 
     Real._append_error(_Self(), "boom [x]", "SELECT 1", "Press X to reconnect.")  # type: ignore[arg-type]
-    rendered = str(mounted[0].render())  # type: ignore[attr-defined]
+    rendered = mounted[0].content.plain  # type: ignore[attr-defined]
     assert "ERROR:" in rendered and "Press X to reconnect." in rendered
 
 

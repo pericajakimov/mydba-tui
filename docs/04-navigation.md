@@ -347,6 +347,9 @@ The whole keymap follows these rules (MDBA-0033). Every key is in
   a screen.
 - Tabs are switched with `Left` / `Right` while the tab bar has focus (`Tab`
   moves there), as in Textual.
+- `G` copies what is shown and `F` saves it to a file, on every screen and detail
+  view where nothing is typed; in the SQL editor `Ctrl+G` copies and `Ctrl+S`
+  saves the SQL.
 - The footer shows up to two lines of keys; `F1`, `F10` and `Esc` are never left
   out.
 

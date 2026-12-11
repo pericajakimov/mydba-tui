@@ -23,6 +23,13 @@ from textual.widgets.tree import TreeNode
 from mydba_tui.logging import log_error
 from mydba_tui.logging.nav import LoggedScreen, log_tab_shown
 from mydba_tui.logging.timing import timed
+from mydba_tui.renderers.copy_text import (
+    CopyDoc,
+    commented_sql,
+    info_document,
+    markup_to_plain,
+    terminate,
+)
 from mydba_tui.services.browser import (
     get_event_info,
     get_index_sizes,
@@ -46,6 +53,7 @@ from mydba_tui.services.browser import (
 from mydba_tui.services.errors import DbError, ErrorCategory, classify
 from mydba_tui.ui import keymap
 from mydba_tui.ui.background import BackgroundLoad, LoadCancelled, checkpoint, loading
+from mydba_tui.ui.copying import CopyMixin, static_plain
 from mydba_tui.ui.errors import error_markup, notify_failure, reconnect_hint, report_view_error
 from mydba_tui.ui.navigation import ModuleKeys
 from mydba_tui.ui.widgets import StatusBar
@@ -87,7 +95,7 @@ def _read_ddl(conn: Any, sql: str, col: int) -> str:
     return ""
 
 
-class MainWorkspaceScreen(ModuleKeys, LoggedScreen, Screen[None]):
+class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
     """Main workspace with split-pane layout (the Object Browser, the base screen)."""
 
     IS_OBJECT_BROWSER = True
@@ -161,6 +169,8 @@ class MainWorkspaceScreen(ModuleKeys, LoggedScreen, Screen[None]):
         self._selected_schema: str = ""
         self._selected_object: str = ""
         self._selected_category: str = ""
+        # What each shown tab copies, kept as the tab is drawn (``G`` and ``F``).
+        self._cp_tab_docs: dict[str, CopyDoc] = {}
         self._focus_on_tree: bool = True
         # Cached metadata for the currently selected table
         self._table_info: Any = None
@@ -277,6 +287,7 @@ class MainWorkspaceScreen(ModuleKeys, LoggedScreen, Screen[None]):
         self._selected_schema = ""
         self._selected_object = ""
         self._selected_category = ""
+        self._cp_tab_docs.clear()
         self._table_info = None
         self._table_columns = None
         self._table_indexes = None
@@ -519,6 +530,7 @@ class MainWorkspaceScreen(ModuleKeys, LoggedScreen, Screen[None]):
             self._selected_schema = schema
             self._selected_object = name
             self._selected_category = category
+            self._cp_tab_docs.clear()
             if category in _OBJECT_KINDS:
                 self._open_object(category, schema, name)
             else:
@@ -1001,6 +1013,19 @@ class MainWorkspaceScreen(ModuleKeys, LoggedScreen, Screen[None]):
 
         trigs = [t for t in triggers if isinstance(t, TriggerInfo)]
 
+        blocks = [
+            commented_sql(
+                f"Trigger {trg.name} ({trg.timing} {trg.event})\n"
+                f"Definer: {trg.definer}\nCreated: {trg.created}",
+                trg.body or "",
+            )
+            for trg in trigs
+        ]
+        self._cp_tab_docs["tab-triggers"] = CopyDoc(
+            "\n\n".join([f"-- Triggers of {self._object_label()}", *blocks]),
+            "sql",
+            f"{self._object_label()} triggers",
+        )
         try:
             pane = self.query_one("#tab-triggers", TabPane)
             pane.remove_children()
@@ -1365,8 +1390,71 @@ class MainWorkspaceScreen(ModuleKeys, LoggedScreen, Screen[None]):
         except Exception:
             pass
 
+    # --- Copy (G) and save (F): the text of the tab that is shown ---
+
+    _KIND_NAMES = {
+        "tables": "Table",
+        "views": "View",
+        "procedures": "Procedure",
+        "functions": "Function",
+        "triggers": "Trigger",
+        "events": "Event",
+    }
+
+    def _object_label(self) -> str:
+        return f"{self._selected_schema}.{self._selected_object}".strip(".")
+
+    def _tab_name(self, tab_id: str) -> str:
+        """The tab's title as the tab bar shows it."""
+        try:
+            tabs = self.query_one("#metadata-tabs", TabbedContent)
+            return tabs.get_tab(tab_id).label.plain
+        except Exception:
+            return tab_id.removeprefix("tab-")
+
+    def _remember_info(self, tab_id: str, markup: str) -> None:
+        """Keep an information tab's shown text for the copy (a title line, then the text)."""
+        label = self._object_label()
+        tab = self._tab_name(tab_id)
+        text = info_document(f"{label}: {tab}", markup_to_plain(markup))
+        self._cp_tab_docs[tab_id] = CopyDoc(text, "info", f"{label} {tab}")
+
+    def _remember_sql(self, tab_id: str, sql: str) -> None:
+        """Keep a DDL tab's statement for the copy (as SQL, closed with ``;``)."""
+        label = self._object_label()
+        self._cp_tab_docs[tab_id] = CopyDoc(
+            terminate(sql), "sql", f"{label} {self._tab_name(tab_id)}"
+        )
+
+    def _remember_body(self, tab_id: str, metadata: str, body: str) -> None:
+        """Keep a definition tab for the copy: the details as comments, then the body."""
+        label = self._object_label()
+        kind = self._KIND_NAMES.get(self._selected_category, "Object")
+        header = f"{kind} {label}\n{markup_to_plain(metadata)}"
+        self._cp_tab_docs[tab_id] = CopyDoc(
+            commented_sql(header, body), "sql", f"{label} {self._tab_name(tab_id)}"
+        )
+
+    def copy_missing(self) -> str:
+        """The message when no object tab is shown."""
+        return "Nothing to copy: select an object first."
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The text of the shown tab of the selected object."""
+        try:
+            active = self.query_one("#metadata-tabs", TabbedContent).active
+        except Exception:
+            return None
+        if active == "tab-sample":
+            label = self._object_label()
+            body = static_plain(self.query_one("#sample-results", Static)).strip()
+            text = info_document(f"{label}: {self._tab_name(active)}", body)
+            return CopyDoc(text, "info", f"{label} sample data") if body else None
+        return self._cp_tab_docs.get(active)
+
     def _update_tab(self, tab_id: str, content: str) -> None:
         """Update the content of a tab pane by ID."""
+        self._remember_info(tab_id, content)
         try:
             pane = self.query_one(f"#{tab_id}", TabPane)
             pane.remove_children()
@@ -1380,6 +1468,7 @@ class MainWorkspaceScreen(ModuleKeys, LoggedScreen, Screen[None]):
         """Update a tab pane with syntax-highlighted SQL using custom highlighter."""
         from mydba_tui.ui.mysql_highlight import highlight_mysql
 
+        self._remember_sql(tab_id, sql_content)
         try:
             pane = self.query_one(f"#{tab_id}", TabPane)
             pane.remove_children()
@@ -1392,31 +1481,11 @@ class MainWorkspaceScreen(ModuleKeys, LoggedScreen, Screen[None]):
         except Exception:
             pass
 
-    def _update_tab_plain_sql(self, tab_id: str, sql_content: str) -> None:
-        """Update a tab with SQL in a read-only text area (highlighted, selectable)."""
-        from mydba_tui.ui.sql_theme import SQL_THEME, SQL_THEME_NAME
-        from mydba_tui.ui.widgets.sql_text_area import SqlTextArea
-
-        try:
-            pane = self.query_one(f"#{tab_id}", TabPane)
-            pane.remove_children()
-            editor = SqlTextArea(
-                sql_content,
-                read_only=True,
-                show_line_numbers=True,
-                soft_wrap=False,
-            )
-            editor.register_theme(SQL_THEME)
-            editor.theme = SQL_THEME_NAME
-            editor.styles.height = "100%"
-            pane.mount(editor)
-        except Exception:
-            pass
-
     def _update_tab_with_body(self, tab_id: str, metadata: str, body: str) -> None:
         """Update a tab with metadata (Rich markup) + SQL body (highlighted)."""
         from mydba_tui.ui.mysql_highlight import highlight_mysql
 
+        self._remember_body(tab_id, metadata, body)
         try:
             pane = self.query_one(f"#{tab_id}", TabPane)
             pane.remove_children()

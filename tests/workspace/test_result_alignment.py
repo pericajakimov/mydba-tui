@@ -2,12 +2,12 @@
 
 from decimal import Decimal
 
-from mydba_tui.ui.screens.workspace import _build_table_text
+from mydba_tui.renderers.table import table_rich
 
 
 def _lines(fmt: str) -> list[str]:
     rows = [(1, "alpha", Decimal("2.50")), (1000, "b", None)]
-    return _build_table_text(["id", "name", "price"], rows, fmt).plain.split("\n")
+    return table_rich(["id", "name", "price"], rows, fmt).plain.split("\n")
 
 
 def test_mysql_format_right_aligns_numbers_and_header() -> None:
@@ -26,6 +26,6 @@ def test_simple_format_right_aligns_numbers_and_header() -> None:
 
 def test_text_columns_stay_left_aligned() -> None:
     rows = [("10", "x"), ("2", "y")]
-    lines = _build_table_text(["a", "b"], rows, "mysql").plain.split("\n")
+    lines = table_rich(["a", "b"], rows, "mysql").plain.split("\n")
     assert lines[3] == "| 10 | x |"
     assert lines[4] == "| 2  | y |"

@@ -65,7 +65,7 @@ build order. Versions and their content can be adjusted; changes are recorded in
 | `keymap-review` | One review and one coherent plan for all key bindings in the SQL Workspace and the whole app; keys that work in any terminal (no `Ctrl+Shift+` dependence) **Done** | M |
 | `sql-editor-editing` | Standard editing in the SQL editor: undo, redo, cut, copy, paste, select all, and so on; full-screen editor (no results) and full-screen results (no editor) Merged into `keymap-review`. **Done** | M |
 | `contextual-help` | `F1` opens a contextual help modal for the current window and focused part: what it shows, how it works, its keys. `keymap-review` binds `F1` with an empty modal; this writes the content | M |
-| `sql-copy` | Every window that shows SQL can copy it: a copy button or selecting part of it | S |
+| `copy-text` | `G` copies everything the user sees, keyboard only, to the clipboard of the user's own machine (also over ssh and AWS SSM); SQL views copy SQL with the details as comments, information views copy plain text. **Done** | M |
 | `sql-comments-and-hints` | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; show them differently (for example the partitions part of a DDL); the editor uses the same highlighter as the views, the formatter handles them, the SQL log keeps them. **Done** | S-M |
 | `profile-groups` | User-defined connection groups (name, colour, order in `profiles.yaml`, managed in the app with G) replace the fixed environments PROD, STAGE, QA, DEV; the default list is DEV, QA, STAGE, PROD. **Done** | M |
 | `grid-alignment` | Numbers right-aligned in every grid, with number colours in the Performance grids. **Done** | S |
@@ -100,6 +100,7 @@ build order. Versions and their content can be adjusted; changes are recorded in
 | `query-history` | Persist SQL history across sessions; search it | M |
 | `search-and-command-palette` | Find objects quickly; central command access | M |
 | `credits-and-libraries` | Docs: credit Dolphie and Harlequin as visual inspiration (no code used), with links; one document listing all libraries used. **Done** | S |
+| `grid-export` | Export a whole Administration grid through the same Export process as the SQL Workspace results (split from `copy-text`) | M |
 
 ## 1.0.0: Stable Release
 
@@ -116,6 +117,7 @@ files, unneeded tests, simplification, comments; no behaviour change.
 - Comprehensive testing, with a coverage target (open question)
 - README screenshots and demo GIFs
 - Complete documentation
+- A final test round under every terminal in `docs/24-terminal-test-plan.md` (macOS, Windows and Linux terminals, local and over ssh and AWS SSM, with and without `tmux`): every function, not only the clipboard; results recorded in that document and in `docs/23-key-reference.md` (**reminder for the user**)
 
 ---
 

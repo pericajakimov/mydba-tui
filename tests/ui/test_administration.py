@@ -799,15 +799,36 @@ def test_all_perf_views_start_live_off_and_load_grids() -> None:
             assert ("%s" in sql) == spec.keyed
 
 
-def test_render_grid_table_states() -> None:
-    """The breakdown table renderer handles empty and populated grids."""
-    from mydba_tui.services.performance import GridData
-    from mydba_tui.ui.screens.administration import _render_grid_table
+def test_fill_grid_aligns_numbers_and_colours_values_like_the_main_grids() -> None:
+    """The breakdown tables are drawn by the same rules as the Performance grids."""
+    import asyncio
 
-    # Empty renders a note (a Static), not a crash.
-    assert _render_grid_table(GridData(["a"], [])) is not None
-    # With data, it renders a table Static.
-    assert _render_grid_table(GridData(["a", "b"], [["1", "2"]])) is not None
+    from textual.app import App, ComposeResult
+    from textual.widgets import DataTable
+
+    from mydba_tui.ui.widgets.grid_table import fill_grid
+
+    async def go() -> None:
+        class _A(App[None]):
+            def compose(self) -> ComposeResult:
+                yield DataTable(id="t")
+
+        app = _A()
+        async with app.run_test() as pilot:
+            table = app.query_one(DataTable)
+            fill_grid(
+                table, ["name", "latency", "count"], [["a", "12.5 ms", "1,234"], ["b", "3 ps", "7"]]
+            )
+            await pilot.pause()
+            labels = [col.label for col in table.columns.values()]
+            assert [label.justify for label in labels] == ["left", "right", "right"]
+            row = table.get_row_at(0)
+            assert row[1].justify == "right" and row[0].justify is None
+            assert row[1].spans and row[2].spans  # number colours
+            fill_grid(table, ["a"], [])  # no rows: just the header
+            assert table.row_count == 0
+
+    asyncio.run(go())
 
 
 # --- InnoDB Status tab ---------------------------------------------------

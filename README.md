@@ -96,6 +96,7 @@ first release.
 | `X` | Reconnect (Object Browser, Administration, Monitoring; in the SQL Workspace it is in the `F2` menu) |
 | `F1` | Help for the current screen (the help text is still empty) |
 | `F4` | Switch focus between the two parts of a screen (editor and results, tree and details) |
+| `G` / `F` | Copy what is shown / save it to a file (grids, tabs, detail views, the Workspace results). In the SQL editor: `Ctrl+G` copies the SQL, `Ctrl+S` saves it |
 | `Ctrl+N` | Dismiss messages (for example "statement finished", which stays until dismissed) |
 | `Ctrl+P` | Command palette (colour themes) |
 | `F10` | Exit |

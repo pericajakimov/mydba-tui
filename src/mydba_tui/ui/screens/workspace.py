@@ -10,34 +10,40 @@ and auto-deleted on clean exit unless explicitly saved.
 import os
 import re
 import time as _time
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from rich.markup import escape as rich_escape
 from rich.text import Text
+from textual import events
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import ScrollableContainer, Vertical
 from textual.screen import Screen
-from textual.widgets import Header, Input, Static, TextArea
+from textual.widgets import Header, Static, TextArea
 
 from mydba_tui.connection.roles import ConnectionRole
 from mydba_tui.logging import log_error, log_event, log_sql
 from mydba_tui.logging.actions import log_export
 from mydba_tui.logging.nav import LoggedScreen
+from mydba_tui.renderers.copy_text import CopyDoc
 from mydba_tui.renderers.table import S_BORDER as _S_BORDER
 from mydba_tui.renderers.table import S_HEADER as _S_HEADER
 from mydba_tui.renderers.table import format_cell as _format_cell
-from mydba_tui.renderers.table import numeric_columns
 from mydba_tui.renderers.table import styled_cell as _styled_cell
+from mydba_tui.renderers.table import table_lines, table_rich
 from mydba_tui.services.errors import classify
 from mydba_tui.services.sql_loader import load_sql, tag_sql
 from mydba_tui.ui import keymap
 from mydba_tui.ui.background import BackgroundLoad
+from mydba_tui.ui.copying import CopyMixin, static_plain
 from mydba_tui.ui.errors import notify_failure, reconnect_hint
 from mydba_tui.ui.navigation import go_to_module
 from mydba_tui.ui.widgets import StatusBar
 from mydba_tui.ui.widgets.action_menu import ActionMenu, MenuHeading, MenuItem
+from mydba_tui.ui.widgets.file_prompt import FilePromptScreen
 from mydba_tui.ui.widgets.help_modal import HelpModal
 from mydba_tui.ui.widgets.key_footer import KeyFooter
 from mydba_tui.ui.widgets.sql_editor import SQLEditor
@@ -110,11 +116,20 @@ def _run_ac(cursor: Any, sql: str) -> list[Any]:
     return rows
 
 
-class WorkspaceScreen(LoggedScreen, Screen[None]):
+class WorkspaceScreen(CopyMixin, LoggedScreen, Screen[None]):
     """SQL Workspace — interactive SQL editor and results viewer."""
 
-    BINDINGS = keymap.bindings("workspace")
-
+    # In the editor letters type, so it has Ctrl+G (copy) and Ctrl+S (save the SQL), which work
+    # in every part for Ctrl+S. With the results focused, G copies and F saves them: the plain
+    # keys are free there, so Ctrl+G is the editor's only.
+    BINDINGS = [
+        *keymap.bindings("workspace"),
+        *(
+            replace(b, description="Save results") if b.action == "save_view" else b
+            for b in keymap.bindings("copy")
+            if isinstance(b, Binding)
+        ),
+    ]
     CSS = """
     #workspace-layout {
         height: 1fr;
@@ -130,6 +145,11 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         height: 60%;
         overflow-x: auto;
         overflow-y: auto;
+        border: tall $border-blurred;
+        padding: 0 1;
+    }
+    #results-panel:focus {
+        border: tall $border;
     }
     #view-hint {
         display: none;
@@ -175,7 +195,13 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         """Initialize the workspace."""
         super().__init__()
         self._file_path: str = ""
-        self._focus_on_editor: bool = True
+        # The part to give focus back to when a dialog (a menu, a file prompt) closes.
+        self._resume_part: str | None = None
+        self._last_part: str = "editor"
+        # Which part a copy is for when it was asked from the F2 menu ("editor" or
+        # "results"); None means the part that has focus now (the G and F keys).
+        self._cp_part: str | None = None
+        self._menu_part: str = "results"
         # Which part of the screen is on view: the split, or one part full screen.
         self._view_mode: str = "split"  # "split" | "editor" | "results"
         self._result_count: int = 0
@@ -228,6 +254,8 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         editor = sql_editor.editor
         editor.register_theme(SQL_THEME)
         editor.theme = SQL_THEME_NAME
+        editor.border_title = "SQL editor"
+        self.query_one("#results-panel", ScrollableContainer).border_title = "Results"
         editor.focus()
 
         # Apply any query queued before the screen was mounted.
@@ -235,9 +263,26 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
             pending, self._pending_query = self._pending_query, None
             self._apply_loaded_query(pending)
 
+    def on_descendant_focus(self, event: events.DescendantFocus) -> None:
+        """Remember which part had focus last (to give it back after a dialog)."""
+        if isinstance(event.widget, TextArea):
+            self._last_part = "editor"
+        elif event.widget.id == "results-panel":
+            self._last_part = "results"
+
     def on_screen_resume(self) -> None:
-        """Update status bar when returning to this screen."""
+        """Update the status bar and put focus where it belongs.
+
+        Coming back from a dialog (a menu, a file prompt), focus returns to the part that
+        had it. Coming back from another module, it is in the editor (or in the results
+        when they are full screen).
+        """
         self._sync_status_bar()
+        if self._resume_part is not None:
+            part, self._resume_part = self._resume_part, None
+        else:
+            part = "results" if self._view_mode == "results" else "editor"
+        self._focus_part(editor=part == "editor")
         # Apply any query queued while the screen was not active.
         if self._pending_query is not None:
             pending, self._pending_query = self._pending_query, None
@@ -436,14 +481,83 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         )
         self.app.push_screen(menu, self._run_menu_action)
 
+    # --- Copy (G and F on the results; the F2 menu for both parts) ---
+
+    def _focused_part(self) -> str:
+        """``editor`` when the editor has focus, else ``results``."""
+        return "editor" if isinstance(self.focused, TextArea) else "results"
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """``G`` and ``F`` only on the results (the editor types), ``Ctrl+G`` only in the editor."""
+        in_editor = isinstance(self.focused, TextArea)
+        if action in ("copy_view", "save_view") and in_editor:
+            return False
+        if action == "copy_here" and not in_editor:
+            return False
+        return super().check_action(action, parameters)
+
+    def copy_missing(self) -> str:
+        """The message when there is nothing to copy for the chosen part."""
+        part = self._cp_part or self._focused_part()
+        return "The editor is empty." if part == "editor" else "No results to copy."
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The results as shown, or the editor's selection (all the text when none)."""
+        part = self._cp_part or self._focused_part()
+        if part == "editor":
+            editor = self.query_one("#sql-editor", SQLEditor).editor
+            text = editor.selected_text or editor.text
+            label = "SQL Editor selection" if editor.selected_text else "SQL Editor contents"
+            return CopyDoc(text, "sql", label)
+        panel = self.query_one("#results-panel", ScrollableContainer)
+        lines: list[str] = []
+        for child in panel.children:
+            if not isinstance(child, Static):
+                continue
+            if child.id == "exec-status" or child.has_class("result-info"):
+                continue
+            # As on screen: the block's own lines (a trailing newline is an empty line),
+            # then the blank lines of its bottom margin.
+            lines.extend(static_plain(child).split("\n"))
+            lines.extend([""] * int(child.styles.margin.bottom))
+        text = "\n".join(lines).strip("\n")
+        return CopyDoc(text, "info", "Workspace results") if text else None
+
+    def _copy_for_menu(self, part: str, *, save: bool) -> None:
+        """Run a copy or save for the part that had focus when the menu opened."""
+        self._cp_part = part
+        try:
+            if save:
+                self.action_save_view()
+            else:
+                self.action_copy_view()
+        finally:
+            self._cp_part = None
+
+    def action_copy_here(self) -> None:
+        """Ctrl+G: copy what the focused part shows (the SQL, or the results)."""
+        self._copy_for_menu(self._focused_part(), save=False)
+
+    def action_copy_context(self) -> None:
+        """F2 menu: copy the results or the SQL (the part that had focus)."""
+        self._copy_for_menu(self._menu_part, save=False)
+
+    def action_save_context(self) -> None:
+        """F2 menu: save the results or the SQL to a file."""
+        self._copy_for_menu(self._menu_part, save=True)
+
     def action_more_actions(self) -> None:
         """Open the menu of the less frequent actions (F2)."""
         limit = _ROW_LIMIT_LABELS[self._row_limit_idx]
+        self._menu_part = self._focused_part()
+        what = "SQL" if self._menu_part == "editor" else "results"
         menu = ActionMenu(
             "More actions",
             [
                 MenuItem("export_results", "e", "Export last result"),
                 MenuItem("direct_export", "d", "Direct export (stream to file)"),
+                MenuItem("copy_context", "y", f"Copy {what}"),
+                MenuItem("save_context", "f", f"Save {what} to a file"),
                 MenuItem("clear_results", "l", "Clear results"),
                 MenuItem("cycle_row_limit", "r", f"Row limit: {limit} (cycle)"),
                 MenuItem("save_log", "g", "Save session log"),
@@ -531,10 +645,20 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         return True
 
     def on_screen_suspend(self) -> None:
-        """The user left the Workspace: say a running statement keeps running."""
+        """The user left the Workspace, or a dialog opened over it.
+
+        Says a running statement keeps running, and notes the part to focus again when a
+        dialog was the reason.
+        """
+        # The new screen is not on the stack yet; look once things settled.
+        self.call_later(self._after_suspend, self._last_part)
+
+    def _after_suspend(self, part: str) -> None:
+        from textual.screen import ModalScreen
+
+        self._resume_part = part if isinstance(self.app.screen, ModalScreen) else None
         if self._statement_running and not self._left_notice_shown:
-            # The new screen is not on the stack yet; look once things settled.
-            self.call_later(self._announce_left_while_running)
+            self._announce_left_while_running()
 
     def _announce_left_while_running(self) -> None:
         """Tell the user, once per run, that the statement continues in the background."""
@@ -543,7 +667,7 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         current = self.app.screen
         # Opening this screen's own dialogs (export format, file prompt) is not leaving.
         if current is self or isinstance(
-            current, _ExportFormatScreen | _FilePromptScreen | ActionMenu | HelpModal
+            current, _ExportFormatScreen | FilePromptScreen | ActionMenu | HelpModal
         ):
             return
         self._left_notice_shown = True
@@ -899,12 +1023,8 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
             row_label = f"{displayed:,} row{'s' if displayed != 1 else ''}"
         summary = f"{row_label} ({_format_duration(duration)})"
 
-        # Header (with markup): timestamp + SQL
-        header_lines: list[str] = []
-        header_lines.append(f"[bold]── {ts} ──[/bold]")
-        header_lines.append(f"[dim]{rich_escape(sql.rstrip(';'))};[/dim]")
-
-        panel.mount(Static("\n".join(header_lines), classes="result-block"))
+        # Header: timestamp + the statement, highlighted
+        panel.mount(Static(_statement_block(ts, sql), classes="result-block"))
 
         # Data (colored Rich Text)
         data_lines: list[str] = []
@@ -920,12 +1040,12 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         else:
             # Tabular output — colored
             result_format = getattr(getattr(self.app, "settings", None), "result_format", "mysql")
-            data_text = _build_table_text(col_names, rows, result_format)
+            data_text = table_rich(col_names, rows, result_format)
             data_widget = Static(data_text, classes="result-data")
             data_widget.styles.width = "auto"
             panel.mount(data_widget)
             # Plain text for log
-            data_lines = _build_table_plain(col_names, rows, result_format)
+            data_lines = table_lines(col_names, rows, result_format)
 
         # Summary AFTER results
         panel.mount(Static(f"[bold]{summary}[/bold]\n", classes="result-block"))
@@ -955,10 +1075,8 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         panel = self.query_one("#results-panel", ScrollableContainer)
 
         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        content = (
-            f"[bold]── {ts} ──[/bold]\n"
-            f"[dim]{rich_escape(sql.rstrip(';'))};[/dim]\n\n"
-            f"[bold]{message} ({_format_duration(duration)})[/bold]\n"
+        content = _statement_block(
+            ts, sql, f"[bold]{rich_escape(message)} ({_format_duration(duration)})[/bold]\n"
         )
         panel.mount(Static(content, classes="result-block"))
         panel.scroll_end()
@@ -1009,16 +1127,11 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         panel = self.query_one("#results-panel", ScrollableContainer)
 
         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        lines: list[str] = [f"[bold]── {ts} ──[/bold]"]
-        if sql:
-            lines.append(f"[dim]{rich_escape(sql.rstrip(';'))};[/dim]")
-            lines.append("")
-        lines.append(f"[bold red]ERROR:[/bold red] [red]{rich_escape(error)}[/red]")
+        lines: list[str] = [f"[bold red]ERROR:[/bold red] [red]{rich_escape(error)}[/red]"]
         if hint:
             lines.append(f"[dim]  → {rich_escape(hint)}[/dim]")
         lines.append("")
-
-        panel.mount(Static("\n".join(lines), classes="result-block"))
+        panel.mount(Static(_statement_block(ts, sql, "\n".join(lines)), classes="result-block"))
         panel.scroll_end()
 
     # --- File Operations ---
@@ -1035,12 +1148,12 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         if self._file_path:
             try:
                 Path(self._file_path).write_text(text, encoding="utf-8")
-                self.notify(f"Saved to {self._file_path}")
+                self.notify(f"Saved the SQL to {self._file_path}.")
             except Exception as e:
                 notify_failure(self, "Save failed", e, "workspace.save")
         else:
             self.app.push_screen(
-                _FilePromptScreen("Save as:", self._do_save),
+                FilePromptScreen("Save as:", self._do_save),
             )
 
     def _do_save(self, path: str) -> None:
@@ -1051,14 +1164,14 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         try:
             Path(path).write_text(editor.text, encoding="utf-8")
             self._file_path = path
-            self.notify(f"Saved to {path}")
+            self.notify(f"Saved the SQL to {path}.")
         except Exception as e:
             notify_failure(self, "Save failed", e, "workspace.save")
 
     def action_load_file(self) -> None:
         """Load a SQL file into the editor."""
         self.app.push_screen(
-            _FilePromptScreen("Open file:", self._do_load),
+            FilePromptScreen("Open file:", self._do_load),
         )
 
     def _do_load(self, path: str) -> None:
@@ -1086,7 +1199,7 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         elif self._view_mode == "results":
             self._set_view("split", focus_editor=True)
         else:
-            self._focus_part(editor=not self._focus_on_editor)
+            self._focus_part(editor=self._focused_part() != "editor")
 
     def action_view_editor(self) -> None:
         """Editor full screen, or back to the split (F7)."""
@@ -1098,11 +1211,18 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
 
     def _focus_part(self, *, editor: bool) -> None:
         """Move focus to the editor or the results panel."""
-        self._focus_on_editor = editor
         if editor:
             self.query_one("#sql-editor", SQLEditor).editor.focus()
         else:
             self.query_one("#results-panel", ScrollableContainer).focus()
+
+    @staticmethod
+    def _key(action: str) -> str:
+        """The key of an action as the footer writes it (from the keymap)."""
+        for row in keymap.KEYMAP:
+            if row.action == action:
+                return row.footer_text
+        return "?"
 
     def _set_view(self, mode: str, *, focus_editor: bool) -> None:
         """Show the split or one part full screen, and focus a part.
@@ -1117,9 +1237,16 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
         hint = self.query_one("#view-hint", Static)
         hint.set_class(mode != "split", "visible")
         if mode == "editor":
-            hint.update("Editor full screen.  F7 restores the split, F8 shows the results.")
+            hint.update(
+                "Editor full screen.  F7 restores the split, F8 shows the results.  "
+                f"{self._key('save_file')} saves the SQL."
+            )
         elif mode == "results":
-            hint.update("Results full screen.  F8 restores the split, F7 shows the editor.")
+            hint.update(
+                "Results full screen.  F8 restores the split, F7 shows the editor.  "
+                f"{self._key('save_view')} saves the results, "
+                f"{self._key('save_file')} saves the SQL."
+            )
         self.query_one("#sql-editor", SQLEditor).hide_completions()
         self._focus_part(editor=focus_editor)
 
@@ -1148,7 +1275,7 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
             return
         self._export_format = fmt
         self.app.push_screen(
-            _FilePromptScreen(
+            FilePromptScreen(
                 f"Export as {fmt.upper()} — save to:",
                 self._do_export_to_file,
             ),
@@ -1220,7 +1347,7 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
             return
         self._direct_export_format = fmt
         self.app.push_screen(
-            _FilePromptScreen(
+            FilePromptScreen(
                 f"Direct export as {fmt.upper()} — save to:",
                 self._do_direct_export_to_file,
             ),
@@ -1333,17 +1460,15 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
 
             self.app.call_from_thread(self._remove_status)
 
-            from rich.markup import escape as rich_escape
-
             ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            msg = (
-                f"[bold]── {ts} ──[/bold]\n"
-                f"[dim]{rich_escape(sql.rstrip(';'))};[/dim]\n\n"
-                f"[bold]Direct export complete:[/bold]\n"
+            msg = _statement_block(
+                ts,
+                sql,
+                "[bold]Direct export complete:[/bold]\n"
                 f"  Rows: {row_count:,}\n"
                 f"  Format: {exporter_cls.name}\n"
-                f"  File: {path}\n"
-                f"  Duration: {_format_duration(duration_total)}\n"
+                f"  File: {rich_escape(str(path))}\n"
+                f"  Duration: {_format_duration(duration_total)}\n",
             )
             self.app.call_from_thread(self._append_direct_export_result, msg)
 
@@ -1373,7 +1498,7 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
                 result="error",
             )
 
-    def _append_direct_export_result(self, msg: str) -> None:
+    def _append_direct_export_result(self, msg: Text) -> None:
         """Show direct export result in the results panel."""
         panel = self.query_one("#results-panel", ScrollableContainer)
         panel.mount(Static(msg, classes="result-block"))
@@ -1392,7 +1517,7 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
             return
 
         self.app.push_screen(
-            _FilePromptScreen("Save log as:", self._do_save_log),
+            FilePromptScreen("Save log as:", self._do_save_log),
         )
 
     def _do_save_log(self, path: str) -> None:
@@ -1661,6 +1786,21 @@ class WorkspaceScreen(LoggedScreen, Screen[None]):
 _DOT_PATTERN = re.compile(r"`?(\w+)`?\.\s*`?(\w*)$")
 
 
+def _statement_block(ts: str, sql: str, tail: str = "") -> Text:
+    """The heading of a result block: the time, the statement highlighted like everywhere
+    else, and (after a blank line) an optional ``tail`` written in Rich markup."""
+    from mydba_tui.ui.mysql_highlight import highlight_mysql
+
+    text = Text(f"── {ts} ──", style="bold")
+    if sql:
+        text.append("\n")
+        text.append_text(highlight_mysql(f"{sql.rstrip(';')};"))
+    if tail:
+        text.append("\n\n" if sql else "\n")
+        text.append_text(Text.from_markup(tail))
+    return text
+
+
 def _sql_quote(value: str) -> str:
     """Escape a value for safe use inside a single-quoted SQL string literal.
 
@@ -1717,89 +1857,6 @@ def _is_statement_start(text_before_cursor: str) -> bool:
     return False
 
 
-def _build_table_text(col_names: list[str], rows: list[Any], fmt: str) -> Text:
-    """Build a colored Rich Text table from result data."""
-    # Calculate widths and format cells
-    col_widths = [len(name) for name in col_names]
-    cell_strings: list[list[str]] = []
-    for row in rows:
-        str_row = []
-        for i, val in enumerate(row):
-            s = _format_cell(val)
-            str_row.append(s)
-            if i < len(col_widths):
-                col_widths[i] = max(col_widths[i], len(s))
-        cell_strings.append(str_row)
-
-    # Numeric columns are right-aligned: header and cells pad on the left.
-    numeric = numeric_columns(rows, parse_strings=False)
-    numeric = (numeric + [False] * len(col_widths))[: len(col_widths)]
-
-    def pad(i: int, cell_len: int) -> str:
-        """Padding that fills a cell to its column width (none past the last name)."""
-        return " " * (col_widths[i] - cell_len) if i < len(col_widths) else ""
-
-    def lead(i: int, cell_len: int) -> str:
-        """Left padding for a numeric column's cell (empty otherwise)."""
-        return pad(i, cell_len) if i < len(numeric) and numeric[i] else ""
-
-    def trail(i: int, cell_len: int) -> str:
-        """Right padding for a text column's cell (empty for numeric ones)."""
-        return "" if i < len(numeric) and numeric[i] else pad(i, cell_len)
-
-    def head(i: int, name: str) -> str:
-        """A header padded to the column width, aligned like its cells."""
-        if numeric[i]:
-            return f"{name:>{col_widths[i]}}"
-        return f"{name:<{col_widths[i]}}"
-
-    text = Text()
-
-    if fmt == "mysql":
-        border = "+" + "+".join("-" * (w + 2) for w in col_widths) + "+"
-        text.append(border + "\n", style=_S_BORDER)
-
-        # Header
-        text.append("|", style=_S_BORDER)
-        for i, name in enumerate(col_names):
-            text.append(f" {head(i, name)} ", style=_S_HEADER)
-            text.append("|", style=_S_BORDER)
-        text.append("\n")
-        text.append(border + "\n", style=_S_BORDER)
-
-        # Data rows
-        for row_idx, row in enumerate(rows):
-            text.append("|", style=_S_BORDER)
-            for i, val in enumerate(row):
-                n = len(cell_strings[row_idx][i])
-                text.append(" ")
-                text.append(lead(i, n))
-                text.append_text(_styled_cell(val))
-                text.append(trail(i, n))
-                text.append(" ", style=_S_BORDER)
-                text.append("|", style=_S_BORDER)
-            text.append("\n")
-        text.append(border, style=_S_BORDER)
-    else:
-        # Simple format
-        hdr = "  ".join(head(i, name) for i, name in enumerate(col_names))
-        text.append(hdr + "\n", style=_S_HEADER)
-        sep = "  ".join("-" * w for w in col_widths)
-        text.append(sep + "\n", style=_S_BORDER)
-
-        for row_idx, row in enumerate(rows):
-            for i, val in enumerate(row):
-                n = len(cell_strings[row_idx][i])
-                text.append(lead(i, n))
-                text.append_text(_styled_cell(val))
-                text.append(trail(i, n))
-                if i < len(row) - 1:
-                    text.append("  ")
-            text.append("\n")
-
-    return text
-
-
 def _build_vertical_text(col_names: list[str], rows: list[Any]) -> Text:
     """Build colored Rich Text for vertical (\\G) output."""
     max_name_len = max(len(name) for name in col_names)
@@ -1816,49 +1873,6 @@ def _build_vertical_text(col_names: list[str], rows: list[Any]) -> Text:
         text.append("\n")
 
     return text
-
-
-def _build_table_plain(col_names: list[str], rows: list[Any], fmt: str) -> list[str]:
-    """Build plain text table for log file (no colors)."""
-    col_widths = [len(name) for name in col_names]
-    str_rows: list[list[str]] = []
-    for row in rows:
-        str_row = [_format_cell(val) for val in row]
-        for i, s in enumerate(str_row):
-            if i < len(col_widths):
-                col_widths[i] = max(col_widths[i], len(s))
-        str_rows.append(str_row)
-
-    lines: list[str] = []
-    if fmt == "mysql":
-        border = "+" + "+".join("-" * (w + 2) for w in col_widths) + "+"
-        hdr = "|" + "|".join(f" {name:<{col_widths[i]}} " for i, name in enumerate(col_names)) + "|"
-        lines.append(border)
-        lines.append(hdr)
-        lines.append(border)
-        for str_row in str_rows:
-            row_line = (
-                "|"
-                + "|".join(
-                    f" {val:<{col_widths[i]}} " if i < len(col_widths) else f" {val} "
-                    for i, val in enumerate(str_row)
-                )
-                + "|"
-            )
-            lines.append(row_line)
-        lines.append(border)
-    else:
-        hdr = "  ".join(f"{name:<{col_widths[i]}}" for i, name in enumerate(col_names))
-        sep = "  ".join("-" * w for w in col_widths)
-        lines.append(hdr)
-        lines.append(sep)
-        for str_row in str_rows:
-            row_line = "  ".join(
-                f"{val:<{col_widths[i]}}" if i < len(col_widths) else val
-                for i, val in enumerate(str_row)
-            )
-            lines.append(row_line)
-    return lines
 
 
 def _build_vertical_plain(col_names: list[str], rows: list[Any]) -> list[str]:
@@ -1935,91 +1949,4 @@ class _ExportFormatScreen(LoggedScreen, Screen[str]):
 
     def action_cancel(self) -> None:
         """Cancel export."""
-        self.dismiss("")
-
-
-class _FilePromptScreen(LoggedScreen, Screen[str]):
-    """Modal file browser for selecting or entering file paths."""
-
-    BINDINGS = keymap.bindings("dialog.cancel")
-
-    DEFAULT_CSS = """
-    _FilePromptScreen {
-        align: center middle;
-        background: $background 80%;
-    }
-
-    #file-dialog {
-        width: 80;
-        height: 24;
-        border: solid $accent;
-        padding: 1 2;
-        background: $surface;
-    }
-
-    #file-tree {
-        height: 1fr;
-        margin-bottom: 1;
-        border: solid $panel-darken-1;
-    }
-
-    #file-path-input {
-        width: 100%;
-    }
-    """
-
-    def __init__(self, prompt: str, callback: Any, start_dir: str = "~") -> None:
-        super().__init__()
-        self._prompt = prompt
-        self._callback = callback
-        self._start_dir = start_dir
-        self._current_dir: Path = Path(start_dir).expanduser()
-
-    def compose(self) -> ComposeResult:
-        from textual.widgets import DirectoryTree
-
-        with Vertical(id="file-dialog"):
-            yield Static(self._prompt)
-            yield DirectoryTree(self._current_dir, id="file-tree")
-            yield Input(
-                placeholder="Enter file path or select above...",
-                id="file-path-input",
-                value=str(self._current_dir) + "/",
-            )
-
-    def on_mount(self) -> None:
-        """Focus the input."""
-        self.query_one("#file-path-input", Input).focus()
-
-    def on_directory_tree_file_selected(self, event: Any) -> None:
-        """When a file is selected in the tree, put its full path in the input."""
-        inp = self.query_one("#file-path-input", Input)
-        inp.value = str(event.path)
-
-    def on_directory_tree_directory_selected(self, event: Any) -> None:
-        """When a directory is selected, update the input with the directory path."""
-        self._current_dir = Path(event.path)
-        inp = self.query_one("#file-path-input", Input)
-        # Only update if user hasn't typed a full path
-        current_val = inp.value.strip()
-        if not current_val or current_val.endswith("/"):
-            inp.value = str(self._current_dir) + "/"
-
-    def on_input_submitted(self, event: Input.Submitted) -> None:
-        """Handle Enter key in the input field."""
-        path = event.value.strip()
-        if not path:
-            return
-
-        # If path is not absolute, prepend the current directory
-        p = Path(path)
-        if not p.is_absolute():
-            p = self._current_dir / p
-
-        result = str(p)
-        self.dismiss(result)
-        self._callback(result)
-
-    def action_cancel(self) -> None:
-        """Cancel without action."""
         self.dismiss("")

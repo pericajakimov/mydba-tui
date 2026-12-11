@@ -13,6 +13,8 @@ from typing import Any
 import yaml
 
 from mydba_tui.config.defaults import (
+    CLIPBOARD_MODES,
+    DEFAULT_CLIPBOARD,
     DEFAULT_EXPORT_FORMAT,
     DEFAULT_LOG_LEVEL,
     DEFAULT_REFRESH_INTERVAL,
@@ -56,7 +58,9 @@ class Settings:
         refresh_interval: Auto-refresh interval in seconds for live
             Administration tabs (one of 5, 10, 30, 60; cycled with the I key).
         export_format: Default export format (csv, tsv, sql, jsonl).
-        result_format: Result table style ('mysql' for bordered, 'simple' for plain).
+        result_format: Table style for every table shown as text ('mysql' for bordered,
+            'simple' for plain): SQL Workspace results, detail views, copied text.
+        clipboard: How a copy reaches the clipboard (auto, osc52, local, off).
         format_rules: SQL formatter configuration rules.
     """
 
@@ -66,6 +70,7 @@ class Settings:
     refresh_interval: int = DEFAULT_REFRESH_INTERVAL
     export_format: str = DEFAULT_EXPORT_FORMAT
     result_format: str = DEFAULT_RESULT_FORMAT
+    clipboard: str = DEFAULT_CLIPBOARD
     format_rules: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
@@ -75,6 +80,20 @@ class Settings:
                 "keyword_case": "upper",
                 "indent_width": 2,
             }
+
+
+def _clipboard_mode(value: Any) -> str:
+    """The ``clipboard`` setting as one of ``CLIPBOARD_MODES`` (anything else: ``auto``)."""
+    mode = str(value).strip().lower()
+    if mode in CLIPBOARD_MODES:
+        return mode
+    _log.warning(
+        "Unknown clipboard setting %r; using %s (valid: %s)",
+        value,
+        DEFAULT_CLIPBOARD,
+        ", ".join(CLIPBOARD_MODES),
+    )
+    return DEFAULT_CLIPBOARD
 
 
 def load_settings(path: Path | None = None) -> Settings:
@@ -106,6 +125,7 @@ def load_settings(path: Path | None = None) -> Settings:
         refresh_interval=data.get("refresh_interval", DEFAULT_REFRESH_INTERVAL),
         export_format=data.get("export_format", DEFAULT_EXPORT_FORMAT),
         result_format=data.get("result_format", DEFAULT_RESULT_FORMAT),
+        clipboard=_clipboard_mode(data.get("clipboard", DEFAULT_CLIPBOARD)),
         format_rules=data.get("format_rules", None),
     )
     global _last_known
@@ -159,11 +179,32 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
         "#   Values: csv, tsv, sql, jsonl",
         f"export_format: {settings.export_format}",
         "",
-        "# result_format: Table format for SQL Workspace query results.",
+        "# result_format: Table format for every table shown as text: SQL Workspace",
+        "#   results, detail views, and the text copied from them.",
         "#   Values: mysql (bordered +---+ style), simple (plain dashes)",
         f"result_format: {settings.result_format}",
         "",
-        "# format_rules: SQL formatter configuration (Ctrl+Shift+F).",
+        "# clipboard: Where the G key (copy) puts the text.",
+        "#   mydba always keeps the text in its own clipboard (Ctrl+V pastes it inside",
+        "#   mydba). The values decide what else happens:",
+        "#   auto   (default) Also sends it to your terminal with the OSC 52 escape",
+        "#          sequence, which sets the clipboard of the machine your terminal runs",
+        "#          on (also when mydba runs on a server over ssh or AWS SSM), and writes",
+        "#          it with a local tool when one works here (pbcopy on macOS; wl-copy,",
+        "#          xclip or xsel on a Linux desktop). The message shows a warning when",
+        "#          the terminal is known not to accept OSC 52.",
+        "#   osc52  Own clipboard and OSC 52 only, no local tool. Says that your terminal",
+        "#          accepts OSC 52 (iTerm2 with the access setting on, kitty, WezTerm,",
+        "#          Windows Terminal). Use it when auto shows the warning by mistake.",
+        "#   local  Own clipboard and the local tool only; nothing is sent to the",
+        "#          terminal. Use it when mydba runs on your own machine in a terminal",
+        "#          that ignores OSC 52 (macOS Terminal, GNOME Terminal).",
+        "#   off    Own clipboard only; nothing leaves mydba. Use it when a program on a",
+        "#          server must not write to your clipboard.",
+        "#   The F key saves the same text to a file, whatever this is set to.",
+        f"clipboard: {settings.clipboard}",
+        "",
+        "# format_rules: SQL formatter configuration (F3 in the SQL Workspace).",
         "#   select_star_inline: Keep SELECT * on one line (true/false)",
         "#   keyword_case: Keyword casing (upper, lower, preserve)",
         "#   indent_width: Spaces per indent level (integer)",

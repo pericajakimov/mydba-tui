@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from mydba_tui.config.settings import Settings, load_settings, save_settings
 
 
@@ -114,3 +116,38 @@ def test_settings_file_has_no_profile_groups(tmp_path: Path) -> None:
     path = tmp_path / "settings.yaml"
     load_settings(path)
     assert "profile_groups" not in path.read_text(encoding="utf-8")
+
+
+def test_clipboard_defaults_to_auto_and_round_trips(tmp_path: Path) -> None:
+    path = tmp_path / "settings.yaml"
+    assert load_settings(path).clipboard == "auto"
+    save_settings(Settings(clipboard="osc52"), path)
+    assert "clipboard: osc52" in path.read_text(encoding="utf-8")
+    assert load_settings(path).clipboard == "osc52"
+
+
+def test_clipboard_accepts_either_case_and_an_old_file_without_the_key(tmp_path: Path) -> None:
+    path = tmp_path / "settings.yaml"
+    path.write_text("theme: nord\nclipboard: LOCAL\n", encoding="utf-8")
+    assert load_settings(path).clipboard == "local"
+    path.write_text("theme: nord\n", encoding="utf-8")
+    assert load_settings(path).clipboard == "auto"
+
+
+def test_unknown_clipboard_value_becomes_auto_with_a_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = tmp_path / "settings.yaml"
+    path.write_text("clipboard: bogus\n", encoding="utf-8")
+    with caplog.at_level("WARNING", logger="mydba.config"):
+        assert load_settings(path).clipboard == "auto"
+    assert "bogus" in caplog.text
+
+
+def test_the_written_file_explains_each_clipboard_value(tmp_path: Path) -> None:
+    path = tmp_path / "settings.yaml"
+    save_settings(Settings(), path)
+    text = path.read_text(encoding="utf-8")
+    for word in ("auto ", "osc52 ", "local ", "off "):
+        assert f"#   {word}" in text
+    assert "every table shown as text" in text

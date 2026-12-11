@@ -10,6 +10,7 @@ All SQL executed here is written to the SQL log for transparency.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -35,6 +36,7 @@ from mydba_tui.connection.connection_set import ConnectionMode
 from mydba_tui.logging.actions import log_interval, log_live
 from mydba_tui.logging.nav import LoggedScreen, log_tab_shown
 from mydba_tui.logging.timing import timed
+from mydba_tui.renderers.copy_text import CopyDoc, info_document, key_value_lines
 from mydba_tui.services.connections import ConnectionStat, fetch_connection_stats
 from mydba_tui.services.errors import DbError, ErrorCategory
 from mydba_tui.services.innodb_status import (
@@ -86,8 +88,13 @@ from mydba_tui.services.transactions import (
 )
 from mydba_tui.services.users import USER_COLUMNS, UserAccount, fetch_users
 from mydba_tui.services.variables import fetch_variables
-from mydba_tui.ui import keymap
+from mydba_tui.ui import copy_docs, keymap
 from mydba_tui.ui.background import LOADING, BackgroundLoad, background_connection
+from mydba_tui.ui.copy_docs import explain_mode as _explain_mode
+from mydba_tui.ui.copy_docs import format_seconds as _format_seconds
+from mydba_tui.ui.copy_docs import format_time_field as _format_time_field
+from mydba_tui.ui.copy_docs import meta_value as _meta_value
+from mydba_tui.ui.copying import CopyMixin, static_plain
 from mydba_tui.ui.errors import (
     error_markup,
     notify_failure,
@@ -97,6 +104,8 @@ from mydba_tui.ui.errors import (
 from mydba_tui.ui.navigation import ModuleKeys
 from mydba_tui.ui.screens.workspace import WorkspaceScreen
 from mydba_tui.ui.widgets import ConfirmDialog, StatusBar
+from mydba_tui.ui.widgets.copy_hint import copy_hint
+from mydba_tui.ui.widgets.grid_table import fill_grid
 from mydba_tui.ui.widgets.key_footer import KeyFooter
 
 
@@ -141,49 +150,6 @@ _INFO_TRUNCATE = 80
 # Maximum characters of the State column shown inline (some replication states
 # are very long, e.g. "Source has sent all binlog to replica; ...").
 _STATE_TRUNCATE = 30
-
-
-def _meta_value(val: object) -> str:
-    """Format a metadata value for the comment header.
-
-    Empty/None values render as "None" to mirror the MySQL client / Workbench
-    style (e.g. an unset DB or State shows as "None").
-    """
-    s = "" if val is None else str(val)
-    return s if s.strip() else "None"
-
-
-def _explain_mode(mode: str) -> str:
-    """Format a lock mode/type as 'CODE (Explanation)' for the detail view."""
-    from mydba_tui.renderers.table import explain_lock_mode
-
-    code = (mode or "").strip()
-    if not code:
-        return "None"
-    explanation = explain_lock_mode(code)
-    return f"{code} ({explanation})" if explanation and explanation != code else code
-
-
-def _format_seconds(seconds: int) -> str:
-    """Format a whole-second duration in human-readable form.
-
-    Examples: 42 -> "42s", 95 -> "1m 35s", 11760 -> "3h 16m 0s".
-    """
-    if seconds < 60:
-        return f"{seconds}s"
-    minutes, secs = divmod(seconds, 60)
-    if minutes < 60:
-        return f"{minutes}m {secs}s"
-    hours, mins = divmod(minutes, 60)
-    if hours < 24:
-        return f"{hours}h {mins}m {secs}s"
-    days, hrs = divmod(hours, 24)
-    return f"{days}d {hrs}h {mins}m {secs}s"
-
-
-def _format_time_field(seconds: int) -> str:
-    """Render the Time field as raw seconds plus a human-readable form."""
-    return f"{seconds} ({_format_seconds(seconds)})"
 
 
 def _format_bytes(num: int) -> str:
@@ -298,17 +264,23 @@ def _start_history_load(modal: Any, conn_id: int) -> None:
     def show(content: Any) -> None:
         modal.query_one("#detail-history", Static).update(content)
 
+    def done(history: list[StatementHistoryEntry]) -> None:
+        modal._history = history
+        show(_history_content(history))
+
     def fail(exc: BaseException) -> None:
         err = report_view_error(modal, exc, "administration.statement_history", role=load.role)
+        modal._history = err
         show(error_markup(err))
 
     started = load.start(
         lambda conn: fetch_statement_history(conn, conn_id),
-        lambda history: show(_history_content(history)),
+        done,
         fail,
         use="ui",
     )
     if not started:
+        modal._history = None
         show("[dim]Not connected to a database.[/dim]")
 
 
@@ -682,7 +654,65 @@ def _build_transaction_snippet(trx: TransactionRow) -> str:
     return "\n".join(lines)
 
 
-class LiveTableView(Vertical):
+class _CopyRead:
+    """A read that only a copy needs: a statement history, grants, a digest sample.
+
+    Started when ``G`` or ``F`` is pressed on a grid row (the detail modal reads the
+    same data when it opens). ``load`` is what the copy waits for; ``value`` is the
+    result: the data, a ``DbError``, ``None`` (not connected) or ``NOT_READ``.
+    """
+
+    def __init__(self, view: Any, source: str) -> None:
+        self.load: BackgroundLoad[Any] = BackgroundLoad(view, source)
+        self.value: Any = copy_docs.NOT_READ
+        self._view = view
+        self._source = source
+
+    def start(self, fetch: Callable[[Any], Any], key: object = None) -> None:
+        self.value = copy_docs.NOT_READ
+
+        def done(result: Any) -> None:
+            self.value = result
+
+        def fail(exc: BaseException) -> None:
+            self.value = report_view_error(self._view, exc, self._source, role=self.load.role)
+
+        if not self.load.start(fetch, done, fail, use="ui", key=key):
+            self.value = None
+
+
+class _FlagLoad:
+    """Presents a view's plain ``_loading`` flag as a load the copy can wait for."""
+
+    def __init__(self, view: Any) -> None:
+        self._view = view
+
+    @property
+    def running(self) -> bool:
+        return bool(getattr(self._view, "_loading", False))
+
+
+def _pane_text(view: Any, *ids: str) -> str:
+    """The text of the view's ``Static`` parts (by id) as shown, blank line between."""
+    parts = [static_plain(view.query_one(f"#{i}", Static)).strip() for i in ids]
+    return "\n\n".join(p for p in parts if p)
+
+
+def _copy_read(view: Any, attribute: str, source: str) -> _CopyRead:
+    """The view's ``_CopyRead`` stored under ``attribute`` (made on first use)."""
+    read = getattr(view, attribute, None)
+    if read is None:
+        read = _CopyRead(view, source)
+        setattr(view, attribute, read)
+    return read
+
+
+def _read_loads(view: Any, *attributes: str) -> list[Any]:
+    """The loads of the view's ``_CopyRead`` attributes that exist (for ``copy_loads``)."""
+    return [r.load for r in (getattr(view, a, None) for a in attributes) if r is not None]
+
+
+class LiveTableView(CopyMixin, Vertical):
     """Base for a live, auto-refreshing, filterable multi-column table view.
 
     Provides the shared machinery for the Process List, Connections, and
@@ -696,7 +726,7 @@ class LiveTableView(Vertical):
     ``_row_cells``, and ``_matches``.
     """
 
-    BINDINGS = keymap.bindings("admin.table")
+    BINDINGS = keymap.bindings("admin.table", "copy")
 
     # Live-update bindings, added by subclasses that support live refresh (all
     # except Users). Kept out of the base BINDINGS so manual-only tabs don't
@@ -722,7 +752,7 @@ class LiveTableView(Vertical):
     LiveTableView .live-filter {
         display: none;
         height: auto;
-        border: tall $accent;
+        border: tall $border;
     }
 
     LiveTableView .live-filter.visible {
@@ -1034,6 +1064,31 @@ class LiveTableView(Vertical):
             return None
         return next((it for it in self._items if self._row_key(it) == key), None)
 
+    # --- Copy (G) and save (F) ---
+
+    copy_name: str = ""
+    """What the view is called in a copied text and its message ("Process List")."""
+
+    def _copy_name(self) -> str:
+        return self.copy_name or re.sub(
+            r"(?<!^)(?=[A-Z])", " ", type(self).__name__.removesuffix("View")
+        )
+
+    def copy_missing(self) -> str:
+        """The message when no row is selected."""
+        return "No row selected."
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The selected row as ``Column: value`` lines (views about SQL override this)."""
+        item = self._selected_item()
+        if item is None:
+            return None
+        labels = [label for _, label in self._column_defs()]
+        values = [cell.plain for cell in self._row_cells(item)]
+        name = self._copy_name()
+        body = key_value_lines(zip(labels, values, strict=False), ": ")
+        return CopyDoc(info_document(f"{name} row", body), "info", f"{name} row")
+
     # --- View controls ---
 
     def action_toggle_live(self) -> None:
@@ -1119,6 +1174,7 @@ class ProcessListView(LiveTableView):
         *keymap.bindings("admin.processlist"),
     ]
 
+    copy_name = "Process List"
     id_prefix = "process"
     columns = (ICON_HEADER, *PROCESS_COLUMNS)
     filter_placeholder = "Filter (user, host, db, state, query) — Enter to keep, Esc to clear"
@@ -1189,6 +1245,13 @@ class ProcessListView(LiveTableView):
     def _extra_flags(self) -> list[str]:
         flags = ["hiding sleeping"] if self._hide_sleeping else []
         return flags + _legend_flag(_app_of(self))
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The selected session: its details as comments, then its full query."""
+        proc = self._selected_process()
+        if proc is None:
+            return None
+        return copy_docs.session_doc(proc, _session_phrase(self.app, proc.id))
 
     def _selected_process(self) -> ProcessRow | None:
         item = self._selected_item()
@@ -1277,6 +1340,7 @@ class ConnectionsView(LiveTableView):
     BINDINGS = [*LiveTableView.LIVE_BINDINGS]
 
     id_prefix = "conn"
+    copy_name = "Connections"
     columns = ("User", "Host", "Connections")
     filter_placeholder = "Filter (user or host) — Enter to keep, Esc to clear"
     noun = "groups"
@@ -1392,6 +1456,31 @@ class TransactionsView(LiveTableView):
     def _selected_transaction(self) -> TransactionRow | None:
         item = self._selected_item()
         return item  # type: ignore[return-value]
+
+    def copy_prepare(self) -> None:
+        """Read the statement history of the transaction's connection (as the modal does)."""
+        trx = self._selected_transaction()
+        if trx is None:
+            return
+        read = _copy_read(self, "_cp_history", "administration.statement_history")
+        conn_id = trx.conn_id
+        if conn_id == 0:
+            read.value = []
+            return
+        read.start(lambda conn: fetch_statement_history(conn, conn_id), key=conn_id)
+
+    def copy_loads(self) -> list[Any]:
+        return _read_loads(self, "_cp_history")
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The selected transaction: details, its statement, its statement history."""
+        trx = self._selected_transaction()
+        if trx is None:
+            return None
+        read = getattr(self, "_cp_history", None)
+        history = read.value if read is not None else copy_docs.NOT_READ
+        phrase = _session_phrase(self.app, trx.conn_id)
+        return copy_docs.transaction_doc(trx, phrase, history)
 
     # --- Actions ---
 
@@ -1531,6 +1620,35 @@ class LocksView(LiveTableView):
         item = self._selected_item()
         return item  # type: ignore[return-value]
 
+    def copy_prepare(self) -> None:
+        """Read the blocking session's statement history (as the modal does)."""
+        lw = self._selected_lock()
+        if lw is None:
+            return
+        read = _copy_read(self, "_cp_history", "administration.statement_history")
+        pid = lw.blocking_pid
+        if pid == 0:
+            read.value = []
+            return
+        read.start(lambda conn: fetch_statement_history(conn, pid), key=pid)
+
+    def copy_loads(self) -> list[Any]:
+        return _read_loads(self, "_cp_history")
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The selected lock wait: both statements, then the blocker's history."""
+        lw = self._selected_lock()
+        if lw is None:
+            return None
+        read = getattr(self, "_cp_history", None)
+        history = read.value if read is not None else copy_docs.NOT_READ
+        return copy_docs.lock_wait_doc(
+            lw,
+            _session_phrase(self.app, lw.waiting_pid),
+            _session_phrase(self.app, lw.blocking_pid),
+            history,
+        )
+
     # --- Actions ---
 
     def action_show_detail(self) -> None:
@@ -1643,6 +1761,35 @@ class MetadataLocksView(LiveTableView):
     def _selected_mdl(self) -> MetadataLockWait | None:
         item = self._selected_item()
         return item  # type: ignore[return-value]
+
+    def copy_prepare(self) -> None:
+        """Read the blocking session's statement history (as the modal does)."""
+        m = self._selected_mdl()
+        if m is None:
+            return
+        read = _copy_read(self, "_cp_history", "administration.statement_history")
+        pid = m.blocking_pid
+        if pid == 0:
+            read.value = []
+            return
+        read.start(lambda conn: fetch_statement_history(conn, pid), key=pid)
+
+    def copy_loads(self) -> list[Any]:
+        return _read_loads(self, "_cp_history")
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The selected metadata-lock wait: details, waiting statement, blocker's history."""
+        m = self._selected_mdl()
+        if m is None:
+            return None
+        read = getattr(self, "_cp_history", None)
+        history = read.value if read is not None else copy_docs.NOT_READ
+        return copy_docs.metadata_lock_doc(
+            m,
+            _session_phrase(self.app, m.waiting_pid),
+            _session_phrase(self.app, m.blocking_pid),
+            history,
+        )
 
     # --- Actions ---
 
@@ -1772,6 +1919,28 @@ class UsersView(LiveTableView):
         item = self._selected_item()
         return item  # type: ignore[return-value]
 
+    def copy_prepare(self) -> None:
+        """Read the account's grants (as the modal does)."""
+        from mydba_tui.services.users import fetch_user_grants
+
+        acc = self._selected_account()
+        if acc is None:
+            return
+        read = _copy_read(self, "_cp_grants", "administration.user_grants")
+        user, host = acc.user, acc.host
+        read.start(lambda conn: fetch_user_grants(conn, user, host), key=(user, host))
+
+    def copy_loads(self) -> list[Any]:
+        return _read_loads(self, "_cp_grants")
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The selected account: summary as comments, then its grants."""
+        acc = self._selected_account()
+        if acc is None:
+            return None
+        read = getattr(self, "_cp_grants", None)
+        return copy_docs.user_doc(acc, read.value if read is not None else copy_docs.NOT_READ)
+
     def action_show_detail(self) -> None:
         """Show account summary plus its grants (fetched on demand)."""
         acc = self._selected_account()
@@ -1781,7 +1950,7 @@ class UsersView(LiveTableView):
         self.app.push_screen(_UserDetailScreen(acc))
 
 
-class ReplicationView(Vertical):
+class ReplicationView(CopyMixin, Vertical):
     """Replication section — a read-only unified cockpit.
 
     Role- and vendor-aware: shows a health banner, per-channel replica status
@@ -1789,7 +1958,7 @@ class ReplicationView(Vertical):
     cluster state. Auto-refreshes (pausable); read-only.
     """
 
-    BINDINGS = keymap.bindings("admin.pane")
+    BINDINGS = keymap.bindings("admin.pane", "copy")
 
     # Focusable so its bindings surface in the Footer and Tab moves focus into
     # the content (matching the table-based tabs). The body is Static-only, so
@@ -1807,7 +1976,7 @@ class ReplicationView(Vertical):
         /* Highlight the pane while it holds focus so it's obvious the tab's
            keys (R/P) are active and arrows scroll the body rather than the
            tab bar. */
-        border: round $accent;
+        border: round $border;
         background: $boost;
     }
 
@@ -1865,6 +2034,16 @@ class ReplicationView(Vertical):
         yield Static("", id="repl-status")
         yield Static("", id="repl-lag")
         yield Static("", id="repl-body")
+
+    def copy_loads(self) -> list[Any]:
+        return [_FlagLoad(self)]
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The verdict and every detail of the tab as plain text (the lag graph is a drawing)."""
+        text = _pane_text(self, "repl-banner", "repl-body")
+        if not text:
+            return None
+        return CopyDoc(info_document("Replication", text), "info", "Replication")
 
     def on_mount(self) -> None:
         """Set up the (initially stopped) refresh timer and the focus title.
@@ -2184,7 +2363,7 @@ class ReplicationView(Vertical):
         return "\n".join(parts)
 
 
-class InnoDbStatusView(Vertical):
+class InnoDbStatusView(CopyMixin, Vertical):
     """InnoDB Status section — a concise, read-only operational summary.
 
     Shows history list length (with a trend graph), an active-transaction
@@ -2193,7 +2372,7 @@ class InnoDbStatusView(Vertical):
     the tab is re-entered, and offers opt-in live updates like Replication.
     """
 
-    BINDINGS = keymap.bindings("admin.pane", "admin.innodb")
+    BINDINGS = keymap.bindings("admin.pane", "admin.innodb", "copy")
 
     # Focusable so its bindings surface in the Footer (the body is Static-only).
     can_focus = True
@@ -2206,7 +2385,7 @@ class InnoDbStatusView(Vertical):
     }
 
     InnoDbStatusView:focus {
-        border: round $accent;
+        border: round $border;
         background: $boost;
     }
 
@@ -2266,6 +2445,16 @@ class InnoDbStatusView(Vertical):
         yield Static("", id="ist-status")
         yield Static("", id="ist-chart")
         yield Static("", id="ist-body")
+
+    def copy_loads(self) -> list[Any]:
+        return [_FlagLoad(self)]
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The verdict and the summary as plain text (the chart is a drawing)."""
+        text = _pane_text(self, "ist-banner", "ist-body")
+        if not text:
+            return None
+        return CopyDoc(info_document("InnoDB Status", text), "info", "InnoDB Status")
 
     def on_mount(self) -> None:
         """Set up the (stopped) timer and title; the first fetch is on activation."""
@@ -2550,10 +2739,10 @@ class InnoDbStatusView(Vertical):
         self.app.push_screen("workspace")
 
 
-class _DeadlockDetailScreen(ModalScreen[None]):
+class _DeadlockDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing the latest detected deadlock in full."""
 
-    BINDINGS = keymap.bindings("dialog.close")
+    BINDINGS = keymap.bindings("dialog.close", "copy")
 
     CSS = """
     _DeadlockDetailScreen {
@@ -2602,28 +2791,26 @@ class _DeadlockDetailScreen(ModalScreen[None]):
         from mydba_tui.ui.mysql_highlight import highlight_mysql
 
         dl = self._deadlock
-        meta = [f"[bold]Detected:[/bold] {_meta_value(dl.timestamp)}"]
-        if dl.transactions:
-            meta.append(f"[bold]Transactions involved:[/bold] {dl.transactions}")
-        if dl.rolled_back is not None:
-            meta.append(f"[bold]Rolled back:[/bold] transaction ({dl.rolled_back})")
-        if dl.total_since_startup is not None:
-            meta.append(f"[bold]Deadlocks since startup:[/bold] {dl.total_since_startup:,}")
         with VerticalScroll(id="detail-container"):
             yield Static("Latest Detected Deadlock", id="detail-title")
-            yield Static("\n".join(meta), id="detail-meta")
+            yield Static(copy_docs.details_markup(copy_docs.deadlock_details(dl)), id="detail-meta")
             for kind, chunk in split_deadlock_blocks(dl.text):
                 if kind == "sql":
                     yield Static(highlight_mysql(chunk.strip()), classes="detail-sql")
                 else:
                     yield Static(Text(chunk), classes="detail-text")
+            yield copy_hint()
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The deadlock's text as comments and its statements as SQL."""
+        return copy_docs.deadlock_doc(self._deadlock)
 
     def action_close(self) -> None:
         """Dismiss the modal."""
         self.dismiss(None)
 
 
-class KeyValueView(Vertical):
+class KeyValueView(CopyMixin, Vertical):
     """Base for a filterable, refreshable key/value table section.
 
     Subclasses supply the section specifics: a DOM id prefix, column headers,
@@ -2632,7 +2819,7 @@ class KeyValueView(Vertical):
     (matching name and value), manual refresh, and a full-value detail modal.
     """
 
-    BINDINGS = keymap.bindings("admin.table")
+    BINDINGS = keymap.bindings("admin.table", "copy")
 
     DEFAULT_CSS = """
     KeyValueView {
@@ -2653,7 +2840,7 @@ class KeyValueView(Vertical):
     KeyValueView .kv-filter {
         display: none;
         height: auto;
-        border: tall $accent;
+        border: tall $border;
     }
 
     KeyValueView .kv-filter.visible {
@@ -2878,6 +3065,15 @@ class KeyValueView(Vertical):
         name = str(row_key.value)
         return next(((n, v) for n, v in self._rows if n == name), None)
 
+    def copy_missing(self) -> str:
+        """The message when no row is selected."""
+        return "No row selected."
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The selected row as ``name = value``."""
+        selected = self._selected_pair()
+        return None if selected is None else copy_docs.key_value_doc(*selected)
+
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
         """Show the full value of the selected row on Enter."""
         if event.data_table.id != self._table_id:
@@ -2917,7 +3113,7 @@ class StatusView(KeyValueView):
         return fetch_status(connection)  # type: ignore[arg-type]
 
 
-class _SessionDetailScreen(ModalScreen[None]):
+class _SessionDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing the full details of a session.
 
     Displays every session field in full (State and the query are truncated in
@@ -2925,7 +3121,7 @@ class _SessionDetailScreen(ModalScreen[None]):
     when the session has one.
     """
 
-    BINDINGS = keymap.bindings("dialog.close")
+    BINDINGS = keymap.bindings("dialog.close", "copy")
 
     CSS = """
     _SessionDetailScreen {
@@ -2970,37 +3166,31 @@ class _SessionDetailScreen(ModalScreen[None]):
         from mydba_tui.ui.mysql_highlight import highlight_mysql
 
         proc = self._proc
-        meta_lines = [
-            f"[bold]Connection Id:[/bold] {proc.id}",
-            f"[bold]User:[/bold] {_meta_value(proc.user)}",
-            f"[bold]Host:[/bold] {_meta_value(proc.host)}",
-            f"[bold]DB:[/bold] {_meta_value(proc.db)}",
-            f"[bold]Command:[/bold] {_meta_value(proc.command)}",
-            f"[bold]Time:[/bold] {_format_time_field(proc.time)}",
-            f"[bold]State:[/bold] {_meta_value(proc.state)}",
-            f"[bold]Program:[/bold] {rich_escape(_meta_value(proc.program))}",
-        ]
-        own = _session_phrase(self.app, proc.id)
-        if own:
-            meta_lines.insert(1, f"[bold]Session:[/bold] {rich_escape(own)}")
+        pairs = copy_docs.session_details(proc, _session_phrase(self.app, proc.id))
         with Vertical(id="detail-container"):
             yield Static(f"Session {proc.id}", id="detail-title")
-            yield Static("\n".join(meta_lines), id="detail-meta")
+            yield Static(copy_docs.details_markup(pairs), id="detail-meta")
             query = (proc.info or "").strip()
             if query:
                 yield Static(highlight_mysql(query), id="detail-body")
             else:
                 yield Static("[dim]No active query.[/dim]", id="detail-body")
+            yield copy_hint()
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The session's details as comments, then its full query."""
+        proc = self._proc
+        return copy_docs.session_doc(proc, _session_phrase(self.app, proc.id))
 
     def action_close(self) -> None:
         """Dismiss the modal."""
         self.dismiss(None)
 
 
-class _TransactionDetailScreen(ModalScreen[None]):
+class _TransactionDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing the full details of a transaction plus its query."""
 
-    BINDINGS = keymap.bindings("dialog.close")
+    BINDINGS = keymap.bindings("dialog.close", "copy")
 
     CSS = """
     _TransactionDetailScreen {
@@ -3055,20 +3245,10 @@ class _TransactionDetailScreen(ModalScreen[None]):
         from mydba_tui.ui.mysql_highlight import highlight_mysql
 
         trx = self._trx
-        meta_lines = [
-            f"[bold]Trx ID:[/bold] {trx.trx_id}",
-            f"[bold]Connection Id:[/bold] {trx.conn_id}{_session_tag(self.app, trx.conn_id)}",
-            f"[bold]User:[/bold] {_meta_value(trx.user)}",
-            f"[bold]Host:[/bold] {_meta_value(trx.host)}",
-            f"[bold]DB:[/bold] {_meta_value(trx.db)}",
-            f"[bold]State:[/bold] {_meta_value(trx.state)}",
-            f"[bold]Started:[/bold] {_meta_value(trx.started)}",
-            f"[bold]Age:[/bold] {_format_time_field(trx.age_seconds)}",
-            f"[bold]Rows locked:[/bold] {trx.rows_locked} [dim](InnoDB estimate)[/dim]",
-        ]
+        pairs = copy_docs.transaction_details(trx, _session_phrase(self.app, trx.conn_id))
         with VerticalScroll(id="detail-container"):
             yield Static(f"Transaction {trx.trx_id}", id="detail-title")
-            yield Static("\n".join(meta_lines), id="detail-meta")
+            yield Static(copy_docs.details_markup(pairs), id="detail-meta")
 
             query = (trx.query or "").strip()
             yield Static("[bold]Current statement[/bold]", classes="detail-section")
@@ -3079,20 +3259,31 @@ class _TransactionDetailScreen(ModalScreen[None]):
 
             yield Static("[bold]Statement history[/bold]", classes="detail-section")
             yield Static(LOADING, id="detail-history", classes="detail-sql")
+            yield copy_hint()
 
     def on_mount(self) -> None:
         """Read the statement history of the transaction's connection in the background."""
         _start_history_load(self, self._trx.conn_id)
+
+    def copy_loads(self) -> list[Any]:
+        load = getattr(self, "_history_load", None)
+        return [load] if load is not None else []
+
+    def copy_doc(self) -> CopyDoc | None:
+        """Details, the current statement, and the statement history."""
+        trx = self._trx
+        history = getattr(self, "_history", copy_docs.NOT_READ)
+        return copy_docs.transaction_doc(trx, _session_phrase(self.app, trx.conn_id), history)
 
     def action_close(self) -> None:
         """Dismiss the modal."""
         self.dismiss(None)
 
 
-class _LockDetailScreen(ModalScreen[None]):
+class _LockDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing a lock wait: the blocked and blocking sessions in full."""
 
-    BINDINGS = keymap.bindings("dialog.close")
+    BINDINGS = keymap.bindings("dialog.close", "copy")
 
     CSS = """
     _LockDetailScreen {
@@ -3147,15 +3338,11 @@ class _LockDetailScreen(ModalScreen[None]):
         from mydba_tui.ui.mysql_highlight import highlight_mysql
 
         lw = self._lock
-        table = f"{lw.locked_schema}.{lw.locked_table}".strip(".")
-        meta = [
-            f"[bold]Locked table:[/bold] {_meta_value(table)}",
-            f"[bold]Lock type:[/bold] {_meta_value(lw.locked_type)}",
-            f"[bold]Wait age:[/bold] {_format_time_field(lw.wait_age_secs)}",
-        ]
         with VerticalScroll(id="detail-container"):
             yield Static("Lock wait", id="detail-title")
-            yield Static("\n".join(meta), id="detail-meta")
+            yield Static(
+                copy_docs.details_markup(copy_docs.lock_wait_details(lw)), id="detail-meta"
+            )
 
             yield Static(
                 f"[bold]Waiting[/bold] — session {lw.waiting_pid}"
@@ -3192,20 +3379,35 @@ class _LockDetailScreen(ModalScreen[None]):
                 classes="detail-section",
             )
             yield Static(LOADING, id="detail-history", classes="detail-sql")
+            yield copy_hint()
 
     def on_mount(self) -> None:
         """Read the blocking session's statement history in the background."""
         _start_history_load(self, self._lock.blocking_pid)
+
+    def copy_loads(self) -> list[Any]:
+        load = getattr(self, "_history_load", None)
+        return [load] if load is not None else []
+
+    def copy_doc(self) -> CopyDoc | None:
+        """Both statements and the blocking session's statement history."""
+        lw = self._lock
+        return copy_docs.lock_wait_doc(
+            lw,
+            _session_phrase(self.app, lw.waiting_pid),
+            _session_phrase(self.app, lw.blocking_pid),
+            getattr(self, "_history", copy_docs.NOT_READ),
+        )
 
     def action_close(self) -> None:
         """Dismiss the modal."""
         self.dismiss(None)
 
 
-class _MetadataLockDetailScreen(ModalScreen[None]):
+class _MetadataLockDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing a metadata-lock wait: waiting/blocking sessions in full."""
 
-    BINDINGS = keymap.bindings("dialog.close")
+    BINDINGS = keymap.bindings("dialog.close", "copy")
 
     CSS = """
     _MetadataLockDetailScreen {
@@ -3255,14 +3457,11 @@ class _MetadataLockDetailScreen(ModalScreen[None]):
         from mydba_tui.ui.mysql_highlight import highlight_mysql
 
         m = self._mdl
-        obj = f"{m.object_schema}.{m.object_name}".strip(".")
-        meta = [
-            f"[bold]Object:[/bold] {_meta_value(obj)}",
-            f"[bold]Wait age:[/bold] {_format_time_field(m.wait_age_secs)}",
-        ]
         with VerticalScroll(id="detail-container"):
             yield Static("Metadata lock wait", id="detail-title")
-            yield Static("\n".join(meta), id="detail-meta")
+            yield Static(
+                copy_docs.details_markup(copy_docs.metadata_lock_details(m)), id="detail-meta"
+            )
 
             yield Static(
                 f"[bold]Waiting[/bold] — session {m.waiting_pid}"
@@ -3292,20 +3491,35 @@ class _MetadataLockDetailScreen(ModalScreen[None]):
                 classes="detail-section",
             )
             yield Static(LOADING, id="detail-history", classes="detail-sql")
+            yield copy_hint()
 
     def on_mount(self) -> None:
         """Read the blocking session's statement history in the background."""
         _start_history_load(self, self._mdl.blocking_pid)
+
+    def copy_loads(self) -> list[Any]:
+        load = getattr(self, "_history_load", None)
+        return [load] if load is not None else []
+
+    def copy_doc(self) -> CopyDoc | None:
+        """Details, the waiting statement and the blocking session's statement history."""
+        m = self._mdl
+        return copy_docs.metadata_lock_doc(
+            m,
+            _session_phrase(self.app, m.waiting_pid),
+            _session_phrase(self.app, m.blocking_pid),
+            getattr(self, "_history", copy_docs.NOT_READ),
+        )
 
     def action_close(self) -> None:
         """Dismiss the modal."""
         self.dismiss(None)
 
 
-class _UserDetailScreen(ModalScreen[None]):
+class _UserDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing an account's summary plus its grants (fetched on demand)."""
 
-    BINDINGS = keymap.bindings("dialog.close")
+    BINDINGS = keymap.bindings("dialog.close", "copy")
 
     CSS = """
     _UserDetailScreen {
@@ -3354,20 +3568,20 @@ class _UserDetailScreen(ModalScreen[None]):
         """Build the account detail modal."""
 
         acc = self._account
-        meta = [
-            f"[bold]Group:[/bold] {_meta_value(acc.group)}",
-            f"[bold]User:[/bold] {_meta_value(acc.user)}",
-            f"[bold]Host:[/bold] {_meta_value(acc.host)}",
-            f"[bold]Locked:[/bold] {'yes' if acc.locked else 'no'}",
-            f"[bold]Password expired:[/bold] {'yes' if acc.password_expired else 'no'}",
-            f"[bold]Password last changed:[/bold] {_meta_value(acc.password_last_changed)}",
-            f"[bold]Auth plugin:[/bold] {_meta_value(acc.plugin)}",
-        ]
         with VerticalScroll(id="detail-container"):
             yield Static(f"{acc.user}@{acc.host}", id="detail-title")
-            yield Static("\n".join(meta), id="detail-meta")
+            yield Static(copy_docs.details_markup(copy_docs.user_details(acc)), id="detail-meta")
             yield Static("[bold]Grants[/bold]", classes="detail-section")
             yield Vertical(Static(LOADING, classes="detail-sql"), id="detail-grants")
+            yield copy_hint()
+
+    def copy_loads(self) -> list[Any]:
+        load = getattr(self, "_grants_load", None)
+        return [load] if load is not None else []
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The account's summary as comments, then its grants."""
+        return copy_docs.user_doc(self._account, getattr(self, "_grants", copy_docs.NOT_READ))
 
     def on_mount(self) -> None:
         """Read the account's grants in the background."""
@@ -3396,6 +3610,7 @@ class _UserDetailScreen(ModalScreen[None]):
         """Replace the loading line with the grants, or the reason there are none."""
         from mydba_tui.ui.mysql_highlight import highlight_mysql
 
+        self._grants = grants
         box = self.query_one("#detail-grants", Vertical)
         box.remove_children()
         if isinstance(grants, DbError):
@@ -3419,10 +3634,10 @@ class _UserDetailScreen(ModalScreen[None]):
         self.dismiss(None)
 
 
-class _KeyValueDetailScreen(ModalScreen[None]):
+class _KeyValueDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing a single key/value entry's full name and value."""
 
-    BINDINGS = keymap.bindings("dialog.close")
+    BINDINGS = keymap.bindings("dialog.close", "copy")
 
     CSS = """
     _KeyValueDetailScreen {
@@ -3464,6 +3679,11 @@ class _KeyValueDetailScreen(ModalScreen[None]):
             yield Static(self._var_name, id="var-detail-title")
             body: str = self._var_value or "(empty)"
             yield Static(body, id="var-detail-body")
+            yield copy_hint()
+
+    def copy_doc(self) -> CopyDoc | None:
+        """``name = value``."""
+        return copy_docs.key_value_doc(self._var_name, self._var_value)
 
     def action_close(self) -> None:
         """Dismiss the modal."""
@@ -3564,6 +3784,16 @@ class PerfGridView(LiveTableView):
         row: list[str] = item  # type: ignore[assignment]
         return dict(zip(self._grid.columns, row, strict=False))
 
+    def copy_doc(self) -> CopyDoc | None:
+        """The selected row as ``Column: value`` lines, with the full values (no cut)."""
+        item = self._selected_item()
+        if item is None:
+            return None
+        row: list[str] = item  # type: ignore[assignment]
+        name = self._copy_name()
+        body = key_value_lines(zip(self._grid.columns, row, strict=False), ": ")
+        return CopyDoc(info_document(f"{name} row", body), "info", f"{name} row")
+
     def action_show_detail(self) -> None:
         """Open the drill-down detail for the selected row."""
         item = self._selected_item()
@@ -3582,6 +3812,7 @@ class TopQueriesView(PerfGridView):
     ]
 
     id_prefix = "perf-stmts"
+    copy_name = "Top Queries"
     noun = "statements"
     filter_placeholder = "Filter (query, db) — Enter to keep, Esc to clear"
 
@@ -3595,6 +3826,35 @@ class TopQueriesView(PerfGridView):
     def _open_detail(self, row: dict[str, str]) -> None:
         digest = row.get("digest", "")
         self.app.push_screen(_StatementDetailScreen(digest, row.get("query", "")))
+
+    def copy_prepare(self) -> None:
+        """Read the digest's sample statement (as the detail view and ``T`` do)."""
+        item = self._selected_item()
+        if item is None:
+            return
+        digest = self._row_dict(item).get("digest", "")
+        read = _copy_read(self, "_cp_sample", "administration.performance.statement_sample")
+        if not digest:
+            read.value = None
+            return
+        read.start(lambda conn: fetch_statement_digest_sample(conn, digest), key=digest)
+
+    def copy_loads(self) -> list[Any]:
+        return _read_loads(self, "_cp_sample")
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The digest's details as comments, the normalized and the sample statement."""
+        item = self._selected_item()
+        if item is None:
+            return None
+        row = self._row_dict(item)
+        read = getattr(self, "_cp_sample", None)
+        value = read.value if read is not None else copy_docs.NOT_READ
+        sample = value if isinstance(value, StatementDigestSample) else None
+        doc = copy_docs.digest_doc(row.get("digest", ""), row.get("query", ""), sample)
+        if isinstance(value, DbError) or (isinstance(value, str) and value == copy_docs.NOT_READ):
+            return CopyDoc(doc.text, doc.kind, doc.label, complete=False)
+        return doc
 
     def action_open_in_workspace(self) -> None:
         """Open the selected statement's sample/normalized text in the Workspace.
@@ -3652,10 +3912,10 @@ class TopQueriesView(PerfGridView):
         self.app.push_screen("workspace")
 
 
-class _StatementDetailScreen(ModalScreen[None]):
+class _StatementDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing a statement digest's full normalized text and a sample."""
 
-    BINDINGS = keymap.bindings("dialog.close")
+    BINDINGS = keymap.bindings("dialog.close", "copy")
 
     CSS = """
     _StatementDetailScreen {
@@ -3701,6 +3961,19 @@ class _StatementDetailScreen(ModalScreen[None]):
         with VerticalScroll(id="detail-container"):
             yield Static("Statement digest", id="detail-title")
             yield Vertical(*self._fallback_widgets(LOADING), id="detail-body")
+            yield copy_hint()
+
+    def copy_loads(self) -> list[Any]:
+        load = getattr(self, "_sample_load", None)
+        return [load] if load is not None else []
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The digest's details as comments, the normalized and the sample statement."""
+        sample = getattr(self, "_sample", None)
+        doc = copy_docs.digest_doc(self._digest, self._fallback_query, sample)
+        if getattr(self, "_sample_error", False):
+            return CopyDoc(doc.text, doc.kind, doc.label, complete=False)
+        return doc
 
     def on_mount(self) -> None:
         """Read the digest's full text and sample in the background."""
@@ -3737,6 +4010,7 @@ class _StatementDetailScreen(ModalScreen[None]):
         body.mount(*widgets)
 
     def _sample_failed(self, exc: BaseException) -> None:
+        self._sample_error = True
         err = report_view_error(
             self, exc, "administration.performance.statement_sample", role=self._sample_load.role
         )
@@ -3747,18 +4021,15 @@ class _StatementDetailScreen(ModalScreen[None]):
         """Replace the loading note with the digest's metadata and sample statement."""
         from mydba_tui.ui.mysql_highlight import highlight_mysql
 
+        self._sample = sample
         if sample is None:
             self._show_body(self._fallback_widgets(""))
             return
-        meta_lines = [
-            f"[bold]Digest:[/bold] {_meta_value(self._digest)}",
-            f"[bold]Schema:[/bold] {_meta_value(sample.schema_name)}",
-            f"[bold]Executions:[/bold] {_meta_value(sample.exec_count)}",
-            f"[bold]First seen:[/bold] {_meta_value(sample.first_seen)}",
-            f"[bold]Last seen:[/bold] {_meta_value(sample.last_seen)}",
-        ]
         widgets: list[Static] = [
-            Static("\n".join(meta_lines), classes="detail-sql"),
+            Static(
+                copy_docs.details_markup(copy_docs.digest_details(self._digest, sample)),
+                classes="detail-sql",
+            ),
             Static("[bold]Normalized statement[/bold]", classes="detail-section"),
             Static(
                 highlight_mysql(sample.digest_text or self._fallback_query or "—"),
@@ -3797,34 +4068,12 @@ class _BreakdownSpec:
     keyed: bool = True
 
 
-def _grid_content(grid: GridData) -> Any:
-    """A GridData as content for a Static: an aligned Rich table, or a note when empty.
-
-    Used inside detail modals so a breakdown view is shown compactly without a
-    full DataTable widget. Failures are shown by the caller
-    (``_BreakdownDetailScreen``) with the shared error format.
-    """
-    from rich.table import Table
-
-    from mydba_tui.renderers.table import numeric_columns
-
-    if grid.empty:
-        return "[dim]No data.[/dim]"
-    table: Table = Table(expand=True, show_edge=False, pad_edge=False)
-    numeric = numeric_columns(grid.rows, parse_strings=True)
-    for col, right in zip(grid.columns, numeric, strict=False):
-        table.add_column(col, overflow="fold", justify="right" if right else "left")
-    for row in grid.rows:
-        table.add_row(*row)
-    return table
+def _result_format(widget: Any) -> str:
+    """The ``result_format`` setting (``mysql`` bordered, ``simple`` plain)."""
+    return str(getattr(getattr(widget.app, "settings", None), "result_format", "mysql"))
 
 
-def _render_grid_table(grid: GridData) -> Static:
-    """A GridData inside a Static widget (see ``_grid_content``)."""
-    return Static(_grid_content(grid), classes="detail-sql")
-
-
-class _BreakdownDetailScreen(ModalScreen[None]):
+class _BreakdownDetailScreen(CopyMixin, ModalScreen[None]):
     """Generic drill-down modal: breakdown views as sub-tabs, keyed to a row.
 
     Given a subject key (e.g. a user or host) and a list of breakdown specs,
@@ -3833,7 +4082,7 @@ class _BreakdownDetailScreen(ModalScreen[None]):
     the sys-schema "summary + _by_* breakdowns" pattern.
     """
 
-    BINDINGS = keymap.bindings("dialog.close")
+    BINDINGS = keymap.bindings("dialog.close", "copy")
 
     CSS = """
     _BreakdownDetailScreen {
@@ -3863,6 +4112,15 @@ class _BreakdownDetailScreen(ModalScreen[None]):
         height: auto;
         padding: 0 0 1 0;
     }
+
+    .detail-grid {
+        display: none;
+        height: 1fr;
+    }
+
+    .detail-grid.shown {
+        display: block;
+    }
     """
 
     def __init__(self, title: str, params: tuple[str, ...], specs: list[_BreakdownSpec]) -> None:
@@ -3876,6 +4134,7 @@ class _BreakdownDetailScreen(ModalScreen[None]):
         self._title = title
         self._params = params
         self._specs = specs
+        self._grids: dict[int, GridData | DbError] = {}
 
     def compose(self) -> ComposeResult:
         """Build the detail modal with one sub-tab per breakdown."""
@@ -3884,7 +4143,29 @@ class _BreakdownDetailScreen(ModalScreen[None]):
             with TabbedContent(id="detail-tabs"):
                 for i, spec in enumerate(self._specs):
                     with TabPane(spec.label, id=f"detail-bd-{i}"):
-                        yield Static(LOADING, id=f"detail-bd-body-{i}", classes="detail-sql")
+                        yield Static(LOADING, id=f"detail-bd-note-{i}", classes="detail-sql")
+                        yield DataTable(
+                            id=f"detail-bd-body-{i}",
+                            classes="detail-grid",
+                            zebra_stripes=True,
+                            cursor_type="row",
+                        )
+            yield copy_hint()
+
+    def copy_loads(self) -> list[Any]:
+        load = getattr(self, "_breakdown_load", None)
+        return [load] if load is not None else []
+
+    def copy_doc(self) -> CopyDoc | None:
+        """The shown sub-tab: its table as text (``result_format``)."""
+        active = self.query_one("#detail-tabs", TabbedContent).active or ""
+        if not active.startswith("detail-bd-"):
+            return None
+        index = int(active.rsplit("-", 1)[1])
+        grid = self._grids.get(index)
+        return copy_docs.breakdown_doc(
+            self._title, self._specs[index].label, grid, _result_format(self)
+        )
 
     def on_mount(self) -> None:
         """Set up the loaders; the first sub-tab loads when its tab is activated."""
@@ -3906,7 +4187,8 @@ class _BreakdownDetailScreen(ModalScreen[None]):
 
     def _load_breakdown(self, index: int) -> None:
         spec = self._specs[index]
-        body = self.query_one(f"#detail-bd-body-{index}", Static)
+        note = self.query_one(f"#detail-bd-note-{index}", Static)
+        table: DataTable[Text] = self.query_one(f"#detail-bd-body-{index}", DataTable)
         params = self._params
 
         def fetch(conn: Any) -> GridData:
@@ -3914,19 +4196,30 @@ class _BreakdownDetailScreen(ModalScreen[None]):
                 return fetch_breakdown(conn, spec.sql_file, params, spec.source)
             return fetch_view(conn, spec.sql_file, spec.source)
 
+        def done(grid: GridData) -> None:
+            self._grids[index] = grid
+            if grid.empty:
+                note.update("[dim]No data.[/dim]")
+                return
+            # The same look as every grid: aligned numbers, coloured values, a cursor.
+            fill_grid(table, grid.columns, grid.rows)
+            note.display = False
+            table.add_class("shown")
+
         def fail(exc: BaseException) -> None:
             err = report_view_error(self, exc, spec.source, role=self._breakdown_load.role)
-            body.update(error_markup(err, reconnect=reconnect_hint(self.app.screen)))
+            self._grids[index] = err
+            note.update(error_markup(err, reconnect=reconnect_hint(self.app.screen)))
 
         started = self._breakdown_load.start(
             fetch,
-            lambda grid: body.update(_grid_content(grid)),
+            done,
             fail,
             use="ui",
             key=index,
         )
         if not started:
-            body.update("[dim]Not connected to a database.[/dim]")
+            note.update("[dim]Not connected to a database.[/dim]")
 
     def action_close(self) -> None:
         """Dismiss the modal."""
@@ -3939,6 +4232,7 @@ class UsersPerfView(PerfGridView):
     BINDINGS = [*LiveTableView.LIVE_BINDINGS]
 
     id_prefix = "perf-users"
+    copy_name = "Performance Users"
     noun = "users"
     filter_placeholder = "Filter (user) — Enter to keep, Esc to clear"
 
@@ -3991,6 +4285,7 @@ class HostsPerfView(PerfGridView):
     BINDINGS = [*LiveTableView.LIVE_BINDINGS]
 
     id_prefix = "perf-hosts"
+    copy_name = "Performance Hosts"
     noun = "hosts"
     filter_placeholder = "Filter (host) — Enter to keep, Esc to clear"
 
@@ -4043,6 +4338,7 @@ class WaitsPerfView(PerfGridView):
     BINDINGS = [*LiveTableView.LIVE_BINDINGS]
 
     id_prefix = "perf-waits"
+    copy_name = "Performance Waits"
     noun = "wait events"
     filter_placeholder = "Filter (event) — Enter to keep, Esc to clear"
 
@@ -4082,6 +4378,7 @@ class IoPerfView(PerfGridView):
     BINDINGS = [*LiveTableView.LIVE_BINDINGS]
 
     id_prefix = "perf-io"
+    copy_name = "Performance I/O"
     noun = "files"
     filter_placeholder = "Filter (file) — Enter to keep, Esc to clear"
 
@@ -4122,6 +4419,7 @@ class TablesPerfView(PerfGridView):
     BINDINGS = [*LiveTableView.LIVE_BINDINGS]
 
     id_prefix = "perf-tables"
+    copy_name = "Performance Tables"
     noun = "tables"
     filter_placeholder = "Filter (schema, table) — Enter to keep, Esc to clear"
 
@@ -4162,6 +4460,7 @@ class IndexesPerfView(PerfGridView):
     BINDINGS = [*LiveTableView.LIVE_BINDINGS]
 
     id_prefix = "perf-indexes"
+    copy_name = "Performance Indexes"
     noun = "unused indexes"
     filter_placeholder = "Filter (schema, table, index) — Enter to keep, Esc to clear"
 
@@ -4195,6 +4494,7 @@ class FullScansView(TopQueriesView):
     """
 
     id_prefix = "perf-fullscans"
+    copy_name = "Full Scans"
     noun = "statements"
     filter_placeholder = "Filter (query, db) — Enter to keep, Esc to clear"
 
@@ -4212,6 +4512,7 @@ class MemoryPerfView(PerfGridView):
     BINDINGS = [*LiveTableView.LIVE_BINDINGS]
 
     id_prefix = "perf-memory"
+    copy_name = "Performance Memory"
     noun = "allocation types"
     filter_placeholder = "Filter (event) — Enter to keep, Esc to clear"
 

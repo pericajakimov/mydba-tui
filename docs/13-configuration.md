@@ -64,11 +64,38 @@ Examples include:
   Administration tabs)
 - SQL logging options
 - Application logging level
+- Table style for text tables and copied text (`result_format`)
+- How a copy reaches the clipboard (`clipboard`)
 - Default export directory
 - Default page size
 - Default editor behavior
 
 These settings apply to all connections.
+
+---
+
+# Clipboard and Table Settings
+
+`result_format` is the table style of every table shown or copied as text: the SQL
+Workspace results, and the tables in the text copied from any view. Values: `mysql`
+(bordered, the default) and `simple` (plain dashes). Grids and detail tables on
+screen look the same whatever it says.
+
+`clipboard` decides where the copy key (`G`) puts the text. The app always keeps it
+in its own clipboard (`Ctrl+V` pastes it inside `mydba`); the value decides what
+else happens.
+
+| Value | What it does | Use it when |
+|---|---|---|
+| `auto` (default) | Sends the text to the terminal with the OSC 52 escape sequence (the terminal sets the clipboard of the machine it runs on, also when `mydba` runs on a server over ssh or AWS SSM) and writes it with a local tool when one works (`pbcopy` on macOS; `wl-copy`, `xclip` or `xsel` on a Linux desktop with a display). Chooses the message colour from what it can tell about the terminal. | Almost always. |
+| `osc52` | OSC 52 only, no local tool. Says that your terminal accepts OSC 52, so the message is green without a check. | You work over ssh or SSM, your terminal accepts OSC 52, and `auto` shows the warning by mistake. |
+| `local` | The local tool only; nothing is sent to the terminal. | `mydba` runs on your machine in a terminal that ignores OSC 52 (macOS Terminal, GNOME Terminal). |
+| `off` | Nothing leaves `mydba`. | A program on a server must not write to your clipboard. |
+
+A server has no clipboard of its own (no display), so local tools are not tried
+there. An unknown value is logged as a warning and treated as `auto`. The terminals
+that accept OSC 52, `tmux`, and the other limits are in
+[`23-key-reference.md`](23-key-reference.md), Copying.
 
 ---
 

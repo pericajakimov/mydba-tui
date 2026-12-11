@@ -37,6 +37,26 @@ def log_export(*, fmt: str, rows: int | None, ms: float, path: Path | str, resul
     )
 
 
+def log_copy(
+    *, view: str, action: str, chars: int, state: str, via: str, ms: float, complete: bool = True
+) -> None:
+    """Log a copy or a save of copy text: which view, how big, how it was sent.
+
+    Never the text itself. ``action`` is ``copy`` or ``save``; ``via`` lists the
+    ways used (``own+osc52+pbcopy``).
+    """
+    _logger.info(
+        "Copy: view=%s action=%s chars=%d state=%s via=%s ms=%d complete=%s",
+        view,
+        action,
+        chars,
+        state,
+        via,
+        round(ms),
+        str(complete).lower(),
+    )
+
+
 def log_live(view: str, state: str) -> None:
     """Log live updates switching: ``state`` is ``on``, ``off``, or ``stopped``.
 

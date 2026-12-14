@@ -32,6 +32,9 @@ Released 2026-12-06. Milestones 1 to 7 are complete and Milestone 8 (Polish) is
 partly done. A DBA can connect, browse metadata, write and run SQL, administer
 the server, and watch it live.
 
+**0.9.0 (Daily Use)** added the app-wide keymap, copy and save, profile groups, the `F1` help
+browser and the speed and logging work listed in the section below.
+
 | Area | State |
 |---|---|
 | Foundation: TUI application, logging, configuration, themes | Done |
@@ -40,6 +43,7 @@ the server, and watch it live.
 | SQL Workspace: editor, highlighting, execution, EXPLAIN, vertical and JSON output, session log, autocomplete, formatter | Done |
 | Administration: Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication, Performance | Done |
 | Monitoring: live braille graphs in sub-tabs (Overview, InnoDB, Throughput, Locks, Replication), background sampling | Done |
+| Help: `F1` browser with 71 topics, search and four DBA guides | Done |
 | Export Framework: CSV, CSV-semicolon, TSV, SQL INSERT and batch, JSONL, JSON, XML, HTML, Markdown; interactive and streaming; plugin-based | Done |
 | Polish: error handling and the connection model (three connections, `F9` cancel, auto-reconnect, ADR-0008) | Done |
 | Polish: everything else | Planned, see below |
@@ -53,6 +57,8 @@ build order. Versions and their content can be adjusted; changes are recorded in
 `docs/21-project-status.md`.
 
 ## 0.9.0: Daily Use
+
+**Released 2026-12-14.**
 
 **Goal:** remove the daily friction in the SQL Workspace and the app keys.
 

@@ -17,6 +17,16 @@ intermediate changes made on the way; that history is in git.
 
 ## [Unreleased]
 
+---
+
+## [0.9.0] - 2026-12-14
+
+Daily Use. This release removes the daily friction: one keymap for the whole app, copy
+and save of everything you see (also from a server to your own clipboard), user-defined
+profile groups, right-aligned numbers, SQL comments and hints shown as code, a faster and
+UI-thread-free app on slow links, a detailed application log, and the `F1` help browser
+with 71 topics.
+
 ### Added
 
 - A new setup (no `profiles.yaml`) now gets one starter profile: `Local`, group
@@ -421,6 +431,7 @@ visible screen queries the server. All tabs are filterable (`/`).
   log.
 - Contribution guidelines.
 
-[Unreleased]: https://github.com/pericajakimov/mydba-tui/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/pericajakimov/mydba-tui/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/pericajakimov/mydba-tui/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/pericajakimov/mydba-tui/compare/v0.1.0...v0.8.0
 [0.1.0]: https://github.com/pericajakimov/mydba-tui/releases/tag/v0.1.0

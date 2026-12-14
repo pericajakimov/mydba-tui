@@ -11,7 +11,7 @@ Last reviewed: 2026-12-14
 # Where We Stand
 
 `mydba` is a keyboard-first Textual TUI for professional MySQL DBAs.
-**Version 0.8.0** (cut 2026-12-06). Milestones 1 to 7 are implemented and
+**Version 0.9.0** (cut 2026-12-14). Milestones 1 to 7 are implemented and
 Milestone 8 (Polish) is partly done. The plan to 1.0 is in `ROADMAP.md`
 (versions 0.9.0, 0.10.0, 0.11.0, 0.12.0, then 1.0.0).
 
@@ -30,9 +30,10 @@ Milestone 8 (Polish) is partly done. The plan to 1.0 is in `ROADMAP.md`
 ## Health Snapshot
 
 - `pytest`: 1412 passed after `contextual-help` (2026-12-14).
-- Version `0.8.0` in `pyproject.toml` and `src/mydba_tui/__init__.py`. The git
-  tag `v0.8.0` is created by the user when committing the release.
-- Release 0.8.0 contents are in `CHANGELOG.md`; new work goes under
+- Version `0.9.0` in `pyproject.toml` and `src/mydba_tui/__init__.py`. The git
+  tag `v0.9.0` is created by the user when committing the release (and `v0.8.0` was
+  created late, on the 0.8.0 release commit).
+- Release 0.9.0 contents are in `CHANGELOG.md`; new work goes under
   `[Unreleased]`.
 
 ## Known Housekeeping
@@ -43,7 +44,7 @@ Milestone 8 (Polish) is partly done. The plan to 1.0 is in `ROADMAP.md`
 - **Single roadmap (2026-12-06):** `docs/17-roadmap.md` was merged into
   `ROADMAP.md`, which is now the only roadmap. Docs 18 to 22 were renumbered to
   17 to 21 to close the gap (decision log is `17`, project status is `21`).
-- **Release process:** when a release is cut, rename `[Unreleased]` in
+- **Release process** (done for 0.9.0 on 2026-12-14): when a release is cut, rename `[Unreleased]` in
   `CHANGELOG.md` to the version, add the compare links, bump the version in
   `pyproject.toml` and `src/mydba_tui/__init__.py`, update `ROADMAP.md`.
 
@@ -61,7 +62,7 @@ Updated 2026-12-14. Done: 12 of 25 items.
 
 | Version | Done | Open |
 |---|---|---|
-| 0.9.0 Daily Use | `app-logging` (1), `workspace-exit-speed` (2), `ui-thread-free` (2a), `remote-connection-speed` (2b), `profile-groups` (7), `grid-alignment` (8), `monitoring-graph-render` (8a), `sql-comments-and-hints` (6), `keymap-review` (3, with the old 4), `copy-text` (5), `contextual-help` (4a) | none: 0.9.0 is complete and ready to be cut |
+| 0.9.0 Daily Use | `app-logging` (1), `workspace-exit-speed` (2), `ui-thread-free` (2a), `remote-connection-speed` (2b), `profile-groups` (7), `grid-alignment` (8), `monitoring-graph-render` (8a), `sql-comments-and-hints` (6), `keymap-review` (3, with the old 4), `copy-text` (5), `contextual-help` (4a) | none: **released 2026-12-14** |
 | 0.10.0 Insight | none | `schema-details` (9), `replication-channels` (10), `performance-query-highlight` (11) |
 | 0.11.0 Configuration and Performance | none | `settings-editor` (12), `themes-and-config-polish` (13), `performance-and-rendering` (14) |
 | 0.12.0 Workflow | `credits-and-libraries` (16a) | `query-history` (15), `search-and-command-palette` (16) |
@@ -128,9 +129,8 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-None. 0.9.0 (Daily Use) is complete; the next step is to cut the release (see Known
-Housekeeping, Release process). Next in the backlog after that: 0.10.0 Insight, starting with
-`schema-details` (9).
+None. 0.9.0 (Daily Use) was released 2026-12-14. Next: 0.10.0 Insight, starting with
+`schema-details` (9), then `replication-channels` (10) and `performance-query-highlight` (11).
 
 ---
 
@@ -201,5 +201,6 @@ Record questions here instead of in chat. Answer them by editing this file.
 | 2026-12-07 | `profile-order` closed and replaced by `profile-groups`: user-defined profile groups (name, colour, order in `profiles.yaml`, key `profile_groups`, managed in the app) replace the fixed environments; profile field `environment` becomes `group` with no fallback or migration code (the user edits their own `profiles.yaml`); defaults DEV, QA, STAGE, PROD. Reason: on a production tooling server every endpoint is PROD. |
 | 2026-12-08 | `keymap-review` and `sql-editor-editing` merged and done: one key table, keys that work in any terminal, same module letter everywhere, `F1` help in its own spec `contextual-help`. See MDBA-0033. |
 | 2026-12-09 | `copy-text` done: one copy key (`G`, `Ctrl+G` in the editor), one save key (`F`, `Ctrl+S` for the SQL), OSC 52 to reach the user's own clipboard from a server, SQL views copy as runnable SQL with `-- ` comments, `Ctrl+F` kept free for a future search. See MDBA-0034. Whole-grid export split off as `grid-export` (later version). |
+| 2026-12-14 | Cut `0.9.0` (Daily Use): all twelve items done, version bumped, `[Unreleased]` renamed in the changelog, tags `v0.8.0` (on the 0.8.0 release commit) and `v0.9.0`. Next version is 0.10.0 Insight. |
 | 2026-12-14 | `contextual-help` done: the in-app help is Markdown files in the package (one per topic, three sections), a help browser opened with `F1` as a big modal, search from the start, keys from the key map, and tests that make help part of every screen. Rule: a change to a screen includes its help topic (`.kiro/steering/help-content.md`). See MDBA-0035. |
 | 2026-12-06 | Cut `0.8.0` now (the roadmap's old 0.9 label was not reached). One roadmap file only: `docs/17-roadmap.md` merged into `ROADMAP.md`. Path to 1.0 is 0.9.0 Daily Use, 0.10.0 Insight, 0.11.0 Configuration and Performance, 0.12.0 Workflow. `terminal-compatible-keybindings` merged into `keymap-review`. |

@@ -137,9 +137,10 @@ for the current screen, and every key is listed in
 
 ## Project status
 
-Version 0.8.0. Milestones 1 to 7 (foundation, connection manager, Object Browser,
-SQL Workspace, Administration, Monitoring, Export) are implemented, and Polish is
-partly done. The path to 1.0 is in [`ROADMAP.md`](ROADMAP.md).
+Version 0.9.0 (Daily Use, released 2026-12-14). Milestones 1 to 7 (foundation, connection
+manager, Object Browser, SQL Workspace, Administration, Monitoring, Export) are implemented,
+and Polish is partly done. What changed is in [`CHANGELOG.md`](CHANGELOG.md); the path to 1.0
+is in [`ROADMAP.md`](ROADMAP.md).
 
 ---
 

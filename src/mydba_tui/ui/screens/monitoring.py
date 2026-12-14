@@ -52,6 +52,7 @@ from mydba_tui.services.monitoring_specs import (
 from mydba_tui.ui import keymap
 from mydba_tui.ui.background import BackgroundLoad
 from mydba_tui.ui.errors import error_markup, reconnect_hint
+from mydba_tui.ui.help_topics import help_topic
 from mydba_tui.ui.navigation import ModuleKeys
 from mydba_tui.ui.screens.administration import _can_poll, _current_interval, _cycle_interval
 from mydba_tui.ui.widgets import StatusBar
@@ -292,6 +293,7 @@ class MonitoringSubView(Vertical):
             pass
 
 
+@help_topic("monitoring/overview", fallback="monitoring/panel")
 class OverviewView(MonitoringSubView):
     """Overview — the one-glance dashboard: QPS, connections, InnoDB rows."""
 
@@ -300,6 +302,7 @@ class OverviewView(MonitoringSubView):
     metrics = OVERVIEW.metrics
 
 
+@help_topic("monitoring/innodb", fallback="monitoring/panel")
 class InnoDBView(MonitoringSubView):
     """InnoDB — buffer pool, flushing, row activity, and lock waits."""
 
@@ -308,6 +311,7 @@ class InnoDBView(MonitoringSubView):
     metrics = INNODB.metrics
 
 
+@help_topic("monitoring/locks", fallback="monitoring/panel")
 class LocksView(MonitoringSubView):
     """Locks & Contention — the live pulse of blocking on the server.
 
@@ -326,6 +330,7 @@ class LocksView(MonitoringSubView):
         return view.lock_extras
 
 
+@help_topic("monitoring/throughput", fallback="monitoring/panel")
 class ThroughputView(MonitoringSubView):
     """Throughput & Traffic — statement mix, network bytes, aborted connects."""
 
@@ -334,6 +339,7 @@ class ThroughputView(MonitoringSubView):
     metrics = THROUGHPUT.metrics
 
 
+@help_topic("monitoring/replication", fallback="monitoring/panel")
 class ReplicationMonView(MonitoringSubView):
     """Replication — a focused live replica-lag graph plus per-channel status.
 
@@ -453,6 +459,7 @@ class ReplicationMonView(MonitoringSubView):
             pass
 
 
+@help_topic("monitoring/panel")
 class MonitoringScreen(ModuleKeys, LoggedScreen, Screen[None]):
     """Monitoring — a lightweight live dashboard, organized into sub-tabs."""
 

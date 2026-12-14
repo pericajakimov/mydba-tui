@@ -135,6 +135,9 @@ If a contribution changes:
 
 the corresponding documentation should be updated.
 
+The in-app help (`src/mydba_tui/help/`) is part of the documentation: a new or changed screen
+includes its help topic. See [`docs/25-help-content-guide.md`](docs/25-help-content-guide.md).
+
 New architectural decisions should also be recorded as an ADR or in the Decision Log when appropriate.
 
 ---

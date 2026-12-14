@@ -21,6 +21,7 @@ from textual.widgets import OptionList, Static
 from textual.widgets.option_list import Option
 
 from mydba_tui.ui import keymap
+from mydba_tui.ui.help_topics import help_topic
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,7 @@ class MenuHeading:
     text: str
 
 
+@help_topic(topics=("workspace/more-actions-menu", "workspace/explain-menu"))
 class ActionMenu(ModalScreen[str | None]):
     """Modal menu; dismisses with the chosen ``MenuItem.id`` or ``None``."""
 
@@ -73,8 +75,14 @@ class ActionMenu(ModalScreen[str | None]):
     }
     """
 
-    def __init__(self, title: str, entries: Sequence[MenuItem | MenuHeading]) -> None:
+    def __init__(
+        self,
+        title: str,
+        entries: Sequence[MenuItem | MenuHeading],
+        help_topic_name: str | None = None,
+    ) -> None:
         super().__init__()
+        self._menu_help_topic = help_topic_name
         self._menu_title = title
         self._menu_entries = list(entries)
         self._menu_letters: dict[str, str] = {}
@@ -84,6 +92,10 @@ class ActionMenu(ModalScreen[str | None]):
                 if letter in self._menu_letters:
                     raise ValueError(f"menu letter used twice: {entry.letter}")
                 self._menu_letters[letter] = entry.id
+
+    def help_topic_id(self) -> str | None:
+        """The help topic of the menu that opened (the caller names it)."""
+        return self._menu_help_topic
 
     def compose(self) -> ComposeResult:
         with Vertical():

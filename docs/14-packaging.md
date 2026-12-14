@@ -152,6 +152,10 @@ Python package:
 mydba_tui
 ```
 
+The package ships its data files: the SQL files (`sql/**/*.sql`) and the help topics
+(`help/**/*.md`, `help/**/*.yaml`) are listed under `[tool.setuptools.package-data]` in
+`pyproject.toml`, so they are present in a wheel and in the single-file executables.
+
 Executable:
 
 ```

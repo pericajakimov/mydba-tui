@@ -10,10 +10,12 @@ from textual.screen import Screen
 from textual.widgets import Header, Static
 
 from mydba_tui.ui import keymap
+from mydba_tui.ui.help_topics import help_topic
 from mydba_tui.ui.widgets import StatusBar
 from mydba_tui.ui.widgets.key_footer import KeyFooter
 
 
+@help_topic("getting-started/first-steps")
 class HomeScreen(Screen[None]):
     """Home screen — shown before connecting."""
 

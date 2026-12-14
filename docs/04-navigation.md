@@ -345,6 +345,10 @@ The whole keymap follows these rules (MDBA-0033). Every key is in
   menu, because the editor types letters.
 - `F1` help, `F10` exit, `Esc` back, `F4` switch focus between the two parts of
   a screen.
+- `F1` opens the help browser (a big modal) at the topic for the part of the screen
+  that has focus; `Esc` or `F1` closes it and focus returns where it was. In it, `H` is
+  the home page, `N` and `P` the next and previous topic, `[` and `]` history, and
+  `Ctrl+F` or `/` search. See `docs/25-help-content-guide.md`.
 - Tabs are switched with `Left` / `Right` while the tab bar has focus (`Tab`
   moves there), as in Textual.
 - `G` copies what is shown and `F` saves it to a file, on every screen and detail

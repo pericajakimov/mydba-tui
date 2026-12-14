@@ -14,6 +14,7 @@ from textual.widgets import Button, Collapsible, Input, Label, Select, Static, S
 
 from mydba_tui.models.profile import Profile, ProfileGroup, SshTunnelConfig, SslConfig
 from mydba_tui.ui import keymap
+from mydba_tui.ui.help_topics import help_topic
 
 
 def group_options(current: str, groups: Sequence[ProfileGroup]) -> list[tuple[str, str]]:
@@ -29,6 +30,7 @@ def group_options(current: str, groups: Sequence[ProfileGroup]) -> list[tuple[st
     return options
 
 
+@help_topic("connections/profile-form", fallback="connections/profiles")
 class ProfileFormScreen(ModalScreen[Profile | None]):
     """Form for creating or editing a connection profile."""
 

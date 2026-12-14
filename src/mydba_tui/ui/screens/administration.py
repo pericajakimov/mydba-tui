@@ -101,6 +101,7 @@ from mydba_tui.ui.errors import (
     reconnect_hint,
     report_view_error,
 )
+from mydba_tui.ui.help_topics import help_topic
 from mydba_tui.ui.navigation import ModuleKeys
 from mydba_tui.ui.screens.workspace import WorkspaceScreen
 from mydba_tui.ui.widgets import ConfirmDialog, StatusBar
@@ -1166,6 +1167,7 @@ class LiveTableView(CopyMixin, Vertical):
         """Show details for the selected row. Subclasses override."""
 
 
+@help_topic("administration/process-list", fallback="administration/panel")
 class ProcessListView(LiveTableView):
     """Process List section — a live, filterable view of active sessions."""
 
@@ -1334,6 +1336,7 @@ class ProcessListView(LiveTableView):
         self.app.push_screen("workspace")
 
 
+@help_topic("administration/connections", fallback="administration/panel")
 class ConnectionsView(LiveTableView):
     """Connections section — live connection counts grouped by (user, host)."""
 
@@ -1392,6 +1395,7 @@ class ConnectionsView(LiveTableView):
         )
 
 
+@help_topic("administration/transactions", fallback="administration/panel")
 class TransactionsView(LiveTableView):
     """Transactions section — active InnoDB transactions, longest-running first."""
 
@@ -1543,6 +1547,7 @@ class TransactionsView(LiveTableView):
         )
 
 
+@help_topic("administration/innodb-locks", fallback="administration/panel")
 class LocksView(LiveTableView):
     """Locks section — InnoDB row-lock waits (who is blocked by whom)."""
 
@@ -1692,6 +1697,7 @@ class LocksView(LiveTableView):
         )
 
 
+@help_topic("administration/metadata-locks", fallback="administration/panel")
 class MetadataLocksView(LiveTableView):
     """Metadata Locks section — table MDL waits (who is blocked by whom)."""
 
@@ -1834,6 +1840,7 @@ class MetadataLocksView(LiveTableView):
         )
 
 
+@help_topic("administration/users", fallback="administration/panel")
 class UsersView(LiveTableView):
     """Users section — accounts grouped by role, with grants on demand."""
 
@@ -1950,6 +1957,7 @@ class UsersView(LiveTableView):
         self.app.push_screen(_UserDetailScreen(acc))
 
 
+@help_topic("administration/replication", fallback="administration/panel")
 class ReplicationView(CopyMixin, Vertical):
     """Replication section — a read-only unified cockpit.
 
@@ -2363,6 +2371,7 @@ class ReplicationView(CopyMixin, Vertical):
         return "\n".join(parts)
 
 
+@help_topic("administration/innodb-status", fallback="administration/panel")
 class InnoDbStatusView(CopyMixin, Vertical):
     """InnoDB Status section — a concise, read-only operational summary.
 
@@ -2739,6 +2748,7 @@ class InnoDbStatusView(CopyMixin, Vertical):
         self.app.push_screen("workspace")
 
 
+@help_topic("administration/deadlock-detail", fallback="administration/innodb-status")
 class _DeadlockDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing the latest detected deadlock in full."""
 
@@ -3085,6 +3095,7 @@ class KeyValueView(CopyMixin, Vertical):
         self.app.push_screen(_KeyValueDetailScreen(name, value))
 
 
+@help_topic("administration/variables", fallback="administration/panel")
 class VariablesView(KeyValueView):
     """Variables section — all global variables with client-side filtering."""
 
@@ -3099,6 +3110,7 @@ class VariablesView(KeyValueView):
         return fetch_variables(connection)  # type: ignore[arg-type]
 
 
+@help_topic("administration/status", fallback="administration/panel")
 class StatusView(KeyValueView):
     """Status section — all global status counters with client-side filtering."""
 
@@ -3113,6 +3125,7 @@ class StatusView(KeyValueView):
         return fetch_status(connection)  # type: ignore[arg-type]
 
 
+@help_topic("administration/process-list-detail", fallback="administration/process-list")
 class _SessionDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing the full details of a session.
 
@@ -3187,6 +3200,7 @@ class _SessionDetailScreen(CopyMixin, ModalScreen[None]):
         self.dismiss(None)
 
 
+@help_topic("administration/transaction-detail", fallback="administration/transactions")
 class _TransactionDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing the full details of a transaction plus its query."""
 
@@ -3280,6 +3294,7 @@ class _TransactionDetailScreen(CopyMixin, ModalScreen[None]):
         self.dismiss(None)
 
 
+@help_topic("administration/lock-detail", fallback="administration/innodb-locks")
 class _LockDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing a lock wait: the blocked and blocking sessions in full."""
 
@@ -3404,6 +3419,7 @@ class _LockDetailScreen(CopyMixin, ModalScreen[None]):
         self.dismiss(None)
 
 
+@help_topic("administration/metadata-lock-detail", fallback="administration/metadata-locks")
 class _MetadataLockDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing a metadata-lock wait: waiting/blocking sessions in full."""
 
@@ -3516,6 +3532,7 @@ class _MetadataLockDetailScreen(CopyMixin, ModalScreen[None]):
         self.dismiss(None)
 
 
+@help_topic("administration/user-detail", fallback="administration/users")
 class _UserDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing an account's summary plus its grants (fetched on demand)."""
 
@@ -3634,6 +3651,7 @@ class _UserDetailScreen(CopyMixin, ModalScreen[None]):
         self.dismiss(None)
 
 
+@help_topic("administration/key-value-detail", fallback="administration/variables")
 class _KeyValueDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing a single key/value entry's full name and value."""
 
@@ -3803,6 +3821,7 @@ class PerfGridView(LiveTableView):
         self._open_detail(self._row_dict(item))
 
 
+@help_topic("administration/performance-top-queries", fallback="administration/performance")
 class TopQueriesView(PerfGridView):
     """Top Queries — normalized statement digests by total latency."""
 
@@ -3912,6 +3931,7 @@ class TopQueriesView(PerfGridView):
         self.app.push_screen("workspace")
 
 
+@help_topic("administration/statement-detail", fallback="administration/performance-top-queries")
 class _StatementDetailScreen(CopyMixin, ModalScreen[None]):
     """Modal showing a statement digest's full normalized text and a sample."""
 
@@ -4073,6 +4093,7 @@ def _result_format(widget: Any) -> str:
     return str(getattr(getattr(widget.app, "settings", None), "result_format", "mysql"))
 
 
+@help_topic("administration/performance-breakdown", fallback="administration/performance")
 class _BreakdownDetailScreen(CopyMixin, ModalScreen[None]):
     """Generic drill-down modal: breakdown views as sub-tabs, keyed to a row.
 
@@ -4226,6 +4247,7 @@ class _BreakdownDetailScreen(CopyMixin, ModalScreen[None]):
         self.dismiss(None)
 
 
+@help_topic("administration/performance-users", fallback="administration/performance")
 class UsersPerfView(PerfGridView):
     """Performance > Users — per-user activity summary with drill-down."""
 
@@ -4279,6 +4301,7 @@ class UsersPerfView(PerfGridView):
         self.app.push_screen(_BreakdownDetailScreen(f"User: {user}", (user,), self._BREAKDOWNS))
 
 
+@help_topic("administration/performance-hosts", fallback="administration/performance")
 class HostsPerfView(PerfGridView):
     """Performance > Hosts — per-host activity summary with drill-down."""
 
@@ -4332,6 +4355,7 @@ class HostsPerfView(PerfGridView):
         self.app.push_screen(_BreakdownDetailScreen(f"Host: {host}", (host,), self._BREAKDOWNS))
 
 
+@help_topic("administration/performance-waits", fallback="administration/performance")
 class WaitsPerfView(PerfGridView):
     """Performance > Waits — global wait events with per-user/host drill-down."""
 
@@ -4372,6 +4396,7 @@ class WaitsPerfView(PerfGridView):
         self.app.push_screen(_BreakdownDetailScreen(f"Wait: {event}", (event,), self._BREAKDOWNS))
 
 
+@help_topic("administration/performance-io", fallback="administration/performance")
 class IoPerfView(PerfGridView):
     """Performance > I/O — file I/O hotspots with global I/O context."""
 
@@ -4413,6 +4438,7 @@ class IoPerfView(PerfGridView):
         self.app.push_screen(_BreakdownDetailScreen(title, (), self._BREAKDOWNS))
 
 
+@help_topic("administration/performance-tables", fallback="administration/performance")
 class TablesPerfView(PerfGridView):
     """Performance > Tables — per-table access stats with index/buffer drill-down."""
 
@@ -4454,6 +4480,7 @@ class TablesPerfView(PerfGridView):
         )
 
 
+@help_topic("administration/performance-indexes", fallback="administration/performance")
 class IndexesPerfView(PerfGridView):
     """Performance > Indexes — unused indexes, with redundant indexes as context."""
 
@@ -4486,6 +4513,7 @@ class IndexesPerfView(PerfGridView):
         self.app.push_screen(_BreakdownDetailScreen("Redundant Indexes", (), self._BREAKDOWNS))
 
 
+@help_topic("administration/performance-full-scans", fallback="administration/performance")
 class FullScansView(TopQueriesView):
     """Performance > Full Scans — statements that scanned tables without an index.
 
@@ -4506,6 +4534,7 @@ class FullScansView(TopQueriesView):
         )
 
 
+@help_topic("administration/performance-memory", fallback="administration/performance")
 class MemoryPerfView(PerfGridView):
     """Performance > Memory — current memory by allocation type, with context."""
 
@@ -4545,6 +4574,7 @@ class MemoryPerfView(PerfGridView):
         self.app.push_screen(_BreakdownDetailScreen(title, (), self._BREAKDOWNS))
 
 
+@help_topic("administration/performance", fallback="administration/panel")
 class PerformanceView(Vertical):
     """Performance — sys-schema diagnostics, organized as a family of sub-tabs.
 
@@ -4618,6 +4648,7 @@ class PerformanceView(Vertical):
             live.refresh_data()
 
 
+@help_topic("administration/panel")
 class AdministrationScreen(ModuleKeys, LoggedScreen, Screen[None]):
     """Administration — tabbed operational views (Process List, Variables, ...)."""
 

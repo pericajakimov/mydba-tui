@@ -284,14 +284,15 @@ class MyDBAApp(App[None]):
         return super().check_action(action, parameters)
 
     def action_show_help(self) -> None:
-        """Open the help for the screen on view (``F1``); a second press closes it."""
-        from mydba_tui.ui.widgets.help_modal import HelpModal, focus_path
+        """Open the help browser for the screen on view (``F1``); a second press closes it."""
+        from mydba_tui.ui.help_topics import resolve_topic
+        from mydba_tui.ui.screens.help_browser import HelpBrowser
 
         screen = self.screen
-        if isinstance(screen, HelpModal):
+        if isinstance(screen, HelpBrowser):
             self.pop_screen()
             return
-        self.push_screen(HelpModal(type(screen).__name__, focus_path(screen)))
+        self.push_screen(HelpBrowser(resolve_topic(screen)))
 
     def action_clear_messages(self) -> None:
         """Dismiss every message (toast) on screen."""

@@ -14,6 +14,7 @@ from textual.widgets import Button, Input, Label, Static
 
 from mydba_tui.logging.nav import LoggedScreen
 from mydba_tui.ui import keymap
+from mydba_tui.ui.help_topics import help_topic
 
 
 @dataclass(slots=True)
@@ -24,6 +25,7 @@ class Credentials:
     password: str
 
 
+@help_topic("connections/credentials-prompt", fallback="connections/profiles")
 class CredentialsPromptScreen(LoggedScreen, ModalScreen[Credentials | None]):
     """Modal credentials prompt.
 

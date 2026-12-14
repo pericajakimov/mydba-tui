@@ -228,6 +228,17 @@ Responsible for formatting:
 
 Rendering rules remain independent of the modules producing the data.
 
+## Help
+
+The in-app help (`F1`) is a set of Markdown files, one per topic, in `help/<area>/`. Each has
+front matter (summary, order, keywords, related, parent, keys) and three sections: What it
+is, Using this view, DBA notes. `helpsys/topics.py` reads them (a bad file is reported on its
+page and never breaks the help), `helpsys/keys.py` fills `{keys}` from `ui/keymap.py`, and
+`helpsys/search.py` is an in-memory search index. A screen or view declares its topic with
+`@help_topic` (`ui/help_topics.py`); `F1` finds the topic from the focused widget. The browser
+is a big modal (`ui/screens/help_browser.py`) over `ui/widgets/help_page.py`. See MDBA-0035 and
+`docs/25-help-content-guide.md`.
+
 ---
 
 # Package Organization
@@ -241,6 +252,8 @@ src/mydba_tui/
     config/
     connection/
     exporters/
+    help/            (help topics: Markdown data files)
+    helpsys/         (help topics, placeholders and search)
     logging/
     models/
     monitoring/

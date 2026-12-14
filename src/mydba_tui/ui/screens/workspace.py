@@ -40,11 +40,12 @@ from mydba_tui.ui import keymap
 from mydba_tui.ui.background import BackgroundLoad
 from mydba_tui.ui.copying import CopyMixin, static_plain
 from mydba_tui.ui.errors import notify_failure, reconnect_hint
+from mydba_tui.ui.help_topics import help_topic
 from mydba_tui.ui.navigation import go_to_module
+from mydba_tui.ui.screens.help_browser import HelpBrowser
 from mydba_tui.ui.widgets import StatusBar
 from mydba_tui.ui.widgets.action_menu import ActionMenu, MenuHeading, MenuItem
 from mydba_tui.ui.widgets.file_prompt import FilePromptScreen
-from mydba_tui.ui.widgets.help_modal import HelpModal
 from mydba_tui.ui.widgets.key_footer import KeyFooter
 from mydba_tui.ui.widgets.sql_editor import SQLEditor
 
@@ -116,6 +117,12 @@ def _run_ac(cursor: Any, sql: str) -> list[Any]:
     return rows
 
 
+@help_topic("workspace/results", fallback="workspace/panel")
+class ResultsPanel(ScrollableContainer):
+    """The scrollable results area of the SQL Workspace (own class for its help topic)."""
+
+
+@help_topic("workspace/panel")
 class WorkspaceScreen(CopyMixin, LoggedScreen, Screen[None]):
     """SQL Workspace — interactive SQL editor and results viewer."""
 
@@ -235,7 +242,7 @@ class WorkspaceScreen(CopyMixin, LoggedScreen, Screen[None]):
 
         with Vertical(id="workspace-layout"):
             yield SQLEditor(id="sql-editor")
-            yield ScrollableContainer(
+            yield ResultsPanel(
                 Static(
                     "[dim]F5 runs SQL, F6 explains, F2 more actions, F1 help.[/dim]",
                     classes="result-info",
@@ -478,6 +485,7 @@ class WorkspaceScreen(CopyMixin, LoggedScreen, Screen[None]):
                 MenuItem("explain_json", "j", "JSON (EXPLAIN FORMAT=JSON)"),
                 MenuItem("explain_analyze", "a", "Analyze (EXPLAIN ANALYZE)"),
             ],
+            help_topic_name="workspace/explain-menu",
         )
         self.app.push_screen(menu, self._run_menu_action)
 
@@ -568,6 +576,7 @@ class WorkspaceScreen(CopyMixin, LoggedScreen, Screen[None]):
                 MenuItem("module:monitoring", "m", "Monitoring"),
                 MenuItem("module:connections", "c", "Connections"),
             ],
+            help_topic_name="workspace/more-actions-menu",
         )
         self.app.push_screen(menu, self._run_menu_action)
 
@@ -667,7 +676,7 @@ class WorkspaceScreen(CopyMixin, LoggedScreen, Screen[None]):
         current = self.app.screen
         # Opening this screen's own dialogs (export format, file prompt) is not leaving.
         if current is self or isinstance(
-            current, _ExportFormatScreen | FilePromptScreen | ActionMenu | HelpModal
+            current, _ExportFormatScreen | FilePromptScreen | ActionMenu | HelpBrowser
         ):
             return
         self._left_notice_shown = True

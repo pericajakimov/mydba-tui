@@ -78,7 +78,7 @@ where = ["src"]
 
 
 [tool.setuptools.package-data]
-mydba_tui = ["sql/**/*.sql"]
+mydba_tui = ["sql/**/*.sql", "help/**/*.md", "help/**/*.yaml"]
 
 
 [tool.ruff]

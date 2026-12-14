@@ -73,3 +73,33 @@ def log_interval(view: str, seconds: float) -> None:
 def log_theme(old: str, new: str) -> None:
     """Log a theme change."""
     _logger.info("Theme changed: from=%s to=%s", old, new)
+
+
+def log_help_open(*, topic: str, via: str, fallback: str | None = None, ms: float = 0.0) -> None:
+    """Log a help page shown: the topic id, how it was reached, and the fallback if any.
+
+    Never the page text. ``via`` is ``f1``, ``home``, ``search``, ``next``, ``previous``,
+    ``back``, ``forward``, ``list``, ``related``, ``link`` or ``contents``.
+    """
+    _logger.info(
+        "Help open: topic=%s via=%s fallback=%s ms=%d",
+        topic or "home",
+        via,
+        fallback or "-",
+        round(ms),
+    )
+
+
+def log_help_index(*, topics: int, ms: float) -> None:
+    """Log that the help search index was built."""
+    _logger.info("Help index built: topics=%d ms=%d", topics, round(ms))
+
+
+def log_help_search(*, query_length: int, hits: int, ms: float) -> None:
+    """Log a help search (only the length of the query, never its text)."""
+    _logger.debug("Help search: q_len=%d hits=%d ms=%d", query_length, hits, round(ms))
+
+
+def log_help_error(*, file: str, reason: str) -> None:
+    """Log a help file that could not be read (path and reason, never the text)."""
+    _logger.warning("Help content error: file=%s reason=%s", file, reason)

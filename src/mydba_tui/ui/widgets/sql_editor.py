@@ -15,6 +15,7 @@ from textual.reactive import reactive
 from textual.widget import Widget
 from textual.widgets import Static, TextArea
 
+from mydba_tui.ui.help_topics import help_topic
 from mydba_tui.ui.widgets.sql_text_area import SqlTextArea
 
 
@@ -159,6 +160,7 @@ class _CompletingTextArea(SqlTextArea):
         await super()._on_key(event)
 
 
+@help_topic("workspace/editor", fallback="workspace/panel")
 class SQLEditor(Vertical):
     """SQL Editor with integrated autocomplete popup.
 

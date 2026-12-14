@@ -28,6 +28,7 @@ from mydba_tui.logging.timing import worker_span
 from mydba_tui.models.profile import UNGROUPED_NAME, Profile, ProfileGroup, group_profiles
 from mydba_tui.ui import keymap
 from mydba_tui.ui.errors import notify_failure
+from mydba_tui.ui.help_topics import help_topic
 from mydba_tui.ui.screens.groups import GroupsScreen, group_style
 from mydba_tui.ui.screens.password_prompt import Credentials, CredentialsPromptScreen
 from mydba_tui.ui.screens.profile_form import ProfileFormScreen
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
     from mydba_tui.server import ServerInfo
 
 
+@help_topic("connections/profiles")
 class ProfilesScreen(LoggedScreen, ModalScreen[None]):
     """Connection profile list and management screen."""
 

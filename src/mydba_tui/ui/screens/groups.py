@@ -33,6 +33,7 @@ from mydba_tui.models.profile import (
     rename_profile_group,
 )
 from mydba_tui.ui import keymap
+from mydba_tui.ui.help_topics import help_topic
 from mydba_tui.ui.widgets import ConfirmDialog
 
 _log = logging.getLogger("mydba.ui")
@@ -52,6 +53,7 @@ def group_style(group: ProfileGroup) -> str:
     return group.color if is_valid_color(group.color) else "white"
 
 
+@help_topic("connections/groups", fallback="connections/profiles")
 class GroupFormScreen(ModalScreen[ProfileGroup | None]):
     """Form for adding or editing one profile group."""
 
@@ -164,6 +166,7 @@ class GroupFormScreen(ModalScreen[ProfileGroup | None]):
         self.dismiss(None)
 
 
+@help_topic("connections/groups", fallback="connections/profiles")
 class GroupsScreen(ModalScreen[None]):
     """List and manage the profile groups."""
 

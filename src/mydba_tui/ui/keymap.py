@@ -75,6 +75,8 @@ _KEY_NAMES = {
     "left": "Left",
     "right": "Right",
     "super": "Cmd",
+    "left_square_bracket": "[",
+    "right_square_bracket": "]",
 }
 
 
@@ -116,7 +118,7 @@ KEYMAP: tuple[KeyDef, ...] = (
         "f1",
         "show_help",
         "Help",
-        "Help for the current screen and the part that has focus",
+        "Help for the current screen and the part that has focus (opens the help browser)",
         priority=True,
         footer_priority=0,
     ),
@@ -317,6 +319,82 @@ KEYMAP: tuple[KeyDef, ...] = (
         "Save what is shown to a file (the same text G copies)",
         footer_priority=3,
     ),
+    # --- The help browser (F1): topics, history, search ---
+    _row(
+        "help",
+        "ctrl+f",
+        "focus_search",
+        "Search",
+        "Search all help topics (type, then Up and Down, Enter opens)",
+        priority=True,
+        footer_priority=1,
+    ),
+    _row(
+        "help",
+        "slash",
+        "focus_search",
+        "Search",
+        "Search all help topics (same as Ctrl+F)",
+        show=False,
+    ),
+    _row("help", "n", "next_topic", "Next", "Next topic in the reading order", footer_priority=1),
+    _row(
+        "help",
+        "p",
+        "previous_topic",
+        "Prev",
+        "Previous topic in the reading order",
+        footer_priority=1,
+    ),
+    _row(
+        "help",
+        "left_square_bracket",
+        "history_back",
+        "Back",
+        "Back to the topic you read before",
+        footer_priority=2,
+    ),
+    _row(
+        "help",
+        "right_square_bracket",
+        "history_forward",
+        "Forward",
+        "Forward again, after going back",
+        footer_priority=2,
+    ),
+    _row("help", "h", "help_home", "Home", "The home page: all topics by area", footer_priority=2),
+    _row(
+        "help",
+        "l",
+        "topic_list",
+        "Topics",
+        "Go to the list of topics (on a narrow terminal, show it)",
+        footer_priority=2,
+    ),
+    _row(
+        "help",
+        "c",
+        "page_contents",
+        "On page",
+        "Jump to a heading of this page",
+        footer_priority=3,
+    ),
+    _row(
+        "help",
+        "r",
+        "related_topics",
+        "Related",
+        "Go to the related topics at the end of the page",
+        footer_priority=3,
+    ),
+    _row(
+        "help",
+        "m",
+        "next_match",
+        "Next match",
+        "Jump to the next place where the search words are on this page",
+        footer_priority=3,
+    ),
     # --- SQL Workspace (every key works whichever panel has focus) ---
     _row(
         "workspace",
@@ -494,6 +572,7 @@ SCREEN_SCOPES: dict[str, tuple[str, ...]] = {
     "dialog:detail": ("app", "dialog.close", "copy"),
     "profiles": ("app", "profiles", "nav.back", "nav.exit"),
     "groups": ("app", "groups", "dialog.close"),
+    "help": ("app", "help", "dialog.close", "nav.exit", "copy"),
 }
 
 

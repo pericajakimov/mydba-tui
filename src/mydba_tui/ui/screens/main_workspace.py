@@ -55,6 +55,7 @@ from mydba_tui.ui import keymap
 from mydba_tui.ui.background import BackgroundLoad, LoadCancelled, checkpoint, loading
 from mydba_tui.ui.copying import CopyMixin, static_plain
 from mydba_tui.ui.errors import error_markup, notify_failure, reconnect_hint, report_view_error
+from mydba_tui.ui.help_topics import help_topic
 from mydba_tui.ui.navigation import ModuleKeys
 from mydba_tui.ui.widgets import StatusBar
 from mydba_tui.ui.widgets.key_footer import KeyFooter
@@ -95,6 +96,7 @@ def _read_ddl(conn: Any, sql: str, col: int) -> str:
     return ""
 
 
+@help_topic("browser/panel")
 class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
     """Main workspace with split-pane layout (the Object Browser, the base screen)."""
 
@@ -1746,8 +1748,64 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
         self.app.exit()
 
 
-class _TableMetadataTabs(Vertical):
+class _MetadataTabsHelp:
+    """The help topic of an object's metadata tabs follows the tab that is shown.
+
+    A subclass sets ``_help_topics`` (tab id to topic id) and is declared with
+    ``@help_topic(topics=...)`` for the same ids.
+    """
+
+    _help_topics: dict[str, str] = {}
+
+    def help_topic_id(self) -> str | None:
+        try:
+            tabs = self.query_one("#metadata-tabs", TabbedContent)  # type: ignore[attr-defined]
+        except Exception:
+            return None
+        return self._help_topics.get(str(tabs.active))
+
+
+_TABLE_HELP = {
+    "tab-general": "browser/table-general",
+    "tab-columns": "browser/table-columns",
+    "tab-indexes": "browser/table-indexes",
+    "tab-partitions": "browser/table-partitions",
+    "tab-fk": "browser/table-foreign-keys",
+    "tab-triggers": "browser/table-triggers",
+    "tab-grants": "browser/table-grants",
+    "tab-deps": "browser/dependencies",
+    "tab-ddl": "browser/ddl",
+    "tab-sample": "browser/table-sample-data",
+}
+_VIEW_HELP = {
+    "tab-general": "browser/view",
+    "tab-columns": "browser/view",
+    "tab-deps": "browser/dependencies",
+    "tab-ddl": "browser/ddl",
+}
+_ROUTINE_HELP = {
+    "tab-general": "browser/routine",
+    "tab-params": "browser/routine",
+    "tab-deps": "browser/dependencies",
+    "tab-ddl": "browser/ddl",
+}
+_TRIGGER_HELP = {
+    "tab-general": "browser/trigger",
+    "tab-deps": "browser/dependencies",
+    "tab-ddl": "browser/ddl",
+}
+_EVENT_HELP = {
+    "tab-general": "browser/event",
+    "tab-deps": "browser/dependencies",
+    "tab-ddl": "browser/ddl",
+}
+
+
+@help_topic(topics=tuple(sorted(set(_TABLE_HELP.values()))), fallback="browser/panel")
+class _TableMetadataTabs(_MetadataTabsHelp, Vertical):
     """Widget containing the tabbed metadata view for a table."""
+
+    _help_topics = _TABLE_HELP
 
     def __init__(self, schema: str, table: str) -> None:
         super().__init__()
@@ -1790,8 +1848,11 @@ class _TableMetadataTabs(Vertical):
                     yield Static("", id="sample-results", classes="tab-content")
 
 
-class _ViewMetadataTabs(Vertical):
+@help_topic(topics=tuple(sorted(set(_VIEW_HELP.values()))), fallback="browser/panel")
+class _ViewMetadataTabs(_MetadataTabsHelp, Vertical):
     """Widget containing the tabbed metadata view for a view."""
+
+    _help_topics = _VIEW_HELP
 
     def __init__(self, schema: str, name: str) -> None:
         super().__init__()
@@ -1816,8 +1877,11 @@ class _ViewMetadataTabs(Vertical):
                 yield Static("", classes="tab-content")
 
 
-class _RoutineMetadataTabs(Vertical):
+@help_topic(topics=tuple(sorted(set(_ROUTINE_HELP.values()))), fallback="browser/panel")
+class _RoutineMetadataTabs(_MetadataTabsHelp, Vertical):
     """Widget containing the tabbed metadata view for a procedure or function."""
+
+    _help_topics = _ROUTINE_HELP
 
     def __init__(self, schema: str, name: str, routine_type: str) -> None:
         super().__init__()
@@ -1844,8 +1908,11 @@ class _RoutineMetadataTabs(Vertical):
                 yield Static("", classes="tab-content")
 
 
-class _TriggerMetadataTabs(Vertical):
+@help_topic(topics=tuple(sorted(set(_TRIGGER_HELP.values()))), fallback="browser/panel")
+class _TriggerMetadataTabs(_MetadataTabsHelp, Vertical):
     """Widget containing the tabbed metadata view for a trigger."""
+
+    _help_topics = _TRIGGER_HELP
 
     def __init__(self, schema: str, name: str) -> None:
         super().__init__()
@@ -1868,8 +1935,11 @@ class _TriggerMetadataTabs(Vertical):
                 yield Static("", classes="tab-content")
 
 
-class _EventMetadataTabs(Vertical):
+@help_topic(topics=tuple(sorted(set(_EVENT_HELP.values()))), fallback="browser/panel")
+class _EventMetadataTabs(_MetadataTabsHelp, Vertical):
     """Widget containing the tabbed metadata view for an event."""
+
+    _help_topics = _EVENT_HELP
 
     def __init__(self, schema: str, name: str) -> None:
         super().__init__()

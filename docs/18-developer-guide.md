@@ -96,6 +96,10 @@ Significant architectural changes should be documented before implementation beg
 
 Relevant documents should be updated whenever a design decision changes.
 
+The in-app help is documentation too. A new or changed screen, tab, window, column or key
+updates its help topic in the same change (`docs/25-help-content-guide.md`); a new screen
+declares its topic with `@help_topic` and the tests fail until the topic file exists.
+
 ---
 
 # Coding Standards

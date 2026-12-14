@@ -43,6 +43,7 @@ Screenshots will be added here.
 | **Monitoring** | A lightweight live dashboard (Overview, InnoDB, Throughput, Locks, Replication) with fixed 30-minute graphs that keep filling in the background. Not a replacement for PMM or Grafana. |
 | **Export** | Ten formats (CSV, CSV with semicolons, TSV, SQL INSERT, batched SQL INSERT, JSONL, JSON, XML, HTML, Markdown), exporting the last result or streaming a query straight to a file. New formats plug in. |
 | **Connections** | Profiles with SSL, SSH tunnels, `.my.cnf`, and `.mylogin.cnf`, plus reconnect (automatic for the tool's own connections). |
+| **Help** | `F1` opens a help browser at the topic for the part of the screen you are in: what it is, how to use it, and DBA notes. Home page, next and previous, history, and search. 71 topics and four DBA guides, written as Markdown files you can edit. |
 
 Details for each area are in [`docs/`](docs/).
 
@@ -94,7 +95,7 @@ first release.
 |---|---|
 | `B` `A` `M` `W` `C` | Go to the Object Browser, Administration, Monitoring, SQL Workspace, Connections (the same letters on every module) |
 | `X` | Reconnect (Object Browser, Administration, Monitoring; in the SQL Workspace it is in the `F2` menu) |
-| `F1` | Help for the current screen (the help text is still empty) |
+| `F1` | Help for the part of the screen you are in: a help browser with every topic, next and previous, history and search (`Ctrl+F`) |
 | `F4` | Switch focus between the two parts of a screen (editor and results, tree and details) |
 | `G` / `F` | Copy what is shown / save it to a file (grids, tabs, detail views, the Workspace results). In the SQL editor: `Ctrl+G` copies the SQL, `Ctrl+S` saves it |
 | `Ctrl+N` | Dismiss messages (for example "statement finished", which stays until dismissed) |
@@ -127,6 +128,7 @@ for the current screen, and every key is listed in
 | [`docs/10-monitoring.md`](docs/10-monitoring.md) | Monitoring |
 | [`docs/11-export-framework.md`](docs/11-export-framework.md) | Export framework |
 | [`docs/17-decision-log.md`](docs/17-decision-log.md) | Decisions |
+| [`docs/25-help-content-guide.md`](docs/25-help-content-guide.md) | How to write and keep the in-app help |
 | [`docs/22-credits-and-libraries.md`](docs/22-credits-and-libraries.md) | Credits and the libraries used |
 | [`ROADMAP.md`](ROADMAP.md), [`CHANGELOG.md`](CHANGELOG.md) | Roadmap and changes |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to contribute |

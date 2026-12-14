@@ -554,6 +554,21 @@ Everything the user sees can be copied with one key (`G`; `F` saves it to a file
 ## Rationale
 The tool lives on tooling servers reached over AWS SSM, where no local clipboard tool can reach the user's machine, and a DBA pastes SQL and details into tickets and the Workspace all day. Showing the real state in the message beats a promise the app cannot keep. The copy text is built where the display text is built, so the two cannot drift; the copy actions are named `copy_view` and `save_view` because Textual's `Screen.action_copy_text` is `Ctrl+C`. Mouse selection is out of scope (keyboard first), and `Ctrl+F` stays free for a future search.
 ---
+
+# MDBA-0035
+
+**Status:** Accepted (2026-12-14)
+
+## Decision
+
+The in-app help is a set of Markdown files in the package (`src/mydba_tui/help/<area>/<topic>.md`), one per topic, with YAML front matter and three sections: What it is, Using this view, DBA notes. No help text is written in Python. A view declares its topic with `@help_topic`; `F1` opens a help browser (a big modal, our own, on Textual's `Markdown` widget, not `MarkdownViewer`) at the topic for the focused part of the screen, with a home page, next and previous, history, and a pure-Python in-memory search. Keys in a page come from the key map through a `{keys}` placeholder. Tests make help part of every screen: a declared topic without a file, an invalid or unused file, a tab without a topic, and a key name that is not in the key map all fail. See `.kiro/specs/contextual-help/` and `docs/25-help-content-guide.md`.
+
+## Rationale
+
+A DBA needs to know what a view shows and how to read it, in the tool, over ssh, with no browser. Files in the package can be edited by anyone without touching code (a typo, a new tip), as the SQL files are, and ship in the single-file executables. Textual's links are mouse-only, so every keyboard path is ours (list, next and previous, history, related topics, search), which also made `MarkdownViewer` the wrong base. About 100 small files need no search library; an in-memory index builds in milliseconds and adds no dependency. Stale help is the usual failure of in-app help, so the tests and the steering rule (`.kiro/steering/help-content.md`) make a screen change and its help one change.
+
+---
+
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

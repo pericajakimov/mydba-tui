@@ -45,7 +45,7 @@ bound, fails the test. New keys are added in `ui/keymap.py` first, then here.
 
 | Key | What it does | Source |
 |---|---|---|
-| `F1` | Help for the current screen and the part that has focus. The help text is still empty; it will be written in a later release. `F1` or `Esc` closes it. | Ours |
+| `F1` | Help for the current screen and the part that has focus: opens the help browser at the topic for what you are looking at. `F1` or `Esc` closes it. Keys of the browser are in "Help Browser" below. | Ours |
 | `Ctrl+N` | Dismiss all messages on screen. Shown in the footer only while there are messages. Works on every screen, also inside the SQL editor. | Ours |
 
 <!-- scope: nav.back nav.exit -->
@@ -471,6 +471,34 @@ SQL Workspace, the results. `F` saves the same text to a file.
 - **Size.** Text over 74,000 bytes is not sent as OSC 52 (some terminals ignore
   or cut a longer one). It stays in `mydba`'s clipboard and local tools get it;
   use `F` for the rest.
+
+---
+
+# Help Browser
+
+`F1` opens the help browser on every screen, at the topic for the part of the screen
+that has focus (the panel when no sub tab has focus, the sub tab when it has focus,
+a detail window when one is open). The left pane lists all topics by area, with a
+search box on top; the right pane shows the topic. In the search box letters type
+as usual; the keys below work when the box is not focused (`Ctrl+F` and `/` focus
+it). `Esc` in the box clears the search. The module keys (`B A M W C`) do not work in help.
+
+<!-- scope: help -->
+| Key | What it does | Source |
+|---|---|---|
+| `Ctrl+F` | Search all help topics. Results update as you type; `Up` and `Down` choose, `Enter` opens, `Esc` clears. | Ours |
+| `/` | Search all help topics (same as `Ctrl+F`). | Ours |
+| `N` | Next topic in the reading order. | Ours |
+| `P` | Previous topic in the reading order. | Ours |
+| `[` | Back to the topic you read before. | Ours |
+| `]` | Forward again, after going back. | Ours |
+| `H` | The home page: all topics by area. | Ours |
+| `L` | Go to the list of topics (on a narrow terminal, show it). | Ours |
+| `C` | Jump to a heading of the open page. | Ours |
+| `R` | Go to the related topics at the end of the page. | Ours |
+| `M` | Jump to the next place where the search words are on the page. | Ours |
+
+`G` copies the open page and `F` saves it to a file (see Copying).
 
 ---
 

@@ -4,7 +4,7 @@
 > Keep it short and current. Update it whenever a spec starts, finishes, or a
 > decision is made.
 
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-14
 
 ---
 
@@ -24,11 +24,12 @@ Milestone 8 (Polish) is partly done. The plan to 1.0 is in `ROADMAP.md`
 | Export Framework (10 formats, interactive and streaming) | Done |
 | Administration (Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication, Performance) | Done |
 | Monitoring (Overview, InnoDB, Throughput, Locks, Replication) | Done |
+| Help (`F1` browser, 71 topics, search, DBA guides) | Done |
 | Polish | Error handling and the connection model done; the rest is in the backlog below |
 
 ## Health Snapshot
 
-- `pytest`: 1308 passed after `copy-text` (2026-12-09).
+- `pytest`: 1412 passed after `contextual-help` (2026-12-14).
 - Version `0.8.0` in `pyproject.toml` and `src/mydba_tui/__init__.py`. The git
   tag `v0.8.0` is created by the user when committing the release.
 - Release 0.8.0 contents are in `CHANGELOG.md`; new work goes under
@@ -36,10 +37,9 @@ Milestone 8 (Polish) is partly done. The plan to 1.0 is in `ROADMAP.md`
 
 ## Known Housekeeping
 
-- **Venv path:** the `.venv` console scripts (`.venv/bin/pytest`, `mypy`,
-  `ruff`) still have the old project path in their shebang. The `make` targets
-  use `python -m`, so they work. Cleanest fix when convenient: delete `.venv`
-  and run `make install-dev`.
+- **Venv path:** fixed 2026-12-14. `.venv` was deleted and rebuilt with
+  `python3.12 -m venv .venv` and `make install-dev`; the console scripts now point
+  at this project.
 - **Single roadmap (2026-12-06):** `docs/17-roadmap.md` was merged into
   `ROADMAP.md`, which is now the only roadmap. Docs 18 to 22 were renumbered to
   17 to 21 to close the gap (decision log is `17`, project status is `21`).
@@ -57,11 +57,11 @@ order. Each becomes its own spec in `.kiro/specs/<name>/`. Items marked
 
 ## Progress at a Glance
 
-Updated 2026-12-09. Done: 11 of 25 items.
+Updated 2026-12-14. Done: 12 of 25 items.
 
 | Version | Done | Open |
 |---|---|---|
-| 0.9.0 Daily Use | `app-logging` (1), `workspace-exit-speed` (2), `ui-thread-free` (2a), `remote-connection-speed` (2b), `profile-groups` (7), `grid-alignment` (8), `monitoring-graph-render` (8a), `sql-comments-and-hints` (6), `keymap-review` (3, with the old 4), `copy-text` (5) | `contextual-help` (4a) |
+| 0.9.0 Daily Use | `app-logging` (1), `workspace-exit-speed` (2), `ui-thread-free` (2a), `remote-connection-speed` (2b), `profile-groups` (7), `grid-alignment` (8), `monitoring-graph-render` (8a), `sql-comments-and-hints` (6), `keymap-review` (3, with the old 4), `copy-text` (5), `contextual-help` (4a) | none: 0.9.0 is complete and ready to be cut |
 | 0.10.0 Insight | none | `schema-details` (9), `replication-channels` (10), `performance-query-highlight` (11) |
 | 0.11.0 Configuration and Performance | none | `settings-editor` (12), `themes-and-config-polish` (13), `performance-and-rendering` (14) |
 | 0.12.0 Workflow | `credits-and-libraries` (16a) | `query-history` (15), `search-and-command-palette` (16) |
@@ -77,7 +77,7 @@ Updated 2026-12-09. Done: 11 of 25 items.
 | 2b | `remote-connection-speed` **Done 2026-12-07** | Fewer round trips on slow links: combined Monitoring reads (one or two statements per tick instead of about 10), replication sampled only on replicas with version-based commands (no failing probes), one-statement session setup, no extra `SELECT DATABASE()` per run, `statements=N` in the log. Requirements drafted 2026-12-06 | `docs/10-monitoring.md`, `.kiro/specs/remote-connection-speed/` | M |
 | 3 | `keymap-review` (user note, merges old `terminal-compatible-keybindings`) **Done 2026-12-08** | One review and one coherent plan for all key bindings in the SQL Workspace and the whole app. Keys must work in any terminal, without a list of supported terminals; some `Ctrl+Shift+` combinations (reconnect, format, export, save log) are not delivered by every terminal. The Workspace key set has grown messy (many `Ctrl+`, `Ctrl+Shift+`, and function keys with no clear scheme). Do it as one keymap, not key by key. Decide this before item 4 adds keys | `docs/04-navigation.md`, `docs/08-sql-workspace.md` | M |
 | 4 | `sql-editor-editing` (user note) **Merged into `keymap-review`, done 2026-12-08** | Standard editing in the SQL editor: undo, redo, cut, copy, paste, select all, and the like. Also a full-screen editor (no results) and a full-screen results view (no editor) | `docs/08-sql-workspace.md` | M |
-| 4a | `contextual-help` (user note, 2026-12-08) | `F1` opens a contextual help modal for the current window and the focused part of it: what it shows, how it works, its keys (built from the keymap). `keymap-review` binds `F1` and ships the modal empty; this spec writes the content | `docs/04-navigation.md`, `.kiro/specs/keymap-review/` | M |
+| 4a | `contextual-help` (user note, 2026-12-08; widened 2026-12-14) **Done 2026-12-14** | The full help module, with `F1` as the contextual entry: a help browser with a home page listing all topics, next/previous and history, and full-text search from the start. Topics are Markdown files in `src/mydba_tui/help/<area>/` (two sections each: "Using this view" and "DBA notes"), keys filled from the keymap. Content for every view, general topics and DBA guides. `keymap-review` binds `F1` and ships the modal empty; this spec replaces it | `docs/04-navigation.md`, `.kiro/specs/contextual-help/` | L |
 | 5 | `copy-text` (user note, was `sql-copy`; widened 2026-12-09) **Done 2026-12-09** | Everything the user sees can be copied with `G`, keyboard only, to the clipboard of the user's own machine (OSC 52, also over ssh and AWS SSM). Each view prepares a copy text next to its display text: SQL-focused views give SQL with the details as `--` comments, information views give plain text, tables follow `result_format`. Whole-grid export is a separate item | `docs/09-rendering.md`, `.kiro/specs/copy-text/` | M |
 | 6 | `sql-comments-and-hints` (user note) **Done 2026-12-08** | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; the highlighter and the DDL view must show them differently (example: the partitions part of a DDL) | `docs/09-rendering.md`, `docs/08-sql-workspace.md` | S-M |
 | 7 | `profile-groups` (user note, replaces `profile-order`, closed 2026-12-07) **Done 2026-12-07** | User-defined profile groups (name, colour, order, stored in `profiles.yaml`, managed with G in the Connection Profiles screen) replace the fixed environments PROD, STAGE, QA, DEV. Needed because on a production tooling server every endpoint is PROD; the DBA wants to group by cluster, role or application. Profile field `environment` becomes `group`; the default group list is DEV, QA, STAGE, PROD (the order the user first asked for). Requirements drafted 2026-12-07 | `docs/05-connection-manager.md`, `.kiro/specs/profile-groups/` | M |
@@ -128,8 +128,9 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-None. Next in the backlog: `contextual-help` (4a, writes the `F1` help content), the last
-open item of 0.9.0.
+None. 0.9.0 (Daily Use) is complete; the next step is to cut the release (see Known
+Housekeeping, Release process). Next in the backlog after that: 0.10.0 Insight, starting with
+`schema-details` (9).
 
 ---
 
@@ -137,6 +138,7 @@ open item of 0.9.0.
 
 | Spec | Finished | Notes |
 |---|---|---|
+| `contextual-help` | 2026-12-14 | The full help module. `F1` opens a help browser (a big modal) at the topic for the focused part of the screen: the panel with no sub tab focused, the sub tab, or the open detail window. Home page, next and previous (`N`, `P`), history (`[`, `]`), search (`Ctrl+F`, `/`) over title, keywords, headings and text with ranked results and highlighted words, `G` and `F` for the page. 71 topics as Markdown files in `src/mydba_tui/help/` (three parts each: What it is, Using this view, DBA notes; longer introductions for the module panels), keys filled from the key map, fixed callout words, themed colours. Four DBA guides. A screen declares its topic with `@help_topic`; tests fail for a declared topic with no file, an invalid or unused file, a tab with no topic, a wrong callout word, or a key name not in the key map. Rules in `docs/25-help-content-guide.md` and `.kiro/steering/help-content.md`. Changes while building: a modal instead of a full screen, the third section `What it is`; one drill-down topic for Performance; no Settings topic (placeholder screen). Confirmed by the user in the real app. `.kiro/specs/contextual-help/`. MDBA-0035. 1412 tests. |
 | `copy-text` | 2026-12-09 | `G` copies what is shown and `F` saves it to a file on every screen and detail view (in the SQL editor `Ctrl+G` copies, `Ctrl+S` saves; on the results `G` and `F`). Each view builds its copy text next to its display text: views about SQL give statements closed with `;` and the other lines as `-- ` comments (pasteable and runnable), information views give plain text, tables follow `result_format`. The copy reaches the user's own clipboard also from a server over ssh or AWS SSM (OSC 52, `tmux` options, local tools, the `clipboard` setting with `auto`, `osc52`, `local`, `off`), and the message says what was done (green, "sent to the terminal", or a warning). Also fixed on the way: the Performance breakdown tables are `DataTable`s like the main grids, one focus frame everywhere, the Workspace focuses the editor and `F4` works from the real focus, the statement in the results is highlighted. Confirmed by the user in the real app. Terminal checks are the final test round (`docs/24-terminal-test-plan.md`). Whole-grid export is the later item `grid-export`. `.kiro/specs/copy-text/`. MDBA-0034. 1308 tests. |
 | `keymap-review` | 2026-12-08 | One keymap for the whole app (backlog items 3 and 4 merged; `sql-editor-editing` closed into it). `ui/keymap.py` is the one table that builds every screen's bindings (letters in both cases); `docs/23-key-reference.md` lists every key, ours and Textual's, and tests keep table, document and installed Textual in line. Module keys `B A M W C` work from every module (`ui/navigation.py`; `S` kept for Settings). SQL Workspace: `F1` help (empty modal), `F2` more-actions menu, `F3` format, `F4` focus, `F5` run, `F6` explain menu, `F7` editor full screen, `F8` results full screen, `F9` cancel, `F10` exit; `Ctrl+A` select all; format, file load and "send SQL" are one undo step each. `K` kills a connection or blocker, `Q` a query, `H` hide sleeping, `T` to Workspace, Groups move with `Shift+Up` / `Shift+Down`. Two-line footer (`ui/widgets/key_footer.py`) with `Ctrl+P` shown. Checked: a focused input consumes letter keys before priority bindings (typing in filters is safe). Confirmed by the user in the real app. `.kiro/specs/keymap-review/`. MDBA-0033. 1131 tests. |
 | `sql-editor-editing` | 2026-12-08 (closed, merged) | Merged into `keymap-review` before any code: the editing keys, `Tab`, and the full-screen editor and results views share the key pool with the whole keymap. `.kiro/specs/sql-editor-editing/` stays as history. |
@@ -174,8 +176,9 @@ Record questions here instead of in chat. Answer them by editing this file.
 5. ~~**Connection model.**~~ Answered 2026-12-06 and implemented (ADR-0008).
 6. **Snippets, saved queries, favorites.** Moved to "After 1.0" in `ROADMAP.md`
    (proposed 2026-12-06). Confirm or pull them into a version.
-7. **ADR-0008 and MDBA-0027 status.** Still marked Proposed although
-   `connection-model` is done. Decide whether to mark them Accepted.
+7. ~~**ADR-0008 and MDBA-0027 status.**~~ Answered 2026-12-14: both are already
+   marked Accepted (2026-12-06) in `docs/adr/ADR-0008-three-connections.md` and
+   `docs/17-decision-log.md`; only this list was stale.
 
 8. **Terminal test round before 1.0.** The user tries the app under the terminals in
    `docs/24-terminal-test-plan.md` (macOS Terminal, iTerm2, Windows Terminal, GNOME
@@ -198,4 +201,5 @@ Record questions here instead of in chat. Answer them by editing this file.
 | 2026-12-07 | `profile-order` closed and replaced by `profile-groups`: user-defined profile groups (name, colour, order in `profiles.yaml`, key `profile_groups`, managed in the app) replace the fixed environments; profile field `environment` becomes `group` with no fallback or migration code (the user edits their own `profiles.yaml`); defaults DEV, QA, STAGE, PROD. Reason: on a production tooling server every endpoint is PROD. |
 | 2026-12-08 | `keymap-review` and `sql-editor-editing` merged and done: one key table, keys that work in any terminal, same module letter everywhere, `F1` help in its own spec `contextual-help`. See MDBA-0033. |
 | 2026-12-09 | `copy-text` done: one copy key (`G`, `Ctrl+G` in the editor), one save key (`F`, `Ctrl+S` for the SQL), OSC 52 to reach the user's own clipboard from a server, SQL views copy as runnable SQL with `-- ` comments, `Ctrl+F` kept free for a future search. See MDBA-0034. Whole-grid export split off as `grid-export` (later version). |
+| 2026-12-14 | `contextual-help` done: the in-app help is Markdown files in the package (one per topic, three sections), a help browser opened with `F1` as a big modal, search from the start, keys from the key map, and tests that make help part of every screen. Rule: a change to a screen includes its help topic (`.kiro/steering/help-content.md`). See MDBA-0035. |
 | 2026-12-06 | Cut `0.8.0` now (the roadmap's old 0.9 label was not reached). One roadmap file only: `docs/17-roadmap.md` merged into `ROADMAP.md`. Path to 1.0 is 0.9.0 Daily Use, 0.10.0 Insight, 0.11.0 Configuration and Performance, 0.12.0 Workflow. `terminal-compatible-keybindings` merged into `keymap-review`. |

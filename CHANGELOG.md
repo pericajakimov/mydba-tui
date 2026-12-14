@@ -23,6 +23,27 @@ intermediate changes made on the way; that history is in git.
   `DEV`, host `127.0.0.1`, port `3306`, no username or password. The user can
   edit or rename it, or use it as an example for new profiles.
 
+#### Help (`contextual-help`, MDBA-0035)
+- `F1` opens a help browser in a big modal, at the topic for the part of the screen that
+  has focus: the panel when no sub tab has focus, the sub tab when it has focus, a detail
+  window when one is open. A home page lists all topics by area; `N` and `P` walk the
+  reading order, `[` and `]` go back and forward, `Ctrl+F` or `/` searches all topics
+  (title, keywords, headings and text; results are ranked and the words are highlighted),
+  `G` copies and `F` saves the open page.
+- 71 topics in `src/mydba_tui/help/`, one Markdown file each, in three parts: **What it is**,
+  **Using this view**, **DBA notes**. They cover every Object Browser tab, every
+  Administration tab, detail window and Performance sub tab, Monitoring, the SQL Workspace
+  and its menus, Connections, seven general topics, and four DBA guides (find a blocking
+  transaction, read replication lag, find the slowest queries, read an InnoDB deadlock).
+  Pages use colour, tables and fixed callouts (**Tip**, **Watch for**, **Why it matters**,
+  **Do**, **Note**). Keys in a page come from the key map (`{keys}`), so they cannot go
+  stale.
+- A screen declares its topic with `@help_topic`; tests fail when a declared topic has no
+  file, when a file is invalid or unused, when a tab has no topic, or when a key named in
+  a page is not in the key map. New `docs/25-help-content-guide.md` and
+  `.kiro/steering/help-content.md` describe how to write and keep the help.
+- Help files are package data (`pyproject.toml`).
+
 #### Keymap (`keymap-review`, MDBA-0033)
 - One key table (`ui/keymap.py`) builds every screen's bindings; new
   `docs/23-key-reference.md` lists every key, ours and Textual's, and a test keeps

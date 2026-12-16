@@ -248,8 +248,10 @@ written at close-out. Task 17 re-checks every doc against what was built.
   - Done when: findings are recorded here and any bug found is fixed.
 - [x] 17. Docs close-out (after you confirm)
   - Re-check every doc against the built behavior and fix drift: ADR-0008
-    (status Accepted), `docs/adr/ADR-0002` status line, `docs/02`, `04`, `05`,
-    `07`, `08`, `10`, `12`, `13` if settings changed, `16`, `17`, `18`, `20`,
+    (status Accepted), `docs/adr/ADR-0002` status line, `docs/architecture.md`,
+    `navigation`, `connection-manager`, `administration`, `sql-workspace`,
+    `monitoring`, `security`, `configuration` if settings changed,
+    `coding-standards`, `decision-log`, `developer-guide`, `spec-driven-development`,
     `README.md`, `ROADMAP.md`, `docs/21-project-status.md`.
   - Write `CHANGELOG.md` entries under `[Unreleased]` (three connections,
     background Monitoring, Administration live refresh off the UI thread,

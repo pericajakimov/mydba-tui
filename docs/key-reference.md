@@ -452,7 +452,7 @@ SQL Workspace, the results. `F` saves the same text to a file.
   Over ssh or SSM most of these never reach the server, so the answer is often
   "unknown". It also reads the `tmux` options when it runs in `tmux`.
 - **OSC 52 by terminal.** From public sources, not yet tested here (the terminal
-  test round, `docs/24-terminal-test-plan.md`, fills in what was tested):
+  test round, `docs/terminal-test-plan.md`, fills in what was tested):
 
 | Terminal | Accepts a copy from the app |
 |---|---|

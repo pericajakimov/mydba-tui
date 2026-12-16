@@ -4,7 +4,7 @@ Error classification.
 Turns an exception into a :class:`DbError`: a category, the MySQL errno and
 SQLSTATE, the *original* message exactly as the server or driver produced it,
 and an optional short hint. The hint is additive; it never replaces or edits
-the original message (see ``docs/12-security.md``, Error Reporting).
+the original message (see ``docs/security.md``, Error Reporting).
 
 This module has no UI imports. The UI formats and displays errors through
 ``mydba_tui.ui.errors``; the application log records them through

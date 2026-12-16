@@ -29,7 +29,7 @@ assumptions while they are cheap to fix.
 | File | Contains | You review for |
 |---|---|---|
 | `requirements.md` | User stories and acceptance criteria (`WHEN ... THEN the system SHALL ...`) | Is this what I actually want? Is anything missing or out of scope? |
-| `design.md` | Architecture fit, affected modules, SQL, UI layout, keybindings, error handling, test approach | Does it match existing patterns (`docs/02-architecture.md`, `docs/16-coding-standards.md`)? |
+| `design.md` | Architecture fit, affected modules, SQL, UI layout, keybindings, error handling, test approach | Does it match existing patterns (`docs/architecture.md`, `docs/coding-standards.md`)? |
 | `tasks.md` | Small numbered tasks, each traceable to a requirement | Is each task small enough to test by hand? |
 
 ---
@@ -56,7 +56,7 @@ write a spec.
    relevant doc first. Example prompt:
 
    > Create a spec for "InnoDB Status" in Administration. Read
-   > `docs/07-administration.md` (section InnoDB Status) and
+   > `docs/administration.md` (section InnoDB Status) and
    > `ROADMAP.md` first. Follow the existing Administration tab
    > patterns.
 
@@ -93,7 +93,7 @@ Rules that keep this reliable:
   record.
 - **Record decisions in the spec**, in a `## Decisions` section at the bottom of
   `design.md` (or `requirements.md` for scope decisions). Architecture-level
-  decisions also go to `docs/17-decision-log.md` (append-only).
+  decisions also go to `docs/decision-log.md` (append-only).
 - **Record open questions** in `ROADMAP.md` under *Open Questions*, not in chat.
 - **Changing your mind mid-way:** edit the spec file first, then ask Kiro to
   re-plan the remaining tasks. The file stays the source of truth.
@@ -155,6 +155,8 @@ spec that violates them:
 
 - Folder names are kebab-case: `innodb-status`, `saved-queries`.
 - One spec per feature. Do not grow a spec into a catch-all.
+- Documents in `docs/` are named by topic, without numbers; `docs/README.md` is
+  the index. A new document is added to that index in the same change.
 - Active and planned specs live flat in `.kiro/specs/<name>/`.
 - A finished spec is marked done at the top of `tasks.md` (`Status: Done, <date>`)
   and in its row in `ROADMAP.md` (✅, date, MDBA number).

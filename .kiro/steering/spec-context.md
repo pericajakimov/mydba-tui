@@ -6,7 +6,7 @@ repository documents are the memory.
 - At the start of a session, read `ROADMAP.md`: the **Now** block (version, active
   spec, next up), the status table of each version, and *Open Questions*. It is the
   only plan and status document (`docs/21-project-status.md` no longer exists).
-- The process and conventions are in `docs/20-spec-driven-development.md`.
+- The process and conventions are in `docs/spec-driven-development.md`.
 - Active and planned specs live in `.kiro/specs/<kebab-name>/` as `requirements.md`,
   `design.md`, `tasks.md`. Each is reviewed and approved by the user before the next
   is written. Specs of released versions live in

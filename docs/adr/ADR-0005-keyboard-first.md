@@ -216,4 +216,4 @@ Any future additions must preserve the project's guiding principle:
 
 The function keys listed above were the first plan. The current keymap (F-key
 row of the SQL Workspace, module letters, case-insensitive letters, `F1` help)
-is decided in MDBA-0033 and listed in `docs/23-key-reference.md`.
+is decided in MDBA-0033 and listed in `docs/key-reference.md`.

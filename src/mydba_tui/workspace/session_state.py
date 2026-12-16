@@ -13,7 +13,7 @@ classifies each statement that ran without error:
   Workspace then asks the server once at the end of the batch.
 
 Only the first keyword is read, after leading comments. Nothing here runs SQL.
-See ``docs/16-coding-standards.md`` (SQL Round Trips).
+See ``docs/coding-standards.md`` (SQL Round Trips).
 """
 
 from __future__ import annotations

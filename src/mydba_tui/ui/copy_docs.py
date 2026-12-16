@@ -4,7 +4,7 @@ Details and copy text of the Administration SQL-focused views.
 The Process List, Transactions, InnoDB Locks, Metadata Locks, the deadlock, an
 account's grants and a statement digest are views about SQL: the statements come
 first and everything else is a ``-- `` comment above them, so a copy can be pasted
-into the SQL Workspace and run (``docs/09-rendering.md``, Copy Text).
+into the SQL Workspace and run (``docs/rendering.md``, Copy Text).
 
 The ``*_details`` functions return the ``(label, value)`` pairs that both the detail
 modal (as markup, ``details_markup``) and the copy text (as comments) are built from,

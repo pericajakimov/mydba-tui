@@ -3,7 +3,7 @@
 Status: Done, 2026-12-07 (confirmed by the user; 883 tests)
 
 Spec: `requirements.md` (stories 1 to 6), `design.md` (all open questions answered
-2026-12-07), ADR MDBA-0030, rule in `docs/16-coding-standards.md` (SQL Round
+2026-12-07), ADR MDBA-0030, rule in `docs/coding-standards.md` (SQL Round
 Trips).
 
 Execution plan: Kiro implements tasks 1 to 3, then stops for the Aurora session
@@ -17,7 +17,7 @@ stops at that boundary and reports.
 Use the Makefile for everything: `make lint`, `make typecheck`, `make test`.
 
 Rules for every task:
-- Fewest round trips, preferably one (`docs/16-coding-standards.md`). Every
+- Fewest round trips, preferably one (`docs/coding-standards.md`). Every
   combined read has a fallback to separate statements and a test that forces it.
 - No multi-statement mode. No user text is ever combined with the tool's own
   statements.
@@ -43,7 +43,7 @@ Rules for every task:
   - Takes the profile name as argument (one endpoint per profile, ADR-0006: run it
     once per endpoint, writer and reader); prints
     errors with number and text, never passwords.
-  - A short usage note at the top of the script and in `docs/18-developer-guide.md`.
+  - A short usage note at the top of the script and in `docs/developer-guide.md`.
 
 - [x] 2. Version-based replication syntax (story 1, design section 9)
   - `server/syntax.py`: `ReplicationSyntax` and `replication_syntax(version,
@@ -144,11 +144,11 @@ Rules for every task:
     `monitoring.tick` ms with `design.md` section 1, and the `sql.log` lines.
 
 - [x] 12. Docs and commit message
-  - `docs/10-monitoring.md`, `docs/07-administration.md`, `docs/02-architecture.md`,
-    `docs/12-security.md`, `docs/18-developer-guide.md`, `README.md`,
+  - `docs/monitoring.md`, `docs/administration.md`, `docs/architecture.md`,
+    `docs/security.md`, `docs/developer-guide.md`, `README.md`,
     `ROADMAP.md`, `CHANGELOG.md`, `docs/21-project-status.md` (Active Spec and
     Completed Specs). MDBA-0030 and the SQL Round Trips rule are already in
-    `docs/17-decision-log.md` and `docs/16-coding-standards.md`; update them
+    `docs/decision-log.md` and `docs/coding-standards.md`; update them
     if the Aurora numbers change the design.
   - Kiro proposes one commit message in the format of
     `.kiro/steering/workflow.md`. Kiro does not commit.

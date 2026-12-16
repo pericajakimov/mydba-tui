@@ -10,7 +10,7 @@ answers on one screen, without the full status dump, and stays consistent with
 the other Administration tabs (load once, `R` to refresh, opt-in live updates,
 transparent SQL).
 
-Source of truth: `docs/07-administration.md`, section *InnoDB Status*.
+Source of truth: `docs/administration.md`, section *InnoDB Status*.
 
 ## Terminology
 
@@ -145,7 +145,7 @@ I can run it or keep the output.
 
 ### 9. Documentation and tests
 
-- `docs/07-administration.md`, `README.md`, `ROADMAP.md`, and `CHANGELOG.md`
+- `docs/administration.md`, `README.md`, `ROADMAP.md`, and `CHANGELOG.md`
   SHALL be updated to describe the tab, and `docs/21-project-status.md` SHALL
   mark Administration complete.
 - The service layer (parsing, thresholds, fallbacks) and the view bindings
@@ -189,5 +189,5 @@ Answer by editing this file; the design is written after they are settled.
    approach and is the most useful live view of purge lag.)
    Answer: keep
 5. **Tab position.** After "Metadata Locks" and before "Users", matching the
-   order in `docs/07-administration.md`. Fine?
+   order in `docs/administration.md`. Fine?
     Answer: yes

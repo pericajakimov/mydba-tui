@@ -147,13 +147,13 @@ Rules for every task (from the project memory and `design.md`):
   - Decide whether 250 ms is the right stall threshold (design open question 2).
 
 - [x] 10. Documentation close-out (R8)
-  - Update `docs/12-security.md` (Application Logging: new entries, no SQL, no
-    data), `docs/13-configuration.md` (Logging Configuration: levels table,
-    `--log-level`, no rotation yet), `docs/16-coding-standards.md` (Logging:
+  - Update `docs/security.md` (Application Logging: new entries, no SQL, no
+    data), `docs/configuration.md` (Logging Configuration: levels table,
+    `--log-level`, no rotation yet), `docs/coding-standards.md` (Logging:
     use `timed`, never SQL in `app.log`), `README.md` (command-line option),
     `CHANGELOG.md` (`[Unreleased]` > Added), `ROADMAP.md`,
     `docs/21-project-status.md` (spec to Completed, Active Spec to the next one),
-    and add a decision-log entry in `docs/17-decision-log.md` (MDBA-0028:
+    and add a decision-log entry in `docs/decision-log.md` (MDBA-0028:
     stall watchdog and redacting formatter).
   - Mark this file `Status: Done, <date>`.
   - Propose one commit message. You commit.

@@ -60,7 +60,7 @@ commit message come after the user confirms.
 
 ## 6. Close-out (after the user has tested in the real app)
 
-- [x] 6.1 Docs: `docs/09-rendering.md`, `docs/03-ui-principles.md`, `README.md`
+- [x] 6.1 Docs: `docs/rendering.md`, `docs/ui-principles.md`, `README.md`
   if it mentions grids, `ROADMAP.md`, `CHANGELOG.md` (`[Unreleased]`),
   `docs/21-project-status.md` (backlog row 8 done, Completed Specs, test count).
   Mark this file `Status: Done, <date>`.

@@ -18,11 +18,11 @@ In particular:
 
 ```
 docs/
-    00-vision.md
-    01-philosophy.md
-    02-architecture.md
-    03-ui-principles.md
-    16-coding-standards.md
+    vision.md
+    philosophy.md
+    architecture.md
+    ui-principles.md
+    coding-standards.md
 ```
 
 These documents describe the project's long-term direction and design
@@ -87,7 +87,7 @@ The project uses:
 - Clear module boundaries.
 - Minimal external dependencies.
 
-Refer to `docs/16-coding-standards.md` for complete details.
+Refer to `docs/coding-standards.md` for complete details.
 
 ---
 
@@ -136,7 +136,7 @@ If a contribution changes:
 the corresponding documentation should be updated.
 
 The in-app help (`src/mydba_tui/help/`) is part of the documentation: a new or changed screen
-includes its help topic. See [`docs/25-help-content-guide.md`](docs/25-help-content-guide.md).
+includes its help topic. See [`docs/help-content-guide.md`](docs/help-content-guide.md).
 
 New architectural decisions should also be recorded as an ADR or in the Decision Log when appropriate.
 

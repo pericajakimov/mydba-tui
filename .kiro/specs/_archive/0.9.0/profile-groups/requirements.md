@@ -37,8 +37,8 @@ that default set.
   `from_dict`).
 - The Settings editor UI is a later spec (`settings-editor`, 0.11.0). Until
   then the groups are edited by hand in `settings.yaml`.
-- Docs that describe the environment: `docs/05-connection-manager.md`,
-  `docs/04-navigation.md`, `docs/13-configuration.md` (Environment Awareness),
+- Docs that describe the environment: `docs/connection-manager.md`,
+  `docs/navigation.md`, `docs/configuration.md` (Environment Awareness),
   `README.md` and `ROADMAP.md` (Connection Manager row).
 
 ## Decisions (2026-12-07, with the user)
@@ -159,8 +159,8 @@ As a DBA, I want to pick the group of a profile from my defined groups.
 
 ### 6. Documentation
 
-- `docs/05-connection-manager.md` (Environment and Profile List sections),
-  `docs/04-navigation.md`, `docs/13-configuration.md` (Environment Awareness
+- `docs/connection-manager.md` (Environment and Profile List sections),
+  `docs/navigation.md`, `docs/configuration.md` (Environment Awareness
   becomes Profile Groups and the `profile_groups` setting), `README.md` and
   `ROADMAP.md` SHALL describe groups instead of environments.
 - A decision log entry (next free number, MDBA-0031) SHALL record: user-defined

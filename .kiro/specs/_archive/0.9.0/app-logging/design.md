@@ -248,9 +248,9 @@ the worker name and duration, using the same `timed` helper.
 
 ## 7. Documentation
 
-Same list as R8: `docs/12-security.md`, `docs/13-configuration.md` (levels table,
-`--log-level`), `docs/16-coding-standards.md` (how to log: `timed`, no SQL in
-`app.log`), `docs/04-navigation.md` is not touched (no key changes), the
+Same list as R8: `docs/security.md`, `docs/configuration.md` (levels table,
+`--log-level`), `docs/coding-standards.md` (how to log: `timed`, no SQL in
+`app.log`), `docs/navigation.md` is not touched (no key changes), the
 `settings.yaml` comment block in `config/settings.py`, `README.md` (command-line
 options), `CHANGELOG.md`, `docs/21-project-status.md`, `ROADMAP.md`.
 

@@ -132,11 +132,11 @@ Rules for every task (project memory and `design.md`):
   - Record before and after under "Findings" below.
 
 - [x] 11. Documentation close-out
-  - `docs/02-architecture.md` (the rule, `BackgroundLoad`, the retire thread, the
-    UI connection for interactive reads), `docs/16-coding-standards.md` (how to
-    load data, the detector), `docs/09-rendering.md` (loading and unavailable
-    states), `docs/06-object-browser.md`, `docs/07-administration.md`,
-    `docs/08-sql-workspace.md` (autocomplete refresh), `docs/17-decision-log.md`
+  - `docs/architecture.md` (the rule, `BackgroundLoad`, the retire thread, the
+    UI connection for interactive reads), `docs/coding-standards.md` (how to
+    load data, the detector), `docs/rendering.md` (loading and unavailable
+    states), `docs/object-browser.md`, `docs/administration.md`,
+    `docs/sql-workspace.md` (autocomplete refresh), `docs/decision-log.md`
     (MDBA-0029), `CHANGELOG.md`, `ROADMAP.md`, `docs/21-project-status.md` (spec to
     Completed, Active Spec to the next one).
   - Mark this file `Status: Done, <date>`.

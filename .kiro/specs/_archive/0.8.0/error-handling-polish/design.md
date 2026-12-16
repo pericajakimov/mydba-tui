@@ -20,7 +20,7 @@ mysql.connector error  ->  classify()  ->  DbError (category, errno, original
 ```
 
 The server's message is always shown unchanged. The hint is added next to it,
-never in place of it (`docs/12-security.md`, Error Reporting).
+never in place of it (`docs/security.md`, Error Reporting).
 
 ## Architecture Fit
 
@@ -276,7 +276,7 @@ through `report_view_error`, which logs the traceback for `OTHER`.
 
 Empty "statement history" cannot be told apart from a disabled
 `events_statements_history` consumer without an extra query, so that text stays
-as today (documented in `docs/07-administration.md`); an actual error (for
+as today (documented in `docs/administration.md`); an actual error (for
 example denied access to `performance_schema`) is now shown.
 
 ### `InnoDbStatus` (already built)
@@ -345,7 +345,7 @@ So this is a missing-instrumentation problem, not a broken handler.
 5. **Regression test:** a test configures logging against a temporary config
    directory and asserts a record reaches `app.log`, so the log cannot silently
    go dark again. A second test asserts that each lifecycle call emits a line.
-6. **Visibility:** `docs/13-configuration.md` and the README documentation map
+6. **Visibility:** `docs/configuration.md` and the README documentation map
    state where the log lives and what it records.
 
 ### `log_error`
@@ -428,7 +428,7 @@ Present before this spec; the long statement only made it likely.
   the process on concurrent use (reproduced against a local MySQL: exit 133/139
   with or without a KILL); the pure-Python driver corrupts the stream instead.
   This also broke the documented rule that sampling stops when the Monitoring
-  screen is left (`docs/10-monitoring.md`).
+  screen is left (`docs/monitoring.md`).
 - **Fix 1: one guard for the connection** (`connection/guard.py`).
   `ConnectionResult.connection` is a proxy that serializes every call, cursor
   call, and attribute read with one lock. Worker threads wait for it; the UI
@@ -462,11 +462,11 @@ Present before this spec; the long statement only made it likely.
 
 ## Documentation Updates (at close-out)
 
-`docs/12-security.md` (Error Reporting: original message plus hint),
-`docs/13-configuration.md` (`log_level` default INFO, what the app log records),
-`docs/16-coding-standards.md` (Error Handling: classify at the boundary, specific
-exceptions in services), `docs/07-administration.md` (unavailable vs empty,
-reconnect key), `docs/04-navigation.md` (`X` on Administration and Monitoring),
+`docs/security.md` (Error Reporting: original message plus hint),
+`docs/configuration.md` (`log_level` default INFO, what the app log records),
+`docs/coding-standards.md` (Error Handling: classify at the boundary, specific
+exceptions in services), `docs/administration.md` (unavailable vs empty,
+reconnect key), `docs/navigation.md` (`X` on Administration and Monitoring),
 `README.md` key table, `ROADMAP.md` (Milestone 8 error handling), `CHANGELOG.md`,
 `docs/21-project-status.md`. No ADR: this is a convention, not an architecture
 change. A decision-log entry (MDBA-0026) records "server messages are shown

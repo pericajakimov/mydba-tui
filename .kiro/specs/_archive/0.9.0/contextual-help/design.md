@@ -75,7 +75,7 @@ Checked in the code on 2026-12-14 (Textual 8.2.8) unless noted.
 - **Existing code to change:** `App.action_show_help` (`app.py`), the import and
   `isinstance` check in `ui/screens/workspace.py` (line about `HelpModal`),
   `tests/ui/test_help_modal.py`, the `F1` row text in the keymap and
-  `docs/23-key-reference.md`.
+  `docs/key-reference.md`.
 
 ## 1. Content model
 
@@ -165,7 +165,7 @@ class HelpLibrary:
   upper-case twins. A key is written as `reference_key` (`Ctrl+S`, `F5`). With no
   `keys` in the metadata, `{keys}` is an error.
 - `{keys:all}` is replaced by the whole key list grouped by scope group
-  (the `docs/23-key-reference.md` content, from `keymap.KEYMAP`), for the
+  (the `docs/key-reference.md` content, from `keymap.KEYMAP`), for the
   general "All keys" topic.
 - `{always}` is added by the browser itself at the end of every page, not typed in
   files: one line `F1 help, Esc back, F10 exit, Ctrl+N dismiss messages, B A M W C
@@ -439,11 +439,11 @@ user to read.
 
 ## 9. Docs to change when done
 
-`docs/23-key-reference.md` (the `F1` row and a `Help` section from the `help` group),
-`docs/04-navigation.md`, `docs/18-developer-guide.md` and `CONTRIBUTING.md` (link to
-the guide), `docs/16-coding-standards.md` (a new screen declares a help topic),
-`docs/14-packaging.md` (package data), new `docs/25-help-content-guide.md`,
-`docs/02-architecture.md` (the `helpsys` package), `docs/21-project-status.md`,
+`docs/key-reference.md` (the `F1` row and a `Help` section from the `help` group),
+`docs/navigation.md`, `docs/developer-guide.md` and `CONTRIBUTING.md` (link to
+the guide), `docs/coding-standards.md` (a new screen declares a help topic),
+`docs/packaging.md` (package data), new `docs/help-content-guide.md`,
+`docs/architecture.md` (the `helpsys` package), `docs/21-project-status.md`,
 `README.md`, `ROADMAP.md`, `CHANGELOG.md`, decision log (one entry: help module,
 Markdown files, own browser, pure Python search), `pyproject.toml` package-data
 (`help/**/*.md`, `help/**/*.yaml`).

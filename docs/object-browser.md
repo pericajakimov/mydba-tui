@@ -373,7 +373,7 @@ next statement. The sample-data buttons also load in the background.
 
 Leaving the Object Browser (to the SQL Workspace, Administration, or Monitoring) and coming back does not reset it: the tree, the expanded nodes, and the selected object stay as they were. On return the schema list is re-read in the background and merged into the tree (new schemas appear, dropped ones disappear). Objects created in the SQL Workspace show in the object lists after `R` (or a reconnect), which reloads the tree. A new connection reloads everything.
 
-See `docs/19-dependencies.md` for the full design of the Dependency Analysis Engine.
+See `docs/dependencies.md` for the full design of the Dependency Analysis Engine.
 
 ---
 

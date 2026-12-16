@@ -42,7 +42,7 @@ spec starts.
 
 ## Constraints
 
-Keys stay as in `docs/23-key-reference.md`; the frame must not change layout between focused and
+Keys stay as in `docs/key-reference.md`; the frame must not change layout between focused and
 blurred (the border is always there, only its colour changes); a screen reader or monochrome terminal
 still gets the frame because it is a border, not only a colour.
 

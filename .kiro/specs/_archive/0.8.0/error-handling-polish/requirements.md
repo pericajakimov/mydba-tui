@@ -36,11 +36,11 @@ reproduced against a server.
    banner text, or inline, with different prefixes (`Error:`, `Kill failed:`,
    `Connection failed:`), and different timeouts.
 6. **Broad exception handling.** About 110 `except Exception` sites exist.
-   `docs/16-coding-standards.md` prefers specific exceptions.
+   `docs/coding-standards.md` prefers specific exceptions.
 
 ## Principles
 
-- **The server's message is never replaced.** `docs/12-security.md` says
+- **The server's message is never replaced.** `docs/security.md` says
   errors are shown as MySQL returned them. This spec only adds a short hint
   next to the original text (errno and message stay visible).
 - **Read-only and non-invasive.** No automatic reconnect, retry, or setting
@@ -157,12 +157,12 @@ As a DBA, I want load failures to say why they failed.
 
 - On the data paths this spec changes, broad `except Exception` SHALL be
   replaced by `mysql.connector.errors.Error` (and a final, logged catch at the
-  UI boundary only), following `docs/16-coding-standards.md`.
+  UI boundary only), following `docs/coding-standards.md`.
 - Sites outside the touched paths are not refactored in this spec.
 
 ### 9. Documentation and tests
 
-- `docs/12-security.md` (Error Reporting), `docs/16-coding-standards.md`
+- `docs/security.md` (Error Reporting), `docs/coding-standards.md`
   (Error Handling), the Administration doc (unavailable vs empty), `README.md`,
   `ROADMAP.md`, and `CHANGELOG.md` SHALL describe the behavior.
 - The classifier, formatter, markup escaping, and the lost-connection

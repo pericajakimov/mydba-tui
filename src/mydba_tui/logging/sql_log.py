@@ -90,7 +90,7 @@ ui_thread_query_hook: list[Callable[[str], None]] = []
 
 
 def _report_ui_thread_query(source: str, duration_seconds: float) -> None:
-    """Warn that a statement ran on the UI thread (``docs/16-coding-standards.md``).
+    """Warn that a statement ran on the UI thread (``docs/coding-standards.md``).
 
     The UI thread must never talk to the database: on a slow link one statement
     freezes the interface for a round trip. The line has the source name, the

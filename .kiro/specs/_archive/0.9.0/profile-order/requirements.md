@@ -37,7 +37,7 @@ the top, and PROD (the dangerous group) comes last.
   the loop only walks the four known groups. This is an existing gap, fixed
   here (Decision 3). Editing such a profile would also fail today, because the
   form's drop-down rejects a value that is not one of its options.
-- `docs/05-connection-manager.md` lists the environments as Production, Stage,
+- `docs/connection-manager.md` lists the environments as Production, Stage,
   QA, Development (Environment section) and the profile list as grouped by
   environment, without naming an order.
 
@@ -90,7 +90,7 @@ the docs cannot drift apart.
 
 ### 4. Documentation
 
-- `docs/05-connection-manager.md` SHALL state the display order (DEV, QA,
+- `docs/connection-manager.md` SHALL state the display order (DEV, QA,
   STAGE, PROD) in the Environment and Profile List sections, and list the
   environments in that order.
 - `CHANGELOG.md` (`[Unreleased]`) and `docs/21-project-status.md` SHALL be

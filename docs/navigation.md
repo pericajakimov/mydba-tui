@@ -332,7 +332,7 @@ for the UI and Monitoring connections: they heal themselves.
 # Keys
 
 The whole keymap follows these rules (MDBA-0033). Every key is in
-[`23-key-reference.md`](23-key-reference.md).
+[`key-reference.md`](key-reference.md).
 
 - A key with a standard meaning (`Ctrl+Z`, `Ctrl+C`, `Tab`, arrows, `Home`,
   `End`, `Enter`, `Esc`) is never taken for something else.
@@ -348,7 +348,7 @@ The whole keymap follows these rules (MDBA-0033). Every key is in
 - `F1` opens the help browser (a big modal) at the topic for the part of the screen
   that has focus; `Esc` or `F1` closes it and focus returns where it was. In it, `H` is
   the home page, `N` and `P` the next and previous topic, `[` and `]` history, and
-  `Ctrl+F` or `/` search. See `docs/25-help-content-guide.md`.
+  `Ctrl+F` or `/` search. See `docs/help-content-guide.md`.
 - Tabs are switched with `Left` / `Right` while the tab bar has focus (`Tab`
   moves there), as in Textual.
 - `G` copies what is shown and `F` saves it to a file, on every screen and detail

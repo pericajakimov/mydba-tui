@@ -108,7 +108,7 @@ does not change.
 
 ## 3. Docs
 
-- `docs/05-connection-manager.md`: list the environments in the order
+- `docs/connection-manager.md`: list the environments in the order
   Development, QA, Stage, Production (Environment section) and add one
   sentence that the profile list and the form use this order; Profile List
   section: groups shown in this order, unknown values in an extra group at the

@@ -33,7 +33,7 @@ focus layouts: the editor full screen (no results) and the results full screen
   terminal passes `Ctrl+V` or its own paste is terminal dependent. Terminal
   paste (bracketed paste) already inserts text at the cursor.
 - The footer shows only workspace keys; none of the editing keys are listed
-  anywhere in the app or in `docs/08-sql-workspace.md`.
+  anywhere in the app or in `docs/sql-workspace.md`.
 - Item 3 `keymap-review` is not done. This spec adds as few keys as possible
   and must not add `Ctrl+Shift+` combinations (not delivered by every
   terminal).
@@ -51,7 +51,7 @@ that it behaves like any editor.
 - Cut and copy SHALL act on the selection; with no selection they SHALL do
   nothing and say nothing (or, see question 2, act on the current line).
 - Paste SHALL replace the selection, and SHALL be one undo step.
-- Each key SHALL be listed in `docs/08-sql-workspace.md` and a help view or
+- Each key SHALL be listed in `docs/sql-workspace.md` and a help view or
   the footer (see question 4).
 
 ### 2. Undo and redo are predictable

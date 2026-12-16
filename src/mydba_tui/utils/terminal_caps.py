@@ -7,7 +7,7 @@ terminal leaves in the environment. Over ssh or AWS SSM most of these are not
 sent to the server (ssh sends ``TERM`` and, where the server allows it,
 ``LC_*``), so there the answer is often ``unknown``.
 
-The signals are from public sources (``docs/23-key-reference.md`` lists what was
+The signals are from public sources (``docs/key-reference.md`` lists what was
 tested and what is only documented), and are plain data here so a correction is
 one line. A pure function of the environment mapping: tested without a terminal.
 """

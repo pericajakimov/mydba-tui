@@ -9,7 +9,7 @@ auto increment usage in the General tab).
 
 The information tabs of the other Object Browser objects (table, view, procedure, function, trigger,
 event) get the look and the kind of information of the schema page of `schema-details`
-(`ui/schema_view.py`, `docs/06-object-browser.md` "Schema View"), which the user likes.
+(`ui/schema_view.py`, `docs/object-browser.md` "Schema View"), which the user likes.
 
 ## Principles to apply (from the schema page)
 

@@ -33,7 +33,7 @@ this document was written (2026-12-07).
 | mysql-connector-python | 9.0.0 | 9.7.0 | GPL-2.0 with the FOSS License Exception | The MySQL driver for all three connections (SQL Workspace, UI, Monitoring) | <https://github.com/mysql/mysql-connector-python> |
 | PyYAML | 6.0 | 6.0.3 | MIT | Reading and writing `settings.yaml` and the connection profiles | <https://github.com/yaml/pyyaml> |
 | Paramiko | 3.0.0 | 5.0.0 | LGPL-2.1 | SSH tunnels for connection profiles | <https://github.com/paramiko/paramiko> |
-| sqlglot | 26.0.0 | 30.14.0 | MIT | SQL parsing with the MySQL dialect: the dependency graph (`docs/19-dependencies.md`) and the SQL formatter (`docs/08-sql-workspace.md`) | <https://github.com/tobymao/sqlglot> |
+| sqlglot | 26.0.0 | 30.14.0 | MIT | SQL parsing with the MySQL dialect: the dependency graph (`docs/dependencies.md`) and the SQL formatter (`docs/sql-workspace.md`) | <https://github.com/tobymao/sqlglot> |
 
 ## Libraries Brought In By The Runtime Libraries
 
@@ -104,5 +104,5 @@ legal review.
 
 - Add a row here in the same change that adds or removes a dependency in
   `pyproject.toml`.
-- The dependency analysis engine (`docs/19-dependencies.md`) is about SQL object
+- The dependency analysis engine (`docs/dependencies.md`) is about SQL object
   dependencies, not about libraries.

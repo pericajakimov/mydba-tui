@@ -83,9 +83,9 @@ commit message come after the user confirms.
 
 ## 6. Close-out (after the user confirms)
 
-- [x] 6.1 Docs from design section 4: `docs/05-connection-manager.md`,
-  `docs/04-navigation.md`, `docs/13-configuration.md`, `README.md`, `ROADMAP.md`,
-  `docs/17-decision-log.md` (MDBA-0031), `CHANGELOG.md` `[Unreleased]`,
+- [x] 6.1 Docs from design section 4: `docs/connection-manager.md`,
+  `docs/navigation.md`, `docs/configuration.md`, `README.md`, `ROADMAP.md`,
+  `docs/decision-log.md` (MDBA-0031), `CHANGELOG.md` `[Unreleased]`,
   `docs/21-project-status.md` (Active Spec to Completed Specs, item 7 Done,
   Progress at a Glance).
 - [x] 6.2 Mark the requirements and design status as done; provide one commit

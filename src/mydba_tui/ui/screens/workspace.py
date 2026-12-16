@@ -833,7 +833,7 @@ class WorkspaceScreen(CopyMixin, LoggedScreen, Screen[None]):
 
         # The session's database is tracked from the statements that ran, so a
         # run sends no extra SELECT DATABASE() unless a statement could have
-        # changed it in a way the client cannot tell (docs/16, SQL Round Trips).
+        # changed it in a way the client cannot tell (docs/coding-standards.md, SQL Round Trips).
         info = getattr(self.app, "server_info", None)
         lower_case_names = int(getattr(info, "lower_case_names", 0) or 0)
         database = str(getattr(self.app, "workspace_database", "") or "")

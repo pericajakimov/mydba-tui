@@ -1,7 +1,7 @@
 """Textual's own keys, read from the installed Textual.
 
 These tests fail when a Textual upgrade adds, removes or renames a key, so the
-key reference (``docs/23-key-reference.md``) is looked at again.
+key reference (``docs/key-reference.md``) is looked at again.
 """
 
 from __future__ import annotations

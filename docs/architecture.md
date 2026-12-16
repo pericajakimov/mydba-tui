@@ -237,7 +237,7 @@ page and never breaks the help), `helpsys/keys.py` fills `{keys}` from `ui/keyma
 `helpsys/search.py` is an in-memory search index. A screen or view declares its topic with
 `@help_topic` (`ui/help_topics.py`); `F1` finds the topic from the focused widget. The browser
 is a big modal (`ui/screens/help_browser.py`) over `ui/widgets/help_page.py`. See MDBA-0035 and
-`docs/25-help-content-guide.md`.
+`docs/help-content-guide.md`.
 
 ---
 

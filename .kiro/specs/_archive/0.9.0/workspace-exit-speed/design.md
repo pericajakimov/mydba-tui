@@ -162,7 +162,7 @@ the visible screen needs a reload) = steps 3 and 5 with a forced full reload.
 `action_refresh` today only rebuilds the graph. New: full reload of the tree
 (step 3, keeping the user in place if the selected object still exists is
 **out of scope**; the tree is rebuilt) and a manual graph build
-(`manual=True`, which shows the toast). Documented in `docs/06-object-browser.md`
+(`manual=True`, which shows the toast). Documented in `docs/object-browser.md`
 and the footer text stays "Refresh".
 
 A table created in the SQL Workspace shows in the schema's object list after

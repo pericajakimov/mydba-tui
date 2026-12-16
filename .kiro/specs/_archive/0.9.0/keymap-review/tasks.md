@@ -64,7 +64,7 @@ run`; the user tries the app in task 11.
       scopes; kill keys open the right confirm text in both cases; old `S` and
       `W` meanings gone; typing the letters in the filter input, the profile
       form and the file prompt enters text and runs nothing.
-- [x] 9. **Key reference.** `docs/23-key-reference.md` as in the design
+- [x] 9. **Key reference.** `docs/key-reference.md` as in the design
       (terminal notes, clipboard note, `Ctrl+P` palette, one table per scope,
       `<!-- scope: ... -->` markers). Test `tests/ui/test_key_reference.py`:
       document and table match both ways.
@@ -84,14 +84,14 @@ run`; the user tries the app in task 11.
       - Groups `Shift+Up` / `Shift+Down`.
       - Which of the F-keys your terminal and OS really deliver (`fn` on a
         Mac, `F10` and `F1` in your terminal).
-- [x] 12. **Align docs:** `docs/04-navigation.md`, `docs/08-sql-workspace.md`,
-      `docs/03-ui-principles.md`, `docs/07-administration.md`,
-      `docs/05-connection-manager.md` and `docs/10-monitoring.md` where they
-      list keys, `docs/16-coding-standards.md` (new keys go through
-      `ui/keymap.py` and the reference), `docs/17-decision-log.md` (MDBA-0033,
+- [x] 12. **Align docs:** `docs/navigation.md`, `docs/sql-workspace.md`,
+      `docs/ui-principles.md`, `docs/administration.md`,
+      `docs/connection-manager.md` and `docs/monitoring.md` where they
+      list keys, `docs/coding-standards.md` (new keys go through
+      `ui/keymap.py` and the reference), `docs/decision-log.md` (MDBA-0033,
       the keymap principles), `docs/21-project-status.md` (move to Completed
       Specs, count the items, test count, `contextual-help` next),
-      `docs/23-key-reference.md` final check, `README.md` key table,
+      `docs/key-reference.md` final check, `README.md` key table,
       `ROADMAP.md`, `CHANGELOG.md` (old and new keys side by side); mark this
       spec done.
 - [x] 13. **Provide the commit message** (one, code and docs together).

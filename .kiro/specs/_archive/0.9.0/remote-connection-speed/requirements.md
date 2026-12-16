@@ -193,7 +193,7 @@ These are candidate techniques the design must compare, with measurements:
    is separate from combining and can be done first.
 4. **Cache what the server cannot do** (probe results) per connection.
 5. **A server-side summary** (a view or stored procedure) is not used: the tool
-   installs nothing on the server (`docs/12-security.md`).
+   installs nothing on the server (`docs/security.md`).
 
 ## Out of Scope
 

@@ -6,7 +6,7 @@ Status: **Done 2026-12-09** (confirmed by the user in the real app; 1308 tests p
 Each build task ends with its tests passing; `make format lint typecheck test`
 runs at the end of every task from 5 on. The agent never runs `make run`; the
 user tries the app in task 14. Terminal checks are not part of these tasks: they
-are the user's final test round (`docs/24-terminal-test-plan.md`).
+are the user's final test round (`docs/terminal-test-plan.md`).
 
 Rules while building (project notes): attribute names on screens, views and
 mixins start with `_cp_` or another specific prefix and are grepped against
@@ -65,7 +65,7 @@ statement; tests mount the real view with `run_test` (no async plugin).
 - [x] 7. **Keys.** `ui/keymap.py`: scope `copy` with `G` (`copy_text`, "Copy") and
       `F` (`copy_file`, "Save copy", footer priority 3); `copy` added to the
       `SCREEN_SCOPES` groups of the Object Browser, every Administration group,
-      the Workspace and a new `dialog:detail` group. `docs/23-key-reference.md`:
+      the Workspace and a new `dialog:detail` group. `docs/key-reference.md`:
       the "Copying" section with `<!-- scope: copy -->`, the `clipboard` setting
       table, the terminal notes, and the Workspace `F2` entries. Tests: the
       existing keymap and key reference tests pass; `G` and `F` are in both cases;
@@ -114,11 +114,10 @@ statement; tests mount the real view with `run_test` (no async plugin).
       text. Tests: `g` types a letter in the editor and copies from the results;
       the menu label follows the focus; copy of a result with a table in both
       formats; the editor copy keeps the text exactly.
-- [x] 13. **Docs.** `docs/09-rendering.md` (a "Copy Text" section), `docs/13-
-      configuration.md` (`clipboard` and `result_format`), `docs/23-key-reference.md`
-      (checked), `docs/24-terminal-test-plan.md` (adjust to what was built),
-      `docs/17-decision-log.md` (a new MDBA entry: copy text model and clipboard
-      states), `docs/08-sql-workspace.md`, `docs/04-navigation.md`, `README.md`,
+- [x] 13. **Docs.** `docs/rendering.md` (a "Copy Text" section), `docs/configuration.md` (`clipboard` and `result_format`), `docs/key-reference.md`
+      (checked), `docs/terminal-test-plan.md` (adjust to what was built),
+      `docs/decision-log.md` (a new MDBA entry: copy text model and clipboard
+      states), `docs/sql-workspace.md`, `docs/navigation.md`, `README.md`,
       `ROADMAP.md`, `CHANGELOG.md` (`[Unreleased]`), `docs/21-project-status.md`
       (Active Spec, progress table, health snapshot).
 - [x] 14. **Check and hand over.** `make format lint typecheck test` all pass; the

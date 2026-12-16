@@ -3,7 +3,7 @@ Server detection.
 
 Identifies the MySQL server variant, version, role, and session information
 immediately after connection, in one round trip (``sql/server/detection.sql``;
-``docs/16-coding-standards.md``, SQL Round Trips). A server that cannot answer
+``docs/coding-standards.md``, SQL Round Trips). A server that cannot answer
 that select (no ``performance_schema``, no privilege) is detected with separate
 statements instead. Detection never raises: failures leave empty values.
 """

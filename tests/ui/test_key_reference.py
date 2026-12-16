@@ -1,4 +1,4 @@
-"""``docs/23-key-reference.md`` lists exactly the keys of the key table and of Textual."""
+"""``docs/key-reference.md`` lists exactly the keys of the key table and of Textual."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 from mydba_tui.ui import keymap
 
-DOC = Path(__file__).resolve().parents[2] / "docs" / "23-key-reference.md"
+DOC = Path(__file__).resolve().parents[2] / "docs" / "key-reference.md"
 MARKER = re.compile(r"<!-- (scope|textual): ([^>]+?) -->")
 
 

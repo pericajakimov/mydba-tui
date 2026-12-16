@@ -135,7 +135,7 @@ So "the clipboard" is the clipboard of the user's own machine, not the server's.
 1. Keys work in any terminal: no `Ctrl+Shift+`, `Alt+`, `Shift+F`. `G` is a
    plain letter, case-insensitive (built by `keymap.bindings`).
 2. Standard keys keep their meaning; `Ctrl+C` is not changed.
-3. The key is added to `ui/keymap.py` first, then to `docs/23-key-reference.md`.
+3. The key is added to `ui/keymap.py` first, then to `docs/key-reference.md`.
 4. Copy changes nothing on the server and sends no statement. Where the text must
    be read first, a worker reads it (no query on the UI thread).
 5. The copy text never contains secrets: no passwords, and nothing from
@@ -167,11 +167,11 @@ and have what I see on my clipboard.
   results panel focused, `G` SHALL do the same as "Copy results". `Ctrl+A`,
   `Ctrl+C` in the editor keeps working as today (Textual copies the selection,
   no message); the menu entry adds the message. The menu SHALL know which part
-  had focus when it was opened, and `docs/23-key-reference.md` SHALL list both.
+  had focus when it was opened, and `docs/key-reference.md` SHALL list both.
 - A typing field never loses a letter: a focused filter input still types `g`
   (a focused input takes letters before bindings).
 - The key SHALL be one row per scope in `ui/keymap.py`, listed in
-  `docs/23-key-reference.md`; the existing key reference test covers both.
+  `docs/key-reference.md`; the existing key reference test covers both.
 
 ### 2. A copy text is built next to every display text
 - Where a view prepares text for display, it SHALL prepare the copy text from the
@@ -223,8 +223,8 @@ and have what I see on my clipboard.
   `screen` where those allow it (design decides the wrapping), and the text
   SHALL be encoded as UTF-8.
 - **Setting `clipboard`** (agreed 2026-12-09). `settings.yaml` gets this key, and
-  `docs/13-configuration.md`, the comment `config` writes into `settings.yaml`
-  and `docs/23-key-reference.md` SHALL explain each value in these words (or
+  `docs/configuration.md`, the comment `config` writes into `settings.yaml`
+  and `docs/key-reference.md` SHALL explain each value in these words (or
   better):
 
   | Value | What it does | Use it when |
@@ -260,7 +260,7 @@ and have what I see on my clipboard.
   so in the message and name the fallback (below), not fail silently.
 - Because no program can tell for sure whether the terminal accepted the sequence,
   the message SHALL say what it did, not promise that the system clipboard
-  changed (story 6). `docs/23-key-reference.md` SHALL explain this and list what
+  changed (story 6). `docs/key-reference.md` SHALL explain this and list what
   to set up per terminal and for `tmux`.
 - **Fallbacks when the terminal cannot take OSC 52** (GNOME Terminal, macOS
   Terminal against a server, tmux without the setting): the text is in Textual's
@@ -269,7 +269,7 @@ and have what I see on my clipboard.
   and SHALL list, per terminal, what to set up or which terminal to use. Whether
   the dedicated "save to a file" action is in story 5a.
 - **Terminal checks are a release-time job.** The terminals and set-ups to try
-  are listed in `docs/24-terminal-test-plan.md`. The user runs them in the
+  are listed in `docs/terminal-test-plan.md`. The user runs them in the
   final test round before 1.0 (as far as the machines allow), and the result is
   recorded in that document and in the key reference (tested, or "from
   documentation"). The tasks of this spec only write the plan and use what is
@@ -318,7 +318,7 @@ write the copy text to a file I can fetch.
   helper as the SQL Workspace results, using the `result_format` setting.
 - The comment in `settings.yaml` for `result_format` SHALL say it applies to
   every table shown as text, not only the Workspace results (`config` writes it).
-- Aligned numbers (right-aligned numeric columns, `docs/09-rendering.md` Numeric
+- Aligned numbers (right-aligned numeric columns, `docs/rendering.md` Numeric
   Column Rule) SHALL be the same in the display and in the copy.
 - The `DataTable` grids keep their look; their copy is the selected row.
 
@@ -333,8 +333,8 @@ write the copy text to a file I can fetch.
   share a key on one screen (the keymap test).
 - `G` does not run a statement on the UI thread (`Query on UI thread` stays
   absent from `app.log`).
-- `docs/09-rendering.md` has a "Copy Text" section; `docs/23-key-reference.md`,
-  `docs/13-configuration.md` (`result_format`), `README.md`, `ROADMAP.md`,
+- `docs/rendering.md` has a "Copy Text" section; `docs/key-reference.md`,
+  `docs/configuration.md` (`result_format`), `README.md`, `ROADMAP.md`,
   `CHANGELOG.md`, `docs/21-project-status.md` and the decision log are updated
   when the spec is done.
 
@@ -356,7 +356,7 @@ later item), waiting on a loading view, Workspace context copy, Monitoring and
 profiles out, variables as `name = value`, the `clipboard` setting (four values,
 each explained), the warning for a terminal that refuses OSC 52, a green message
 for the unknown state with the way out named, a save-to-file action (story 5a),
-terminal checks left to the final test round (`docs/24-terminal-test-plan.md`).
+terminal checks left to the final test round (`docs/terminal-test-plan.md`).
 
 To decide in design (not questions for the user): the letter of the save-to-file
 key; the OSC 52 wrapping for `tmux` and `screen`; the size limit of a copy;

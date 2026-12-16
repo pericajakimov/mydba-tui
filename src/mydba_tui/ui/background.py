@@ -11,7 +11,7 @@ merge, grids) or on the UI connection (``use="ui"``: what the user just asked fo
 opening an object, expanding a node, a detail dialog, a kill). The UI thread uses
 neither: it never sends a statement (the detector in ``log_sql`` reports one).
 
-Rules (see ``docs/16-coding-standards.md``): ``fetch`` receives only the guarded
+Rules (see ``docs/coding-standards.md``): ``fetch`` receives only the guarded
 connection and must not touch widgets; ``on_done`` and ``on_fail`` run on the UI
 thread, only while the widget is still attached.
 """

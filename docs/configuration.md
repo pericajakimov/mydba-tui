@@ -95,7 +95,7 @@ else happens.
 A server has no clipboard of its own (no display), so local tools are not tried
 there. An unknown value is logged as a warning and treated as `auto`. The terminals
 that accept OSC 52, `tmux`, and the other limits are in
-[`23-key-reference.md`](23-key-reference.md), Copying.
+[`key-reference.md`](key-reference.md), Copying.
 
 ---
 
@@ -234,7 +234,7 @@ are stored in `profiles.yaml` under the `profile_groups` key, not in
 `settings.yaml`. Each profile has a `group` field with the group name. They are
 managed with **g** in the Connection Profiles screen. The format, the colour
 rules, and the defaults (DEV, QA, STAGE, PROD) are in
-`docs/05-connection-manager.md` (Profile Groups).
+`docs/connection-manager.md` (Profile Groups).
 
 ---
 

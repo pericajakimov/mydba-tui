@@ -110,7 +110,7 @@ def _build_highlight_map(self) -> None:
 - **Follow-up, not in this spec:** after this change nothing uses the
   `tree-sitter` SQL grammar for highlighting. Whether the extra
   (`textual[syntax]`) can be dropped is a question for `full-code-review` and
-  `docs/22-credits-and-libraries.md`.
+  `docs/credits-and-libraries.md`.
 
 ## 3. Formatter
 
@@ -234,7 +234,7 @@ as an observation; fixing it is a separate decision.
 | `src/mydba_tui/ui/screens/workspace.py` | `action_format_sql` calls `format_sql_text` |
 | `src/mydba_tui/logging/sql_log.py` | keep comments, end marker |
 | tests | `tests/ui/test_sql_tokens.py`, highlight tests, editor test, `tests/workspace/test_formatting.py`, `tests/logging/test_sql_log.py` |
-| docs | `docs/08-sql-workspace.md` (highlighting, formatting, partitions), `docs/09-rendering.md`, the SQL log description, `docs/21-project-status.md`, `CHANGELOG.md`, `ROADMAP.md`; a decision-log entry (one highlighter for every SQL view) |
+| docs | `docs/sql-workspace.md` (highlighting, formatting, partitions), `docs/rendering.md`, the SQL log description, `docs/21-project-status.md`, `CHANGELOG.md`, `ROADMAP.md`; a decision-log entry (one highlighter for every SQL view) |
 
 ## Testing
 

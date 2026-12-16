@@ -658,7 +658,7 @@ Because reconnect targets the **same endpoint** (same host, port, and user),
 the SQL Workspace session is preserved: the editor contents and the session
 log are kept. Switching to a **different** profile endpoint instead rotates the
 session log and clears the editor and results (see
-[SQL Workspace — Session Lifetime](08-sql-workspace.md)).
+[SQL Workspace — Session Lifetime](sql-workspace.md)).
 
 If there is no active profile, Reconnect opens the connection profiles screen.
 

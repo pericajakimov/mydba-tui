@@ -70,7 +70,7 @@ Rules while building (project notes):
       current screen and the part that has focus; opens the help browser"). Add
       `bracketleft` and `bracketright` names to the key name table. A stub
       "Help browser" section with `<!-- scope: help -->` in
-      `docs/23-key-reference.md`. Tests: the existing keymap and key reference tests
+      `docs/key-reference.md`. Tests: the existing keymap and key reference tests
       pass; no clash in the `help` group; letters in both cases.
 - [x] 6. **The page widget.** `ui/widgets/help_page.py`: `HelpPage` with
       `async show(topic, words=())` (expand, `always_line`, `Markdown.update`, then
@@ -170,15 +170,15 @@ topics for the user to read.
 
 ## Docs and handover
 
-- [x] 18. **Docs.** `docs/25-help-content-guide.md` (new: file shape, front matter,
+- [x] 18. **Docs.** `docs/help-content-guide.md` (new: file shape, front matter,
       placeholders, topic ids, callout words, style rules, an example page, the
       checklist "when I change a screen, I check its help", how to add help for a new
-      screen), `docs/23-key-reference.md` (the `F1` row, the "Help browser"
-      section), `docs/04-navigation.md`, `docs/18-developer-guide.md` and
-      `CONTRIBUTING.md` (link to the guide), `docs/16-coding-standards.md` (a new
-      or changed screen includes its help topic), `docs/14-packaging.md` (help files
-      as package data), `docs/02-architecture.md` (the `helpsys` package and the
-      browser), `docs/17-decision-log.md` (MDBA-0035: help module), `README.md`,
+      screen), `docs/key-reference.md` (the `F1` row, the "Help browser"
+      section), `docs/navigation.md`, `docs/developer-guide.md` and
+      `CONTRIBUTING.md` (link to the guide), `docs/coding-standards.md` (a new
+      or changed screen includes its help topic), `docs/packaging.md` (help files
+      as package data), `docs/architecture.md` (the `helpsys` package and the
+      browser), `docs/decision-log.md` (MDBA-0035: help module), `README.md`,
       `ROADMAP.md`, `CHANGELOG.md` (`[Unreleased]`), `docs/21-project-status.md`
       (Active Spec, progress table, health snapshot).
 - [x] 19. **Check and hand over.** `make format lint typecheck test` all pass; the

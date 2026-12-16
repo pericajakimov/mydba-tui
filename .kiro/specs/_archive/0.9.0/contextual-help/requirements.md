@@ -133,7 +133,7 @@ statements live in `.sql` files.
 4. Help for a feature is part of that feature: a new screen or tab is not done
    until it has its help file (the completeness test enforces this).
 5. Keys work in any terminal; `F1` and `Esc` keep their meaning
-   (`docs/23-key-reference.md`).
+   (`docs/key-reference.md`).
 6. DBA notes are factual and checked against the supported servers (MySQL 8.0,
    8.4, 9.7 and later, with Percona and Aurora variants; MySQL 5.7 and MariaDB
    best-effort, MDBA-0024). A note that holds only for some versions or vendors
@@ -231,7 +231,7 @@ As a DBA, I want to browse all the help like a documentation site.
 - A changed file SHALL show after restarting `mydba` (no build step).
 - A short authoring guide SHALL describe the file shape, the metadata, the
   placeholders, the topic ids and how to add help for a new screen
-  (`docs/25-help-content-guide.md`, linked from `docs/18-developer-guide.md` and
+  (`docs/help-content-guide.md`, linked from `docs/developer-guide.md` and
   `CONTRIBUTING.md`).
 
 ### 5. Two kinds of content, in three sections (amended 2026-12-14: `## What it is` added first)
@@ -274,7 +274,7 @@ As a DBA, I want to browse all the help like a documentation site.
 ### 6. Keys come from the keymap
 - A file SHALL place the keys of the current view with a `{keys}` placeholder
   (alone on a line), replaced when the page opens by a table of keys built from
-  `ui/keymap.py` (the same source as the footer and `docs/23-key-reference.md`).
+  `ui/keymap.py` (the same source as the footer and `docs/key-reference.md`).
   Design decides which scopes belong to a topic. Another placeholder SHALL
   produce the complete key list of the app for the general "Keys" topic.
 - Keys that are always available (`F1`, `F10`, `Esc`, `Ctrl+N`, the module keys)
@@ -283,7 +283,7 @@ As a DBA, I want to browse all the help like a documentation site.
   (a test finds hand-written key names that the keymap does not have).
 - When a key changes in `ui/keymap.py`, the help shows the new key with no edit.
 - The browser's own keys (next, previous, back, forward, home, search, toggle the
-  listing, close) are added to `ui/keymap.py` and `docs/23-key-reference.md` and
+  listing, close) are added to `ui/keymap.py` and `docs/key-reference.md` and
   shown in the footer of the help screen.
 
 ### 7. Search
@@ -353,10 +353,10 @@ is done when every declared topic has a file.
 ### 10a. Keeping help aligned afterwards
 - `.kiro/steering/help-content.md` SHALL carry the rules (alignment, style, look)
   for every later session. It is written with this spec.
-- `docs/25-help-content-guide.md` SHALL carry the same rules for human authors,
+- `docs/help-content-guide.md` SHALL carry the same rules for human authors,
   with the callout words, an example page, and a checklist "when I change a
   screen, I check its help".
-- `docs/16-coding-standards.md` and `CONTRIBUTING.md` SHALL say that a new or
+- `docs/coding-standards.md` and `CONTRIBUTING.md` SHALL say that a new or
   changed screen includes its help topic.
 - The completeness test (story 9) fails a view that declares no topic, which
   makes a new window impossible to finish without help.
@@ -367,8 +367,8 @@ is done when every declared topic has a file.
 - Opening help and searching send no statement and do not run on the UI thread
   in a way the stall watchdog notices (`Query on UI thread` stays absent from
   `app.log`).
-- `docs/23-key-reference.md` (the `F1` row and the browser keys),
-  `docs/04-navigation.md`, `docs/18-developer-guide.md`, `docs/14-packaging.md`
+- `docs/key-reference.md` (the `F1` row and the browser keys),
+  `docs/navigation.md`, `docs/developer-guide.md`, `docs/packaging.md`
   (help files as package data), `docs/21-project-status.md`, `README.md`,
   `ROADMAP.md`, `CHANGELOG.md` and the decision log are updated when the spec is
   done.

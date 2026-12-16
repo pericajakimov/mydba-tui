@@ -2,7 +2,7 @@
 Copy text: what a view puts on the clipboard.
 
 A view that shows information builds its copy text next to its display text, from
-the same data (``docs/09-rendering.md``, Copy Text). Two kinds of text:
+the same data (``docs/rendering.md``, Copy Text). Two kinds of text:
 
 * **SQL-focused** views (a session, a lock wait, a DDL): the statements come
   first, closed with ``;``; every other line of text (details, headings) is a

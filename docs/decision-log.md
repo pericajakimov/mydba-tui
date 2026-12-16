@@ -495,7 +495,7 @@ Over an SSH tunnel to Aurora (about 330 ms per statement) every statement on the
 
 ## Decision
 
-Get the data a screen needs in as few round trips as possible, preferably one. Reads that belong together are combined into one statement (`UNION ALL` of `(kind, name, value)` rows, `SHOW ... WHERE name IN (...)`, subqueries, `GROUP_CONCAT`), with a fallback to separate statements when the server cannot answer the combined one, remembered per connection. Probes that are expected to fail are not used: the statement form is chosen from the server version. Session setup is one statement. The client tracks what it already knows (current database) instead of asking. The multi-statement mode of the connector is not used, because it is a connection-wide flag and the Monitoring connection also runs every Administration load. The number of statements of each load is written to `app.log` (`statements=N`). See `.kiro/specs/_archive/0.9.0/remote-connection-speed/` and `docs/16-coding-standards.md` (SQL Round Trips).
+Get the data a screen needs in as few round trips as possible, preferably one. Reads that belong together are combined into one statement (`UNION ALL` of `(kind, name, value)` rows, `SHOW ... WHERE name IN (...)`, subqueries, `GROUP_CONCAT`), with a fallback to separate statements when the server cannot answer the combined one, remembered per connection. Probes that are expected to fail are not used: the statement form is chosen from the server version. Session setup is one statement. The client tracks what it already knows (current database) instead of asking. The multi-statement mode of the connector is not used, because it is a connection-wide flag and the Monitoring connection also runs every Administration load. The number of statements of each load is written to `app.log` (`statements=N`). See `.kiro/specs/_archive/0.9.0/remote-connection-speed/` and `docs/coding-standards.md` (SQL Round Trips).
 
 ## Rationale
 
@@ -537,7 +537,7 @@ A DBA scans SQL quickly only if it looks the same everywhere, and code copied fr
 
 ## Decision
 
-One keymap for the whole app, declared in one table (`ui/keymap.py`) that builds every screen's bindings; the footer is built from the same bindings, and one reference (`docs/23-key-reference.md`) lists every key, ours and Textual's. A test fails when the table, the reference or the installed Textual disagree.
+One keymap for the whole app, declared in one table (`ui/keymap.py`) that builds every screen's bindings; the footer is built from the same bindings, and one reference (`docs/key-reference.md`) lists every key, ours and Textual's. A test fails when the table, the reference or the installed Textual disagree.
 
 Rules: (1) a key with a standard meaning (`Ctrl+Z`, `Ctrl+C`, `Tab`, arrows, `Enter`, `Esc`) is never taken for something else; (2) keys must work in any terminal, so no `Ctrl+Shift+`, `Alt+`, `Shift+F` keys and no `Ctrl+Tab`; (3) letter keys work in both cases; (4) the same letter goes to the same module from every module (`B A M W C`, `S` kept for Settings); (5) the SQL Workspace uses plain function keys (`F1` help, `F2` more actions, `F3` format, `F4` focus, `F5` run, `F6` explain menu, `F7` editor full screen, `F8` results full screen, `F9` cancel, `F10` exit) and menus for the rarer actions; (6) `K` kills a connection or blocker, `Q` kills a query.
 
@@ -561,7 +561,7 @@ The tool lives on tooling servers reached over AWS SSM, where no local clipboard
 
 ## Decision
 
-The in-app help is a set of Markdown files in the package (`src/mydba_tui/help/<area>/<topic>.md`), one per topic, with YAML front matter and three sections: What it is, Using this view, DBA notes. No help text is written in Python. A view declares its topic with `@help_topic`; `F1` opens a help browser (a big modal, our own, on Textual's `Markdown` widget, not `MarkdownViewer`) at the topic for the focused part of the screen, with a home page, next and previous, history, and a pure-Python in-memory search. Keys in a page come from the key map through a `{keys}` placeholder. Tests make help part of every screen: a declared topic without a file, an invalid or unused file, a tab without a topic, and a key name that is not in the key map all fail. See `.kiro/specs/_archive/0.9.0/contextual-help/` and `docs/25-help-content-guide.md`.
+The in-app help is a set of Markdown files in the package (`src/mydba_tui/help/<area>/<topic>.md`), one per topic, with YAML front matter and three sections: What it is, Using this view, DBA notes. No help text is written in Python. A view declares its topic with `@help_topic`; `F1` opens a help browser (a big modal, our own, on Textual's `Markdown` widget, not `MarkdownViewer`) at the topic for the focused part of the screen, with a home page, next and previous, history, and a pure-Python in-memory search. Keys in a page come from the key map through a `{keys}` placeholder. Tests make help part of every screen: a declared topic without a file, an invalid or unused file, a tab without a topic, and a key name that is not in the key map all fail. See `.kiro/specs/_archive/0.9.0/contextual-help/` and `docs/help-content-guide.md`.
 
 ## Rationale
 

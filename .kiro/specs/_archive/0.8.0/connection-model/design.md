@@ -148,7 +148,7 @@ class PasswordVault:
 - `reveal()` returns a `str` only for the moment of connecting. The caller
   passes it straight to `connect()` and does not keep it. CPython strings
   cannot be wiped, so a short-lived copy may remain in freed memory; that is
-  stated in `docs/12-security.md`.
+  stated in `docs/security.md`.
 - The vault stores what the user typed at the prompt, or `profile.password` for
   profiles with a stored password (decoded from the profile file by the
   existing code), so one reconnect path serves both. Option-file and
@@ -440,7 +440,7 @@ is not used for cancel at all. Cancel is `F9`.
 - `_running` is set in `_run_in_worker` and `_direct_export` before the worker
   starts and cleared by the worker in a `finally`, both via `call_from_thread`.
 
-`docs/08-sql-workspace.md` currently says `Ctrl+C` interrupts a query; that was never
+`docs/sql-workspace.md` currently says `Ctrl+C` interrupts a query; that was never
 implemented in code (the editor copies). The doc fix is part of this spec.
 
 ### Leaving the Workspace mid-run (story 2)
@@ -507,7 +507,7 @@ widgets.
 Today each sub-view calls `fetch_snapshot()` separately, so one tick costs five
 snapshot queries (one per sub-tab). The sampler takes **one** snapshot per tick
 and feeds every sub-view's history from it. That is a load reduction, and it
-matches `docs/10-monitoring.md` ("one cheap status snapshot per tick"). The
+matches `docs/monitoring.md` ("one cheap status snapshot per tick"). The
 Replication sub-view adds `fetch_replication()` and LocksView's extra metrics
 (one extra query) stay as extra reads, on the same Monitoring connection and in
 the same tick.
@@ -782,7 +782,7 @@ single-connection mode.
 ## Risks
 
 - **Three connections count against `max_user_connections`.** Handled by
-  single-connection mode; documented in `docs/05-connection-manager.md` so
+  single-connection mode; documented in `docs/connection-manager.md` so
   DBAs can raise limits for service accounts.
 - **Threads on the Monitoring connection and the C driver.** The sampler
   thread and the Administration data-load workers use the Monitoring
@@ -826,7 +826,7 @@ single-connection mode.
    Python driver; `HAVE_CEXT` is true in this environment.
 4. `F9` reaches the app in the user's terminal and is not taken by the
    terminal or macOS (log the key event once; the result goes into
-   `docs/04-navigation.md`). If a macOS function-key setting blocks it, the
+   `docs/navigation.md`). If a macOS function-key setting blocks it, the
    docs say to use `fn+F9`, like `F5` to `F8`.
 
 ## Spike results and implementation notes (2026-12-06)
@@ -878,11 +878,11 @@ and user docs, README, ROADMAP, project status). `CHANGELOG.md` is updated at
 close-out, when the behavior ships. The last task re-checks every doc against
 the built behavior. As listed in the requirements (story 12): ADR-0008 (draft
 below), the "Superseded
-in part by ADR-0008" line on ADR-0002, `docs/02-architecture.md`,
-`04-navigation.md` (Multiple Sessions, Reconnect, the cancel key; remove the
-`Ctrl+C` interrupt claim), `05-connection-manager.md`, `07-administration.md`,
-`08-sql-workspace.md` (the old "Ctrl+C interrupts" section replaced),
-`10-monitoring.md`, `12-security.md`, `17-decision-log.md`, `README.md`,
+in part by ADR-0008" line on ADR-0002, `docs/architecture.md`,
+`navigation.md` (Multiple Sessions, Reconnect, the cancel key; remove the
+`Ctrl+C` interrupt claim), `connection-manager.md`, `administration.md`,
+`sql-workspace.md` (the old "Ctrl+C interrupts" section replaced),
+`monitoring.md`, `security.md`, `decision-log.md`, `README.md`,
 `ROADMAP.md`, `CHANGELOG.md`, and `docs/21-project-status.md`.
 
 ## Decisions

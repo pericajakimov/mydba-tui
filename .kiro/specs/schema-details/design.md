@@ -490,19 +490,19 @@ while the cache is loading waits for it (`CopyMixin` already waits for the liste
   index loss, fragmentation and `OPTIMIZE TABLE` or `ALTER TABLE ... ENGINE=InnoDB` costs,
   auto increment exhaustion (inserts fail with a duplicate key at the limit, how to move to
   `BIGINT`), and why grants are shown with patterns. Callout words as in
-  `docs/25-help-content-guide.md`.
+  `docs/help-content-guide.md`.
 - The schema page is not a tab, so `MainWorkspaceScreen` declares `browser/schema` in a new
   small view class `_SchemaPage(Static)` that is mounted for a schema and declared with
   `@help_topic("browser/schema", fallback="browser/panel")`; `F1` on the page gives the topic,
   as for the object tabs. The coverage test sees the declaration.
 - `help/browser/panel.md`: the tree level table gets "select a schema to see its details" and
   the `R` bullet says it also reads the schema details again.
-- `docs/06-object-browser.md`: a new section "Schema View" (what it shows, the cache and its
+- `docs/object-browser.md`: a new section "Schema View" (what it shows, the cache and its
   life cycle, the statements). The Navigation text "Selecting an object opens its metadata view"
   includes the schema.
 - At the end: `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `docs/21-project-status.md`, and a
-  decision-log entry for the cache decision (MDBA, next number in `docs/17-decision-log.md`).
-  `docs/23-key-reference.md` does not change (no new key).
+  decision-log entry for the cache decision (MDBA, next number in `docs/decision-log.md`).
+  `docs/key-reference.md` does not change (no new key).
 
 ## 9. Cost, timing and risks
 
@@ -557,7 +557,7 @@ statement count and the duration from `app.log`.
 3. Grants helper shared with the table tab; pattern matching with tests.
 4. Page builder and copy text with tests (including `_format_bytes` move).
 5. Screen life cycle: state, start at connect, `R`, done and fail, selection, copy waiting.
-6. Help topic, `panel` update, docs 06, decision log.
+6. Help topic, `panel` update, `docs/object-browser.md`, decision log.
 7. Verification: `make format lint typecheck test`, a local run, a measurement on a bigger
    data set (and Aurora over SSH if the user runs it), the user tries the app.
 8. Docs aligned (README, ROADMAP, CHANGELOG, status, spec marked done) and one commit message.

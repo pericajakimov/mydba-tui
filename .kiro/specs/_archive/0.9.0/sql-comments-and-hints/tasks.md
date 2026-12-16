@@ -30,10 +30,10 @@ Requirements and design approved 2026-12-08. **Done 2026-12-08** (confirmed by t
 - [x] 7. User tries it in the real app (editor, DDL of a partitioned table,
       hint, `Ctrl+Shift+F`, `sql.log`) and confirms or asks for changes
       (colours are constants in `utils/sql_tokens.py`).
-- [x] 8. Align docs: `docs/08-sql-workspace.md` (highlighting, formatting,
-      partitions, SQL log), `docs/09-rendering.md`, `docs/02-architecture.md`,
-      `docs/13-configuration.md`, `docs/16-coding-standards.md` (SQL log text),
-      `docs/22-credits-and-libraries.md` (tree-sitter no longer used for
+- [x] 8. Align docs: `docs/sql-workspace.md` (highlighting, formatting,
+      partitions, SQL log), `docs/rendering.md`, `docs/architecture.md`,
+      `docs/configuration.md`, `docs/coding-standards.md` (SQL log text),
+      `docs/credits-and-libraries.md` (tree-sitter no longer used for
       highlighting), a decision-log entry (one highlighter for every SQL view),
       `CHANGELOG.md`, `ROADMAP.md`, `docs/21-project-status.md`; mark this spec
       done.

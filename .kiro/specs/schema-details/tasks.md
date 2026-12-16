@@ -64,9 +64,9 @@ unrelated `.md` changes.
       update `help/browser/panel.md` (tree level table, `R`), `related` links from
       `browser/table-general` and `browser/table-grants`. The help coverage and content tests
       pass; read the text against the code once more (rule of `help-content.md`).
-- [x] 9. **Docs.** `docs/06-object-browser.md`: "Schema View" section, the cache life cycle,
-      the statements and the pattern-grants note; Navigation text. `docs/16-coding-standards.md`
-      only if a rule is added. `docs/17-decision-log.md`: a new MDBA entry for the details cache
+- [x] 9. **Docs.** `docs/object-browser.md`: "Schema View" section, the cache life cycle,
+      the statements and the pattern-grants note; Navigation text. `docs/coding-standards.md`
+      only if a rule is added. `docs/decision-log.md`: a new MDBA entry for the details cache
       (read once for all schemas after connect, refreshed with `R`).
 - [x] 10. **Check against the local server (read only).** A script run (not part of the
       tests) or `mysql` client runs the five statements again on the final files; record the
@@ -92,7 +92,7 @@ unrelated `.md` changes.
 
 - [x] 14. **Docs aligned.** `README.md` (feature list), `ROADMAP.md` (item marked done),
       `CHANGELOG.md` (`[Unreleased]`), `docs/21-project-status.md` (Active Spec, Completed Specs,
-      item 9 done, backlog counts, health snapshot), `docs/06-object-browser.md`; spec status
+      item 9 done, backlog counts, health snapshot), `docs/object-browser.md`; spec status
       lines marked done; help topics checked.
 - [x] 15. **One commit message** for code, tests, help and docs, in the format of
       `.kiro/steering/workflow.md`. The agent does not commit.

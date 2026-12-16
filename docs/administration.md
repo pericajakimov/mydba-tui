@@ -667,7 +667,7 @@ is shown, since counters change over time.
 # Errors and Availability
 
 Every tab shows failures the same way: the server's error and errno, unchanged,
-with an optional short hint on the next line (see `docs/12-security.md`, Error
+with an optional short hint on the next line (see `docs/security.md`, Error
 Reporting).
 
 - **Unavailable or access denied** (missing sys schema, missing privilege such

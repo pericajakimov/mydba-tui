@@ -1,7 +1,7 @@
 # Help Content
 
 The in-app help lives in `src/mydba_tui/help/<area>/<topic>.md` (spec
-`.kiro/specs/_archive/0.9.0/contextual-help/`, authoring guide `docs/25-help-content-guide.md`). These rules apply to every change and every help file.
+`.kiro/specs/_archive/0.9.0/contextual-help/`, authoring guide `docs/help-content-guide.md`). These rules apply to every change and every help file.
 
 ## Keep help aligned with the app
 

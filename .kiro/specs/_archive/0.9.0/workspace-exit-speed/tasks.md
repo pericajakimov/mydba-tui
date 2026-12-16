@@ -129,13 +129,13 @@ Rules for every task (project memory and `design.md`):
   - Record the numbers (before and after) under "Findings" below.
 
 - [x] 9. Documentation close-out
-  - `docs/06-object-browser.md` (no reset on return, `R` meaning, the graph
-    states), `docs/07-administration.md` (a tab loads when first shown),
-    `docs/02-architecture.md` (server detection and the Object Browser background
+  - `docs/object-browser.md` (no reset on return, `R` meaning, the graph
+    states), `docs/administration.md` (a tab loads when first shown),
+    `docs/architecture.md` (server detection and the Object Browser background
     reads; the Monitoring connection also builds the graph), `README.md` and
     `ROADMAP.md` if text changed, `CHANGELOG.md` (`[Unreleased]` > Changed and
     Fixed), `docs/21-project-status.md` (spec to Completed, Active Spec to
-    `ui-thread-free`), and an ADR-style note in `docs/17-decision-log.md` only if
+    `ui-thread-free`), and an ADR-style note in `docs/decision-log.md` only if
     the Monitoring-connection decision needs one (MDBA-0029 is reserved for
     `ui-thread-free`).
   - Mark this file `Status: Done, <date>`.

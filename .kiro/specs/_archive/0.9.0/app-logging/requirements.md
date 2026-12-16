@@ -37,7 +37,7 @@ find the cause of a problem without a debugger. It is the first item of version
 ## Principles
 
 - **`app.log` never contains SQL or data.** SQL stays in `sql.log`
-  (`docs/12-security.md`). No row values, no passwords, no connection keyword
+  (`docs/security.md`). No row values, no passwords, no connection keyword
   arguments. Object names (schema, table) are allowed because they are
   metadata, but never statement text.
 - **Logging never changes behavior.** It adds no queries, no connections, and
@@ -46,7 +46,7 @@ find the cause of a problem without a debugger. It is the first item of version
 - **Respect the shared-connection rules.** Logging code never touches a MySQL
   connection or a widget from a worker thread.
 - **One way to log.** Use the standard `logging` module through the existing
-  `mydba.logging` helpers (`docs/16-coding-standards.md`), not `print`.
+  `mydba.logging` helpers (`docs/coding-standards.md`), not `print`.
 - **Cheap when off.** `DEBUG` lines must cost almost nothing at `INFO`.
 
 ## User Stories and Acceptance Criteria
@@ -144,7 +144,7 @@ need it.
 - The `mydba` command SHALL accept `--log-level LEVEL` (DEBUG, INFO, WARNING,
   ERROR) to override `log_level` for one run without editing `settings.yaml`.
   The override is not saved.
-- `docs/13-configuration.md` and the `settings.yaml` comments SHALL describe
+- `docs/configuration.md` and the `settings.yaml` comments SHALL describe
   what each level records.
 
 ### 7. Safety
@@ -158,8 +158,8 @@ need it.
 
 ### 8. Documentation and tests
 
-- `docs/12-security.md` (Application Logging), `docs/13-configuration.md`
-  (Logging Configuration), `docs/16-coding-standards.md` (Logging),
+- `docs/security.md` (Application Logging), `docs/configuration.md`
+  (Logging Configuration), `docs/coding-standards.md` (Logging),
   `CHANGELOG.md`, and `docs/21-project-status.md` SHALL describe the behavior.
 - The logging helpers, rotation, redaction, thread name, the stall detector, and
   the load and screen timing helpers SHALL have tests in the existing style.

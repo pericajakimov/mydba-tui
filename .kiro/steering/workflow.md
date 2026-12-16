@@ -73,7 +73,7 @@ Object Browser
 Connect
 - Server detection runs on the connect worker (open_and_detect) ...
 
-Docs: docs/06, docs/07, docs/02, README, ROADMAP, CHANGELOG;
+Docs: docs/object-browser.md, docs/administration.md, docs/architecture.md, README, ROADMAP, CHANGELOG;
 spec workspace-exit-speed marked done.
 750 tests; make format lint typecheck test pass.
 ```

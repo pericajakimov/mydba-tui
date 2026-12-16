@@ -419,7 +419,7 @@ connection changes:
 
 # Keybindings
 
-Every key is listed in [`23-key-reference.md`](23-key-reference.md). The
+Every key is listed in [`key-reference.md`](key-reference.md). The
 SQL Workspace uses plain function keys; they work whichever panel has focus.
 
 | Key | Action |

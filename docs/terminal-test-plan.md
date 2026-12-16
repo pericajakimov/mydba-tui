@@ -3,7 +3,7 @@
 > Draft 2026-12-09, written with the spec `copy-text`. The user runs this plan in
 > the **final test round before 1.0** (`release-1-0-readiness`), on as many of
 > the set-ups as the available machines allow. Fill the result tables in this
-> document and copy the clipboard column into `docs/23-key-reference.md` (mark
+> document and copy the clipboard column into `docs/key-reference.md` (mark
 > each terminal *tested* or *from documentation*).
 
 **Reminder:** `mydba` must be tried under the terminals below, for **every
@@ -43,7 +43,7 @@ Write one of: **ok**, **partly** (say what), **fails** (say what), **not tried**
 - Resizing the window redraws without damage; a very narrow window (80 columns)
   still shows the footer on two lines.
 
-## B. Keys (see `docs/23-key-reference.md`)
+## B. Keys (see `docs/key-reference.md`)
 - Every function key `F1` to `F10` arrives (on a Mac laptop with and without `fn`).
 - `Ctrl+N`, `Ctrl+S`, `Ctrl+O`, `Ctrl+A`, `Ctrl+Z`, `Ctrl+Y`, `Ctrl+C`, `Ctrl+V`,
   `Ctrl+P`, `Esc`, `Tab`, `Shift+Tab`, arrow keys, `Home`, `End`, `PgUp`, `PgDn`.

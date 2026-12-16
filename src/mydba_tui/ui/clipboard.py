@@ -14,7 +14,7 @@ OSC 52 write, so the result is a *state*, not a promise:
   refuse, ``tmux`` cannot pass it on, the text is too large, or the mode keeps it
   inside ``mydba``).
 
-``docs/23-key-reference.md`` explains the modes. The pieces that depend on the
+``docs/key-reference.md`` explains the modes. The pieces that depend on the
 machine (environment, ``which``, the process runners) are passed in through
 ``ClipboardEnv`` so the decisions are tested without a terminal.
 

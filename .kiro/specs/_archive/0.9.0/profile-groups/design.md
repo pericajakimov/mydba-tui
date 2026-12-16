@@ -134,7 +134,7 @@ colour names such as `red`, hex such as `#5cacee`, `rgb(...)`). Checked on
 string raise `ColorParseError`; Rich-only names such as `bright_red` do not
 parse. The requirement text says "Rich or Textual colour name"; the design
 narrows it to what Textual accepts, because Textual draws the list and the
-status bar. `docs/13-configuration.md` states this. An invalid colour shows as
+status bar. `docs/configuration.md` states this. An invalid colour shows as
 white.
 
 One helper in `ui/screens/profiles.py` (used by the list and the status line):
@@ -225,14 +225,14 @@ request. Not code, not part of the commit.
 
 ## 4. Docs
 
-- `docs/05-connection-manager.md`: Environment section becomes Profile Groups
+- `docs/connection-manager.md`: Environment section becomes Profile Groups
   (the `profile_groups` setting, colours, order, unknown-group rule, the
   restart note); Profile List and form sections updated.
-- `docs/04-navigation.md`, `README.md`, `ROADMAP.md`: wording.
-- `docs/13-configuration.md`: Environment Awareness becomes Profile Groups, and
+- `docs/navigation.md`, `README.md`, `ROADMAP.md`: wording.
+- `docs/configuration.md`: Environment Awareness becomes Profile Groups, and
   the `profile_groups` key is added to the settings reference, with the
   accepted colour forms (section 2.4).
-- `docs/17-decision-log.md`: MDBA-0031 (user-defined groups replace fixed
+- `docs/decision-log.md`: MDBA-0031 (user-defined groups replace fixed
   environments, and why; groups read once at start).
 - `CHANGELOG.md` `[Unreleased]`: Changed (groups replace environments, field
   renamed to `group`), Fixed (profiles with an unknown group are shown and can

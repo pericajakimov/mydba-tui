@@ -18,7 +18,7 @@ built in this order (the order of the tasks):
 4. `ui/copying.py`: `CopyDoc` and the `CopyMixin` that gives a screen, view or
    modal the actions `G` and `F`, the wait for a loading view, and the message.
 5. The views: each one answers `copy_doc()` from the data it already holds.
-6. Keys, footer, F2 menu, `docs/23-key-reference.md`, the other docs.
+6. Keys, footer, F2 menu, `docs/key-reference.md`, the other docs.
 
 ## Findings that shape the design
 
@@ -50,7 +50,7 @@ Checked in the code on 2026-12-09 (Textual 8.2.8) unless noted.
 - **Tables in modals are Rich `Table`s** (`_grid_content`, `_history_content`) and
   do not follow `result_format`. Only the Workspace results use it
   (`_build_table_text`, `_build_table_plain`, private to `workspace.py`).
-  `docs/13-configuration.md` does not mention `result_format` at all; the comment
+  `docs/configuration.md` does not mention `result_format` at all; the comment
   that `save_settings` writes calls it "Table format for SQL Workspace query
   results".
 - **Clipboard writing.** `App.copy_to_clipboard(text)` stores the text in
@@ -292,7 +292,7 @@ no local tool is involved).
 4. **Size limit.** The OSC 52 payload is capped at **74,000 bytes of UTF-8 text**
    (about 99,000 base64 characters), below the 100,000 character limit that
    xterm documents and several terminals copy. The real limits of the other
-   terminals are in the terminal test plan (`docs/24-terminal-test-plan.md`,
+   terminals are in the terminal test plan (`docs/terminal-test-plan.md`,
    item D7). Over the limit the text still goes to Textual's clipboard and the
    local tool; no escape sequence is sent.
 5. **`tmux`.** When `TMUX` is set, `tmux show-options -sv set-clipboard` and `tmux
@@ -346,7 +346,7 @@ writes, because a hand-edited key that is not a field is lost on the next save).
 `load_settings` accepts `auto`, `osc52`, `local`, `off` (either case); another
 value is logged as a warning in `app.log` and used as `auto`. The comment written
 into `settings.yaml` is the table of story 5 (what each value does and when to
-use it), repeated in `docs/13-configuration.md` and `docs/23-key-reference.md`.
+use it), repeated in `docs/configuration.md` and `docs/key-reference.md`.
 The comment for `result_format` is changed to say it applies to every table
 shown as text (and the stale "Ctrl+Shift+F" in the `format_rules` comment is
 fixed to `F3` on the way).
@@ -389,7 +389,7 @@ New rows in `ui/keymap.py` (scope `copy`, not priority, shown):
   B A M C plus Y F.
 - **Modals** have no footer, so each shows a last line built from the keymap
   (`G Copy   F Save copy   Esc Close`) through one helper (`ui/widgets/copy_hint.py`).
-- `docs/23-key-reference.md`: a new section "Copying" with `<!-- scope: copy -->`,
+- `docs/key-reference.md`: a new section "Copying" with `<!-- scope: copy -->`,
   the F2 entries in the Workspace tables, the `clipboard` setting and the terminal
   notes. `PROTECTED_KEYS` is unchanged; the keymap tests (no clashes per screen,
   letters in both cases, the document lists exactly the bound keys) cover the new
@@ -446,7 +446,7 @@ UI (`run_test`, no async plugin; see the project notes):
   Top Queries row.
 - Keymap and key reference tests (existing) pass with the new rows and section.
 
-Manual (the final test round, `docs/24-terminal-test-plan.md`): every terminal
+Manual (the final test round, `docs/terminal-test-plan.md`): every terminal
 and set-up, section D.
 
 ## 10. Risks and open decisions for the review
@@ -484,8 +484,8 @@ and set-up, section D.
    Status, plain grids, breakdown modals (tables through `result_format`).
 6. Object Browser tabs.
 7. SQL Workspace: results, editor, F2 menu.
-8. Docs: `docs/09-rendering.md` (Copy Text), `docs/13-configuration.md`,
-   `docs/23-key-reference.md` (terminal notes), `docs/24-terminal-test-plan.md`,
+8. Docs: `docs/rendering.md` (Copy Text), `docs/configuration.md`,
+   `docs/key-reference.md` (terminal notes), `docs/terminal-test-plan.md`,
    `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `docs/21-project-status.md`, the
    decision log (new MDBA entry).
 9. `make format lint typecheck test`; the user tries it in the real app.

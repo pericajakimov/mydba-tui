@@ -25,7 +25,7 @@ by the deadlock parser and the HLL fallback.
 
 ## Architecture Fit
 
-Follows `docs/02-architecture.md` layering and the existing Administration
+Follows `docs/architecture.md` layering and the existing Administration
 modules:
 
 - **Service** `src/mydba_tui/services/innodb_status.py`: queries, parsing,
@@ -411,7 +411,7 @@ Percona and Aurora; check the SQL log shows all tagged statements.
 
 ## Documentation Updates (at close-out, per workflow rule)
 
-`docs/07-administration.md` (expand the InnoDB Status section to describe the
+`docs/administration.md` (expand the InnoDB Status section to describe the
 tab, keys, thresholds, sources, degradation), `README.md`, `ROADMAP.md`,
 `CHANGELOG.md` (Unreleased), `docs/21-project-status.md` (Administration done,
 spec moved to Completed). No ADR needed: no architecture-level decision.
@@ -424,7 +424,7 @@ spec moved to Completed). No ADR needed: no architecture-level decision.
 | HLL: `innodb_metrics` first, status text as fallback (Q2: yes) | Cheap and already used by Monitoring; fallback covers disabled counters. |
 | Thresholds are fixed constants: HLL 100,000 / 1,000,000, oldest transaction 60 s / 600 s | HLL warn raised to 100,000 in your review edit. Configurability is deferred to `themes-and-config-polish`. Requirement Q3 has no recorded answer; this assumes the recommended "constants". |
 | Keep the HLL trend graph (Q4: keep) | Reuses the shared renderer. |
-| Tab after Metadata Locks, before Users (Q5: yes) | Matches `docs/07-administration.md`. |
+| Tab after Metadata Locks, before Users (Q5: yes) | Matches `docs/administration.md`. |
 | New view follows `ReplicationView` and duplicates its live-timer and fetch-guard logic instead of extracting a shared base | Refactoring a working, tested view is a separate risk. If a third non-table live tab appears, extract a `LiveSectionView` base then. Only `_kv_block` is shared now. |
 | Server targets per MDBA-0024: MySQL 8.0, 8.4, 9.7+ (incl. 26.x), Percona and Aurora first-class; MySQL 5.7 and MariaDB best-effort (2026-11-29) | No MariaDB or 5.7 fallbacks (`Innodb_deadlocks`, old timestamp regex) are built; they degrade to "unavailable". |
 | Past deadlocks do not affect the health verdict | InnoDB cannot tell whether the cause is resolved, and the entry may be old. |

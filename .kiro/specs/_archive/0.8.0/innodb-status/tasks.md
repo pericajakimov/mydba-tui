@@ -109,7 +109,7 @@ first-class. Do not add MySQL 5.7 or MariaDB specific code.
     captured status-text samples were not added to the tests.
 
 - [x] 9. Documentation close-out (R9)
-  - Update `docs/07-administration.md` (InnoDB Status section: tab, keys,
+  - Update `docs/administration.md` (InnoDB Status section: tab, keys,
     thresholds, sources, degradation, tab list), `README.md`, `ROADMAP.md`,
     `CHANGELOG.md` (Unreleased > Added), and `docs/21-project-status.md`
     (Administration "Done", spec moved to Completed Specs, Active Spec set to

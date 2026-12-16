@@ -2,10 +2,10 @@
 The key table: every key the app binds, in one place.
 
 Screens build their ``BINDINGS`` from this table (``bindings("workspace")``),
-the footer and the key reference (``docs/23-key-reference.md``) are checked
+the footer and the key reference (``docs/key-reference.md``) are checked
 against it, and the tests find clashes with it. A new key is added here first.
 
-Rules the table keeps (``docs/17-decision-log.md``, MDBA-0033):
+Rules the table keeps (``docs/decision-log.md``, MDBA-0033):
 
 1. A key with a standard meaning (``Ctrl+Z``, ``Tab``, arrows, ...) is never
    taken for something else (``PROTECTED_KEYS``).

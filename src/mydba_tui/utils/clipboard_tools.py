@@ -21,7 +21,7 @@ from typing import Literal
 MAX_OSC52_BYTES = 74_000
 """Largest text sent as OSC 52 (UTF-8 bytes). About 99,000 base64 characters, below
 the 100,000 character limit xterm documents; the other terminals are measured in the
-terminal test round (``docs/24-terminal-test-plan.md``)."""
+terminal test round (``docs/terminal-test-plan.md``)."""
 
 TMUX_PASSTHROUGH_PREFIX = "\x1bPtmux;"
 TMUX_PASSTHROUGH_SUFFIX = "\x1b\\"

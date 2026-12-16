@@ -123,7 +123,7 @@ that I can see what happened while I was working elsewhere.
 - `L` on the Monitoring screen SHALL pause and resume background sampling (a
   pause SHALL survive leaving the screen); `R` SHALL sample now; `I` SHALL
   change the interval, as today.
-- The sampling load SHALL stay as documented in `docs/10-monitoring.md` (one
+- The sampling load SHALL stay as documented in `docs/monitoring.md` (one
   cheap status snapshot per tick, plus the Replication sub-tab's reads).
 - All Administration data loading (a tab's first load, manual `R`, and live
   refresh) SHALL run on a worker thread over the Monitoring connection, so it
@@ -237,7 +237,7 @@ without the password being easy to read from memory.
   decoded only at the moment of connecting. (See Q1 review note: hashing is not
   possible.)
 - It SHALL never be written to disk or to any log.
-- `docs/12-security.md` SHALL state the limits honestly: the obfuscation keeps
+- `docs/security.md` SHALL state the limits honestly: the obfuscation keeps
   the password out of a simple strings or grep scan of a memory dump, but not
   from someone analyzing the dump; the MySQL driver itself keeps a plain-text
   copy inside each open connection. `.mylogin.cnf` remains the recommended way
@@ -266,13 +266,13 @@ without the password being easy to read from memory.
   reconnect for the UI and Monitoring connections, and single-connection mode as
   the fallback. It supersedes ADR-0002's single-connection rule; ADR-0002 itself
   is not edited except for a "Superseded in part by ADR-0008" status line.
-- Update `docs/02-architecture.md` (Connection Model, Connection Use and
-  Threads), `docs/04-navigation.md` (Multiple Sessions, Reconnect, the `F9` cancel key),
-  `docs/05-connection-manager.md`, `docs/07-administration.md` (Process List
-  marking, kill rules), `docs/08-sql-workspace.md` (session ID, `F9` cancel, leaving
-  the Workspace during a run), `docs/10-monitoring.md` (background sampling),
-  `docs/12-security.md` (password handling, Multiple Sessions),
-  `docs/17-decision-log.md`, `README.md`, `ROADMAP.md`, `CHANGELOG.md`,
+- Update `docs/architecture.md` (Connection Model, Connection Use and
+  Threads), `docs/navigation.md` (Multiple Sessions, Reconnect, the `F9` cancel key),
+  `docs/connection-manager.md`, `docs/administration.md` (Process List
+  marking, kill rules), `docs/sql-workspace.md` (session ID, `F9` cancel, leaving
+  the Workspace during a run), `docs/monitoring.md` (background sampling),
+  `docs/security.md` (password handling, Multiple Sessions),
+  `docs/decision-log.md`, `README.md`, `ROADMAP.md`, `CHANGELOG.md`,
   `docs/21-project-status.md` (backlog item `monitoring-background-sampling`
   and Open Question 3 are covered by this spec).
 - Tests for: connection setup and each fallback, per-connection program names

@@ -396,7 +396,7 @@ topic depends on its state defines `help_topic_id()` and declares every id it ca
 Write the topic in the same change (three sections: What it is, Using this view, DBA notes;
 keys come from `{keys}`, never typed in a table). The completeness tests fail for a declared
 topic without a file, an invalid or unused file, and a tab without a topic. Rules and an
-example: `docs/25-help-content-guide.md`.
+example: `docs/help-content-guide.md`.
 
 ---
 

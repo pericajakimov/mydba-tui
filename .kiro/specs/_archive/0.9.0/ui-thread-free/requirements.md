@@ -94,7 +94,7 @@ As a DBA on a slow link, I want the tool to react to every key at once.
 - Grids, graphs, tabs, and detail panels SHALL show "Loading ..." while the
   first data is on its way, and "Data not available yet" or the specific
   unavailable message otherwise, never an empty grid that looks like "no rows".
-  (The "empty vs unavailable" rule in `docs/16-coding-standards.md` applies.)
+  (The "empty vs unavailable" rule in `docs/coding-standards.md` applies.)
 - WHEN data is refreshed in the background THEN the old data SHALL stay visible
   until the new data arrives (no flicker to empty).
 
@@ -124,8 +124,8 @@ As a DBA on a slow link, I want the tool to react to every key at once.
 
 ### 7. Documentation
 
-- `docs/02-architecture.md` and `docs/16-coding-standards.md` SHALL state the
-  rule and how to load data (the shared mechanism), and `docs/09-rendering.md`
+- `docs/architecture.md` and `docs/coding-standards.md` SHALL state the
+  rule and how to load data (the shared mechanism), and `docs/rendering.md`
   the loading and unavailable states. An ADR (MDBA-0029) records the rule.
 
 ## Out of Scope

@@ -52,7 +52,7 @@ choices used by the Administration live tabs). The default is 5 seconds. Live
 updates can be paused/resumed with `L`, and a manual sample is available with
 `R`.
 
-Every tick is two statements (two network round trips; `docs/16-coding-standards.md`,
+Every tick is two statements (two network round trips; `docs/coding-standards.md`,
 SQL Round Trips): `SHOW GLOBAL STATUS` for the counters, and one select
 (`sql/monitoring/tick.sql`) that returns the few variables, the InnoDB history
 list length, and the blocked-session summary of the Locks sub-tab. The counters
@@ -75,7 +75,7 @@ One snapshot per tick feeds **all** sub-tabs (not just the visible one), so
 every graph's history stays continuous and switching sub-tabs never leaves a
 stale gap. Collected history is session-local and rolling; nothing is persisted.
 
-The Monitoring connection is also the background connection for all data loading of the Administration tabs (first load, `R`, live refresh) (see `docs/07-administration.md`). It carries the
+The Monitoring connection is also the background connection for all data loading of the Administration tabs (first load, `R`, live refresh) (see `docs/administration.md`). It carries the
 same fixed limits as the UI connection (lock waits 5 s, `max_execution_time`
 10 s).
 

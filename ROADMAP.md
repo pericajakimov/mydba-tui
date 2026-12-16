@@ -4,8 +4,8 @@ The single source of truth for **what is done, what we are doing now, and what i
 planned**. Read this first when starting a session.
 
 - What was built, release by release: [`CHANGELOG.md`](CHANGELOG.md).
-- Architecture decisions: [`docs/17-decision-log.md`](docs/17-decision-log.md) and `docs/adr/`.
-- How specs are written, built and archived: [`docs/20-spec-driven-development.md`](docs/20-spec-driven-development.md).
+- Architecture decisions: [`docs/decision-log.md`](docs/decision-log.md) and `docs/adr/`.
+- How specs are written, built and archived: [`docs/spec-driven-development.md`](docs/spec-driven-development.md).
 
 > **Vision:** the best terminal-based MySQL administration tool for professional
 > MySQL DBAs: fast, keyboard-first, metadata-first. Start small, deliver early,
@@ -106,7 +106,7 @@ behave the same.
 | ⬜ | `query-history` | Persist SQL history across sessions; search it | M |
 | ⬜ | `search-and-command-palette` | Find objects quickly; central command access | M |
 | ⬜ | `grid-export` | Export a whole Administration grid through the same Export process as the SQL Workspace results | M |
-| ✅ | `credits-and-libraries` | Credits for Dolphie and Harlequin (inspiration only) and the list of libraries, `docs/22-credits-and-libraries.md` (docs change, no spec) | S |
+| ✅ | `credits-and-libraries` | Credits for Dolphie and Harlequin (inspiration only) and the list of libraries, `docs/credits-and-libraries.md` (docs change, no spec) | S |
 
 ## ⬜ 1.0.0: Stable Release
 
@@ -118,9 +118,9 @@ behave the same.
 | ⬜ | `release-1-0-readiness` | Stable config and plugin API, single-file executables for Linux and macOS, offline install, cross-platform checks, coverage target, README screenshots and demo GIFs, complete docs | L |
 
 **Reminder for the user (before 1.0):** run the final test round under every
-terminal in `docs/24-terminal-test-plan.md` (macOS, Windows, Linux; local, ssh,
+terminal in `docs/terminal-test-plan.md` (macOS, Windows, Linux; local, ssh,
 AWS SSM; with and without `tmux`), every function and not only the clipboard,
-and record the results in that document and in `docs/23-key-reference.md`.
+and record the results in that document and in `docs/key-reference.md`.
 
 ---
 

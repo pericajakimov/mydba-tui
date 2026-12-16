@@ -7,7 +7,7 @@ cheap ``SHOW GLOBAL STATUS`` snapshot plus a few global variables; rates
 (queries/sec, bytes/sec, ...) are computed as the delta between two snapshots
 divided by the elapsed wall-clock time.
 
-A tick is two statements (``docs/16-coding-standards.md``, SQL Round Trips):
+A tick is two statements (``docs/coding-standards.md``, SQL Round Trips):
 ``SHOW GLOBAL STATUS`` and one combined select (``sql/monitoring/tick.sql``) for
 the variables, the history list length, and the lock-wait summary. When the
 server cannot answer the combined select (no ``performance_schema`` or ``sys``,

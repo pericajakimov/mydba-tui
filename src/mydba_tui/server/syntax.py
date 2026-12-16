@@ -4,7 +4,7 @@ Replication statement forms by server version.
 MySQL renamed its replication statements over time, and the old forms were
 removed. The right form is known from the server version, so the application
 sends only that one and never tries a form that is expected to fail (a failed
-probe still costs a network round trip; ``docs/16-coding-standards.md``, SQL
+probe still costs a network round trip; ``docs/coding-standards.md``, SQL
 Round Trips).
 
 - ``SHOW REPLICA STATUS`` and ``SHOW REPLICAS`` from MySQL 8.0.22; before that

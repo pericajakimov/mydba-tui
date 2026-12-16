@@ -58,7 +58,7 @@ if threading.current_thread() is threading.main_thread():
   assert `== []`. Unit tests of services that call them on the test thread do not
   use the fixture, so they are unaffected.
 
-Every statement of the tool goes through `log_sql` (project rule, `docs/12`), so
+Every statement of the tool goes through `log_sql` (project rule, `docs/coding-standards.md`), so
 the detector sees them all; statements sent through the Workspace's own
 `cursor.execute` also log through `log_sql`.
 

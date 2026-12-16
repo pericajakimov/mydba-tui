@@ -4,7 +4,7 @@ All notable changes to **mydba** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 the project uses [Semantic Versioning](https://semver.org/) (see
-`docs/14-packaging.md`, Versioning).
+`docs/packaging.md`, Versioning).
 
 This file records what has been built. Planned work lives in
 [`ROADMAP.md`](ROADMAP.md).
@@ -54,6 +54,11 @@ intermediate changes made on the way; that history is in git.
   wrapping as the schema page.
 - `make test` runs the tests in parallel (`pytest-xdist`, `JOBS=6`): about 1 minute instead
   of 6. `make test-serial` is the old run; `make test-spec FILES="..."` runs chosen files.
+- Documents in `docs/` lost their number prefix (`docs/23-key-reference.md` is now
+  `docs/key-reference.md`, and so on for all 25 files) because a number is a position
+  and positions change; every link in the repository was updated. New `docs/README.md`
+  is the documentation index, grouped by purpose. Decisions keep their ids (`MDBA-NNNN`,
+  `ADR-NNNN`).
 - Project tracking: `ROADMAP.md` is the only plan and status document, with a status
   column per spec; `docs/21-project-status.md` is removed. Specs of released versions
   move to `.kiro/specs/_archive/<version>/`; the roadmap keeps only the last released
@@ -97,13 +102,13 @@ with 71 topics.
   stale.
 - A screen declares its topic with `@help_topic`; tests fail when a declared topic has no
   file, when a file is invalid or unused, when a tab has no topic, or when a key named in
-  a page is not in the key map. New `docs/25-help-content-guide.md` and
+  a page is not in the key map. New `docs/help-content-guide.md` and
   `.kiro/steering/help-content.md` describe how to write and keep the help.
 - Help files are package data (`pyproject.toml`).
 
 #### Keymap (`keymap-review`, MDBA-0033)
 - One key table (`ui/keymap.py`) builds every screen's bindings; new
-  `docs/23-key-reference.md` lists every key, ours and Textual's, and a test keeps
+  `docs/key-reference.md` lists every key, ours and Textual's, and a test keeps
   it in line.
 - Module keys: `B` Object Browser, `A` Administration, `M` Monitoring, `W` SQL
   Workspace, `C` Connections work from every module (`S` is kept for Settings).
@@ -135,7 +140,7 @@ with 71 topics.
   message says what happened: green, "sent to the terminal" with the `F` way out, or a
   warning when the text is only in the app's clipboard (a terminal that is known not to
   take it, `tmux` that cannot pass it on, a text over 74,000 bytes).
-- `docs/24-terminal-test-plan.md`: the terminals and set-ups to try before 1.0.
+- `docs/terminal-test-plan.md`: the terminals and set-ups to try before 1.0.
 - Spec `copy-text` (`.kiro/specs/_archive/0.9.0/copy-text/`); whole-grid export is the later item
   `grid-export`.
 #### SQL comments and hints (`sql-comments-and-hints`)
@@ -179,7 +184,7 @@ with 71 topics.
 
 #### Credits and libraries
 
-- `docs/22-credits-and-libraries.md`: credits Dolphie and Harlequin as visual
+- `docs/credits-and-libraries.md`: credits Dolphie and Harlequin as visual
   inspiration (no code used), and lists every runtime and development library
   with its purpose, version, licence, and link, plus licence notes for the 1.0
   executables. The README has a Credits section.
@@ -190,7 +195,7 @@ with 71 topics.
   load sent (counted in the SQL log layer; never SQL text).
 - `scripts/probe_round_trips.py`: a read-only probe that times the combined reads
   and the replication statements on a server through a stored profile.
-- Rule in `docs/16-coding-standards.md` (SQL Round Trips) and MDBA-0030: get the
+- Rule in `docs/coding-standards.md` (SQL Round Trips) and MDBA-0030: get the
   data a screen needs in as few round trips as possible, preferably one.
 
 #### Application log (`app-logging`, MDBA-0028)
@@ -461,7 +466,7 @@ visible screen queries the server. All tabs are filterable (`/`).
   5.7 and MariaDB are best-effort.
 - MIT license (MDBA-0025).
 - `make all` runs format, lint, type check, and tests, then starts the app.
-- Spec-driven development with Kiro (`docs/20-spec-driven-development.md`) and a
+- Spec-driven development with Kiro (`docs/spec-driven-development.md`) and a
   living project status (since 0.10.0 part of `ROADMAP.md`).
 
 ---

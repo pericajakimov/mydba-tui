@@ -176,11 +176,11 @@ first-class. Do not add MySQL 5.7 or MariaDB specific code.
   - Done when: each item is checked or marked "not verified" in the spec.
 
 - [x] 14. Documentation close-out (R9)
-  - Update `docs/12-security.md`, `docs/13-configuration.md`,
-    `docs/16-coding-standards.md`, `docs/07-administration.md`,
-    `docs/04-navigation.md` (`X` on Administration and Monitoring), `README.md`
+  - Update `docs/security.md`, `docs/configuration.md`,
+    `docs/coding-standards.md`, `docs/administration.md`,
+    `docs/navigation.md` (`X` on Administration and Monitoring), `README.md`
     key table, `ROADMAP.md`, `CHANGELOG.md`, `docs/21-project-status.md`; add
-    MDBA-0026 to `docs/17-decision-log.md`.
+    MDBA-0026 to `docs/decision-log.md`.
   - Mark this file `Status: Done, <date>`.
   - Run `make format lint typecheck test`.
   - Done when: docs match behavior and all gates pass. Kiro then proposes one

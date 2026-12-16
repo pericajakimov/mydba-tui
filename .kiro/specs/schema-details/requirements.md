@@ -169,9 +169,9 @@ Sections, in this order. Labels are right-aligned and dimmed like the table Gene
 - R6.1 New help topic `browser/schema` (What it is, Using this view, DBA notes); the schema
   node declares it. `browser/panel` is updated (tree level table, `R` also refreshes the
   schema details).
-- R6.2 `docs/06-object-browser.md` gets a "Schema View" section and the life cycle of the
+- R6.2 `docs/object-browser.md` gets a "Schema View" section and the life cycle of the
   cache; `README.md`, `ROADMAP.md`, `CHANGELOG.md` and `docs/21-project-status.md` are
-  aligned when the spec is done. `docs/23-key-reference.md` changes only if a key is added.
+  aligned when the spec is done. `docs/key-reference.md` changes only if a key is added.
 
 ### R7. Tests
 

@@ -52,7 +52,7 @@ the docs close-out and the commit message come after the user confirms.
 
 - [x] 5.1 (replaced by the user's check in the real app: graphs show at full size at once; no timings recorded) **User step:** repeat the `app.log` measurement after the fix and
   record the before and after times per sub tab in `design.md` (Decisions).
-- [x] 5.2 Docs: `docs/10-monitoring.md`, `docs/09-rendering.md` if it describes
+- [x] 5.2 Docs: `docs/monitoring.md`, `docs/rendering.md` if it describes
   the graphs, `ROADMAP.md`, `CHANGELOG.md` (`[Unreleased]`),
   `docs/21-project-status.md` (backlog row 8a done, Completed Specs, test
   count, Active Spec cleared). Mark this file `Status: Done, <date>`.

@@ -15,7 +15,7 @@ keeps the password out of a simple ``strings``/``grep`` scan of a memory dump,
 not from someone who analyses the dump. Hashing is not possible, because logging
 in needs the real password. The MySQL driver also keeps a plain-text copy inside
 each open connection, and Python cannot wipe a string once it exists. See
-``docs/12-security.md``.
+``docs/security.md``.
 """
 
 from __future__ import annotations

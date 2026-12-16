@@ -20,7 +20,7 @@ from mydba_tui.models.profile import (
 
 _HEADER = """\
 # mydba connection profiles
-# See docs/05-connection-manager.md for details.
+# See docs/connection-manager.md for details.
 # Profiles and groups are managed in the app (Connection Profiles screen);
 # you can also edit this file by hand.
 

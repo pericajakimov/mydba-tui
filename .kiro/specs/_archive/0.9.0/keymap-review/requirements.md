@@ -51,7 +51,7 @@ the full-screen editor and results views.
 - `Ctrl+Tab` and `Ctrl+F6` are not usable: terminals do not deliver them to the
   app and Textual has no key code for `Ctrl+Tab`. `Ctrl+Shift+` keys and
   `Shift+F` keys are delivered differently by different terminals.
-- `docs/04-navigation.md` promises an "F1 Help" in the footer; it does not
+- `docs/navigation.md` promises an "F1 Help" in the footer; it does not
   exist. No document lists every key.
 
 ## Principles (agreed 2026-12-08)
@@ -199,7 +199,7 @@ same key everywhere, without going back through the Object Browser.
   `Esc` from any module still goes to the Object Browser in one step.
 - Hopping SHALL keep the state of the module you leave as it is today when you
   press `Esc` (no extra reload, no lost data). The SQL Workspace keeps its
-  editor, results and running statement, as in `docs/08-sql-workspace.md`.
+  editor, results and running statement, as in `docs/sql-workspace.md`.
 - The SQL Workspace cannot use letters (the editor types them). Its `F2` menu
   SHALL have a "Go to" group with the same letters (`B`, `A`, `M`; `C` and `S`
   as they apply), and `Esc` stays "Back to the Object Browser". The letters of
@@ -228,14 +228,14 @@ same key everywhere, without going back through the Object Browser.
 - Footer and bindings SHALL come from the same key definitions (`keymap.py`).
 
 ### 8. One key reference document
-- A new document `docs/23-key-reference.md` SHALL list every key the app uses:
+- A new document `docs/key-reference.md` SHALL list every key the app uses:
   global keys, the SQL editor keys, then one table per screen, each key with
   what it does, marking which come from Textual.
 - It SHALL include notes on terminal limits (F-keys need `fn` on a Mac laptop;
   some Linux terminals use `F1` and `F10` for their own menus; clipboard
   behaviour of copy and paste).
-- `docs/04-navigation.md`, `docs/08-sql-workspace.md`, `docs/03-ui-principles.md`,
-  `docs/17-decision-log.md` and `README.md` SHALL point to it and SHALL not
+- `docs/navigation.md`, `docs/sql-workspace.md`, `docs/ui-principles.md`,
+  `docs/decision-log.md` and `README.md` SHALL point to it and SHALL not
   repeat stale key lists.
 - A test SHALL fail when a binding is missing from the reference or the
   reference lists a key that is not bound.
@@ -257,7 +257,7 @@ same key everywhere, without going back through the Object Browser.
 ## Open Questions
 
 1. **Select all with `Ctrl+A`:** agreed 2026-12-08; line start is `Home`.
-2. **Document location:** agreed 2026-12-08: new `docs/23-key-reference.md`.
+2. **Document location:** agreed 2026-12-08: new `docs/key-reference.md`.
 3. **Other screens in scope:** agreed 2026-12-08: review and fill gaps.
 4. **Tab switching:** answered 2026-12-08: keep Textual's behaviour, no new
    keys.

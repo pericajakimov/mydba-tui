@@ -45,7 +45,7 @@ Screenshots will be added here.
 | **Connections** | Profiles with SSL, SSH tunnels, `.my.cnf`, and `.mylogin.cnf`, plus reconnect (automatic for the tool's own connections). |
 | **Help** | `F1` opens a help browser at the topic for the part of the screen you are in: what it is, how to use it, and DBA notes. Home page, next and previous, history, and search. 72 topics and four DBA guides, written as Markdown files you can edit. |
 
-Details for each area are in [`docs/`](docs/).
+Details for each area are in [`docs/`](docs/README.md), the documentation index.
 
 ---
 
@@ -58,7 +58,7 @@ First-class:
 - AWS Aurora MySQL, all variants
 
 Best-effort (connects and degrades gracefully, not tested or designed for): MySQL 5.7 and earlier, MariaDB.
-See [`docs/17-decision-log.md`](docs/17-decision-log.md) (MDBA-0024).
+See [`docs/decision-log.md`](docs/decision-log.md) (MDBA-0024).
 
 Development runs on macOS; deployment targets Ubuntu 24.04.
 
@@ -109,7 +109,7 @@ In live Administration and Monitoring tabs, `R` refreshes, `L` toggles live
 updates, and `I` cycles the interval; `K` and `Q` kill a connection or a query
 in the Process List. Letter keys work in both cases. The footer shows the keys
 for the current screen, and every key is listed in
-[`docs/23-key-reference.md`](docs/23-key-reference.md).
+[`docs/key-reference.md`](docs/key-reference.md).
 
 ---
 
@@ -117,19 +117,19 @@ for the current screen, and every key is listed in
 
 | Document | Contents |
 |---|---|
-| [`docs/00-vision.md`](docs/00-vision.md), [`docs/01-philosophy.md`](docs/01-philosophy.md) | Vision and design philosophy |
-| [`docs/02-architecture.md`](docs/02-architecture.md) | Architecture |
-| [`docs/04-navigation.md`](docs/04-navigation.md) | Navigation |
-| [`docs/23-key-reference.md`](docs/23-key-reference.md) | Every key, ours and Textual's |
-| [`docs/05-connection-manager.md`](docs/05-connection-manager.md) | Connection profiles |
-| [`docs/06-object-browser.md`](docs/06-object-browser.md) | Object Browser |
-| [`docs/07-administration.md`](docs/07-administration.md) | Administration tabs |
-| [`docs/08-sql-workspace.md`](docs/08-sql-workspace.md) | SQL Workspace |
-| [`docs/10-monitoring.md`](docs/10-monitoring.md) | Monitoring |
-| [`docs/11-export-framework.md`](docs/11-export-framework.md) | Export framework |
-| [`docs/17-decision-log.md`](docs/17-decision-log.md) | Decisions |
-| [`docs/25-help-content-guide.md`](docs/25-help-content-guide.md) | How to write and keep the in-app help |
-| [`docs/22-credits-and-libraries.md`](docs/22-credits-and-libraries.md) | Credits and the libraries used |
+| [`docs/vision.md`](docs/vision.md), [`docs/philosophy.md`](docs/philosophy.md) | Vision and design philosophy |
+| [`docs/architecture.md`](docs/architecture.md) | Architecture |
+| [`docs/navigation.md`](docs/navigation.md) | Navigation |
+| [`docs/key-reference.md`](docs/key-reference.md) | Every key, ours and Textual's |
+| [`docs/connection-manager.md`](docs/connection-manager.md) | Connection profiles |
+| [`docs/object-browser.md`](docs/object-browser.md) | Object Browser |
+| [`docs/administration.md`](docs/administration.md) | Administration tabs |
+| [`docs/sql-workspace.md`](docs/sql-workspace.md) | SQL Workspace |
+| [`docs/monitoring.md`](docs/monitoring.md) | Monitoring |
+| [`docs/export-framework.md`](docs/export-framework.md) | Export framework |
+| [`docs/decision-log.md`](docs/decision-log.md) | Decisions |
+| [`docs/help-content-guide.md`](docs/help-content-guide.md) | How to write and keep the in-app help |
+| [`docs/credits-and-libraries.md`](docs/credits-and-libraries.md) | Credits and the libraries used |
 | [`ROADMAP.md`](ROADMAP.md), [`CHANGELOG.md`](CHANGELOG.md) | Roadmap and changes |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to contribute |
 
@@ -155,7 +155,7 @@ them is used) by [Dolphie](https://github.com/charles-001/dolphie) and
 [PyYAML](https://github.com/yaml/pyyaml),
 [Paramiko](https://github.com/paramiko/paramiko), and
 [sqlglot](https://github.com/tobymao/sqlglot). The full list, with licences, is
-in [`docs/22-credits-and-libraries.md`](docs/22-credits-and-libraries.md).
+in [`docs/credits-and-libraries.md`](docs/credits-and-libraries.md).
 
 ---
 

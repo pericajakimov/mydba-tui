@@ -74,7 +74,7 @@ SQL displayed by the application should be:
 
 Keywords should be visually distinct from identifiers and literals.
 
-Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code and are shown differently from plain comments; see `docs/08-sql-workspace.md`, Syntax Highlighting. The SQL Workspace editor and every Rich view use one tokenizer and one style table, so the look is the same everywhere.
+Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code and are shown differently from plain comments; see `docs/sql-workspace.md`, Syntax Highlighting. The SQL Workspace editor and every Rich view use one tokenizer and one style table, so the look is the same everywhere.
 
 The formatting should resemble professionally formatted SQL rather than the raw output returned by MySQL.
 
@@ -324,7 +324,7 @@ not always the same.
   No terminal answers an OSC 52 write, so the message says what was done: green for
   copied or "sent to the terminal", a warning when the text is only in the app's
   clipboard. `F` saves the same text to a file. The `clipboard` setting and the
-  terminals are in `docs/13-configuration.md` and `docs/23-key-reference.md`.
+  terminals are in `docs/configuration.md` and `docs/key-reference.md`.
 - Copy changes nothing and sends no statement; a view that is still loading is
   waited for.
 

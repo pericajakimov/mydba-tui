@@ -4,7 +4,7 @@ Help topics: the Markdown files under ``mydba_tui/help/`` and their order.
 One topic is one file, ``help/<area>/<name>.md``; its id is ``<area>/<name>``. A file
 has a small YAML front matter, a ``# Title`` line and exactly three sections:
 ``## What it is``, ``## Using this view`` and ``## DBA notes``. An area folder has an
-``_area.yaml`` with its title, order and summary. See ``docs/25-help-content-guide.md``.
+``_area.yaml`` with its title, order and summary. See ``docs/help-content-guide.md``.
 
 ``HelpLibrary`` reads all files, keeps the good topics and the errors of the bad ones
 (so one bad file never breaks the help), and gives the reading order. Pure Python, no

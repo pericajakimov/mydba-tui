@@ -89,7 +89,7 @@ Examples:
 - Esc closes dialogs or returns to the previous screen.
 - F5 executes SQL.
 - F1 opens help, F10 exits, and a module letter (`B A M W C`) goes to the same module from every module.
-- Every key is listed in `docs/23-key-reference.md`; new keys are added in `ui/keymap.py` first.
+- Every key is listed in `docs/key-reference.md`; new keys are added in `ui/keymap.py` first.
 - Arrow keys navigate.
 - Page Up and Page Down scroll.
 

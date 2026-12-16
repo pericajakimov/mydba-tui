@@ -16,7 +16,7 @@ Five parts, built in this order:
 4. SQL Workspace: new key row, full-screen editor and results, editing fixes.
 5. The other screens: letters moved or made case-insensitive, `F4` and `F1`.
 
-Plus `docs/23-key-reference.md` and a test that keeps the document, the table
+Plus `docs/key-reference.md` and a test that keeps the document, the table
 and the real bindings in line.
 
 ## Findings that shape the design
@@ -338,7 +338,7 @@ and the hidden upper case twins behave the same.
   commands to it until `search-and-command-palette`. If the app ever sets
   `ENABLE_COMMAND_PALETTE = False`, the entry goes away by itself.
 
-## 8. `docs/23-key-reference.md`
+## 8. `docs/key-reference.md`
 
 Hand-written explanations, one section per area, each key a row of a table:
 
@@ -368,7 +368,7 @@ section matches a `SCREEN_SCOPES` name in a comment (`<!-- scope: workspace
     for an `app` row;
   - every `app` row's action exists on the screen class that uses its scope.
 - `tests/ui/test_key_reference.py`: every `app` and `textual` row appears in
-  `docs/23-key-reference.md` in its scope section, and every key row in the
+  `docs/key-reference.md` in its scope section, and every key row in the
   document exists in the table.
 - `tests/ui/test_textual_keys.py`: the `textual` rows still match Textual's
   `BINDINGS` for `TextArea`, `Input`, `DataTable`, `Tree`, `Tabs`, `ListView`
@@ -400,13 +400,13 @@ section matches a `SCREEN_SCOPES` name in a comment (`<!-- scope: workspace
 
 ## 10. Docs to update in the same commit
 
-`docs/04-navigation.md` (keys and reconnect table), `docs/08-sql-workspace.md`
-(keybindings, layouts, menus, editing), `docs/03-ui-principles.md` (F-key
-list), `docs/07-administration.md` (kill keys), `docs/05-connection-manager.md`
-and `docs/10-monitoring.md` if they list keys, `docs/17-decision-log.md` (new
+`docs/navigation.md` (keys and reconnect table), `docs/sql-workspace.md`
+(keybindings, layouts, menus, editing), `docs/ui-principles.md` (F-key
+list), `docs/administration.md` (kill keys), `docs/connection-manager.md`
+and `docs/monitoring.md` if they list keys, `docs/decision-log.md` (new
 decision MDBA-0033: the keymap principles), `docs/21-project-status.md`,
 `README.md` (key table), `ROADMAP.md`, `CHANGELOG.md`, the new
-`docs/23-key-reference.md`, and a pointer line in `docs/16-coding-standards.md`:
+`docs/key-reference.md`, and a pointer line in `docs/coding-standards.md`:
 new keys are added in `ui/keymap.py` and the reference, never directly.
 
 ## Risks and open points

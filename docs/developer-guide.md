@@ -97,7 +97,7 @@ Significant architectural changes should be documented before implementation beg
 Relevant documents should be updated whenever a design decision changes.
 
 The in-app help is documentation too. A new or changed screen, tab, window, column or key
-updates its help topic in the same change (`docs/25-help-content-guide.md`); a new screen
+updates its help topic in the same change (`docs/help-content-guide.md`); a new screen
 declares its topic with `@help_topic` and the tests fail until the topic file exists.
 
 ---
@@ -115,7 +115,7 @@ In particular:
 - Clear naming.
 - Strong separation of responsibilities.
 
-Refer to `docs/16-coding-standards.md` for detailed guidance.
+Refer to `docs/coding-standards.md` for detailed guidance.
 
 ---
 
@@ -190,7 +190,7 @@ Fast → Complex
 
 Optimize only after measuring.
 
-On a remote server the cost of an action is the number of statements it sends one after another (`docs/16-coding-standards.md`, SQL Round Trips). `app.log` shows `statements=N` on every load line. To measure a server, run the read-only probe (it changes nothing):
+On a remote server the cost of an action is the number of statements it sends one after another (`docs/coding-standards.md`, SQL Round Trips). `app.log` shows `statements=N` on every load line. To measure a server, run the read-only probe (it changes nothing):
 
 ```
 .venv/bin/python scripts/probe_round_trips.py PROFILE_NAME
@@ -255,7 +255,7 @@ Contains:
 Application logs must never contain passwords. When adding a failure path, use
 `report_view_error()` or `notify_failure()` from `ui/errors.py` so the error is
 classified, logged, and shown in the shared format (see
-`docs/16-coding-standards.md`, Error Handling).
+`docs/coding-standards.md`, Error Handling).
 
 The test suite points `HOME` at a temporary directory (`tests/conftest.py`), so
 tests never write to your real `~/.config/mydba/logs/`.

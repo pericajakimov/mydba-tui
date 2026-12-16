@@ -2,7 +2,7 @@
 summary: "A table at a glance: engine, size, rows, fragmentation, dates."
 order: 10
 keywords: [table, general, engine, row format, rows, size, data size, index size, free space, fragmentation, auto increment, collation]
-related: [browser/table-columns, browser/table-indexes, browser/ddl]
+related: [browser/schema, browser/table-columns, browser/table-indexes, browser/ddl]
 parent: browser/panel
 keys: browser
 ---

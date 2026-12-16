@@ -57,6 +57,7 @@ Installed by `make install-dev`. Not shipped with the application.
 |---|---|---|---|---|---|
 | pytest | 8.0.0 | 9.1.1 | MIT | Test runner (`make test`) | <https://github.com/pytest-dev/pytest> |
 | pytest-cov | 5.0.0 | 7.1.0 | MIT | Test coverage | <https://github.com/pytest-dev/pytest-cov> |
+| pytest-xdist | 3.6.0 | 3.9.0 | MIT | Runs the tests in parallel (`make test`) | <https://github.com/pytest-dev/pytest-xdist> |
 | Ruff | 0.5.0 | 0.15.22 | MIT | Linting and formatting (`make lint`, `make format`) | <https://github.com/astral-sh/ruff> |
 | mypy | 1.10.0 | 2.3.0 | MIT | Strict type checking (`make typecheck`) | <https://github.com/python/mypy> |
 | types-PyYAML | 6.0 | 6.0.12.20260518 | Apache-2.0 | Type stubs for PyYAML | <https://github.com/python/typeshed> |

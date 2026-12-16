@@ -94,13 +94,47 @@ Schemas
         ...
 ```
 
-Selecting an object opens its metadata view.
+Selecting an object opens its metadata view; selecting a schema opens the schema page (see Schema View).
 
 No table data is loaded automatically.
 
-Object counts are displayed next to each category name. Schema contents
+Object counts are displayed next to each category name (the schema page lists them with the other schema facts). Schema contents
 are loaded lazily — only when a schema node is expanded for the first time.
 Individual objects within a category are also loaded lazily on expansion.
+
+---
+
+# Schema View
+
+Selecting a schema node shows the **schema page**: what a DBA wants to know about a
+database before opening any table. It is one scrollable page, not tabs, in these sections:
+
+- **Schema**: default character set and collation; default encryption and read-only flag (MySQL 8.0 and later).
+- **Size**: data, index and total size, free space, fragmentation, free of file (free space as a share of data plus index plus free; it is the figure to read when fragmentation is high), approximate rows, and the share of all schemas on the server. These are the table statistics MySQL keeps, so they are estimates (MySQL 8.0 caches them for `information_schema_stats_expiry` seconds).
+- **Objects**: counts of tables, views, procedures, functions, events, triggers, and partitioned tables.
+- **Storage engines**: tables and size per engine.
+- **Largest tables**: the 10 biggest base tables by data plus index, with their share of the schema (MySQL 8.0 and later).
+- **Facts to look at**: the findings, each naming what it is about. Base tables without a primary key (read from `table_constraints`, so a table with only a unique `NOT NULL` key is listed too; the system schemas are not checked), tables whose collation differs from the schema default (with both collations), fragmented tables (over 100 MB free and free space over 30 % of the table size, with size, free space and the free share of the file), auto increment columns at 80 % or more of their range (warning from 80 %, critical from 95 %); then the oldest and newest table creation and the latest update. At most 20 tables are listed per finding (the count in the title is complete). The block title is warning-coloured with findings and success-coloured without. The table names need window functions (MySQL 8.0); older servers show counts only.
+- **Grants**: the GLOBAL rows (once per user) and the SCHEMA rows that apply to the schema, laid out like the table Grants tab. A `mysql.db` grant on a pattern (`app\_%`) is listed with its pattern. Below them, the grants on single objects of this schema, at most 50 lines: tables and views (`mysql.tables_priv`), columns (`mysql.columns_priv`, the columns of one table and privilege on one line), procedures and functions (`mysql.procs_priv`). The global and schema lists include the routine, view, event, temporary table and lock privileges (`EXECUTE`, `CREATE ROUTINE`, `ALTER ROUTINE`, `CREATE VIEW`, `SHOW VIEW`, `EVENT`, ...).
+
+Privileges: an account with every privilege we read (the grant option aside) is shown as `ALL PRIVILEGES [WITH GRANT OPTION]`; the global list includes `PROCESS`, `RELOAD`, `FILE`, `SUPER` and `SHUTDOWN` for that test, dynamic privileges are not read. Longer lists wrap at a comma, and the next line starts under the Privileges column (56 characters wide). The account is drawn in three colours (name bold, `@` dim, host accent, a host with `%` bold red).
+
+Look: every block has a coloured title and a thin rule above it, the grant levels have one colour each (`GLOBAL`, `SCHEMA`, `TABLE`, `COLUMN`, `PROCEDURE`, `FUNCTION`; the table Grants tab uses the same colours), and the colours are theme variables, so they follow the light and the dark theme.
+
+## The schema details cache
+
+The page is not read when it is selected. Right after a connection is up, a background load (Monitoring connection, the UI connection as fallback on `R`) reads the details of **all schemas at once** with five aggregate statements (`sql/browser/schema_*.sql`: header, engines, table lists, auto increment, grants) and keeps them in memory. Selecting a schema draws from that copy and sends no statement. The page header shows the time of the read.
+
+- `R` reloads the tree, rebuilds the dependency graph and reads the schema details again.
+- Until the first read ends the page says `Loading schema details`; it fills in by itself.
+- If the read fails, the page shows the error and `R` reads again. A section that fails alone (engines, auto increment, grants, largest tables) says why and the rest of the page is shown.
+- A schema created after the read shows "Not in the schema details" until `R`.
+- Servers without the MySQL 8.0 columns (5.7, MariaDB) use a second form of the header statement and leave out encryption, read-only and, without window functions, the largest tables; this is remembered per connection.
+- `G` copies the page as plain text (sizes also as exact byte counts) and `F` saves it.
+
+Focus: the tree and the schema page each have a frame that is bright when they have focus and dim when they have not (`F4` switches), as the SQL Workspace results panel does. The same principle for the whole app is the planned spec `app-look-and-focus`; the same look for the object tabs is `object-tabs-look`.
+
+Decision: MDBA-0036. Spec: `.kiro/specs/schema-details/`.
 
 ---
 

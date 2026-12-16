@@ -51,14 +51,23 @@ from mydba_tui.services.browser import (
     get_view_info,
 )
 from mydba_tui.services.errors import DbError, ErrorCategory, classify
+from mydba_tui.services.schema_details import Features, SchemaDetailsCache, load_schema_details
 from mydba_tui.ui import keymap
 from mydba_tui.ui.background import BackgroundLoad, LoadCancelled, checkpoint, loading
 from mydba_tui.ui.copying import CopyMixin, static_plain
 from mydba_tui.ui.errors import error_markup, notify_failure, reconnect_hint, report_view_error
 from mydba_tui.ui.help_topics import help_topic
 from mydba_tui.ui.navigation import ModuleKeys
+from mydba_tui.ui.schema_view import (
+    display_privileges,
+    grants_table_markup,
+    render_schema,
+    schema_copy_text,
+    state_text,
+)
 from mydba_tui.ui.widgets import StatusBar
 from mydba_tui.ui.widgets.key_footer import KeyFooter
+from mydba_tui.utils.format import format_bytes
 
 # Object Browser reads run on worker threads: the schema list and the dependency graph on
 # the Monitoring connection, what the user asks for (nodes, objects, DDL, sample data) on
@@ -120,6 +129,16 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
 
     #browser-tree {
         width: 100%;
+        border: tall $border-blurred;
+    }
+    #browser-tree:focus {
+        border: tall $border;
+    }
+    #schema-scroll {
+        border: tall $border-blurred;
+    }
+    #schema-scroll:focus {
+        border: tall $border;
     }
 
     #content-panel {
@@ -196,6 +215,16 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
         self._graph_epoch: object | None = None
         self._dep_state: str = "idle"  # idle, building, ready, error
         self._dep_error: DbError | None = None
+        # Schema details: read once for all schemas after connect, cached, refreshed by R.
+        self._sd_cache: SchemaDetailsCache | None = None
+        self._sd_error: DbError | None = None
+        self._sd_state: str = "idle"  # idle, loading, ready, error
+        self._sd_epoch: object | None = None
+        self._sd_features: Features = Features()
+        self._sd_shown: str = ""  # the schema whose page is shown, or ""
+        self._sd_load: BackgroundLoad[SchemaDetailsCache] = BackgroundLoad(
+            self, "browser.schema_details"
+        )
         self._schema_load: BackgroundLoad[list[str]] = BackgroundLoad(self, "browser.schemas")
         self._graph_load: BackgroundLoad[Any] = BackgroundLoad(self, "browser.dependency_graph")
         # Reads the user asked for run on the UI connection, never on the UI thread.
@@ -258,6 +287,8 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
             )
         if epoch is not self._graph_epoch:
             self._start_graph_build(manual=False)
+        if epoch is not self._sd_epoch:
+            self._start_schema_details(manual=False)
 
     def _full_reload(self, epoch: object) -> None:
         """Clear the tree and content and load the schema list in the background."""
@@ -289,6 +320,7 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
         self._selected_schema = ""
         self._selected_object = ""
         self._selected_category = ""
+        self._sd_shown = ""
         self._cp_tab_docs.clear()
         self._table_info = None
         self._table_columns = None
@@ -349,7 +381,9 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
         for gone_name, gone in existing.items():
             if gone_name not in schemas:
                 gone.remove()
-        if self._selected_schema and self._selected_schema not in schemas:
+        if (self._selected_schema and self._selected_schema not in schemas) or (
+            self._sd_shown and self._sd_shown not in schemas
+        ):
             self._reset_content_panel()
         previous: TreeNode[Any] | None = None
         for name in schemas:
@@ -514,11 +548,10 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
             return
 
         if data.get("type") == "schema":
-            schema_name = data["name"]
-            self._show_placeholder(
-                f"[bold cyan]{schema_name}[/bold cyan]\n\n[dim]Expand to browse objects.[/dim]"
-            )
-        elif data.get("type") == "category":
+            self._show_schema(data["name"])
+            return
+        self._sd_shown = ""
+        if data.get("type") == "category":
             schema = data["schema"]
             category = data["category"]
             self._show_placeholder(
@@ -575,6 +608,96 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
         content_panel = self.query_one("#content-panel", Vertical)
         content_panel.remove_children()
         content_panel.mount(Static(text))
+
+    # --- Schema details: read once for all schemas, drawn from the cache ---
+
+    def _result_format(self) -> str:
+        """The ``result_format`` setting (``mysql`` bordered, ``simple`` plain)."""
+        return str(getattr(getattr(self.app, "settings", None), "result_format", "mysql"))
+
+    def _start_schema_details(self, *, manual: bool) -> None:
+        """Read the details of all schemas on a worker (Monitoring connection).
+
+        At connect it needs the Monitoring connection; ``R`` also falls back to the UI
+        connection. The cache is cleared first, so a shown page says "Loading".
+        """
+        epoch = self._connection_set()
+        if epoch is not self._sd_epoch:
+            self._sd_features = Features()
+        self._sd_epoch = epoch
+        self._sd_cache = None
+        self._sd_error = None
+        features = self._sd_features
+        info = getattr(self.app, "server_info", None)
+        lower = int(getattr(info, "lower_case_names", 0) or 0)
+        started = self._sd_load.start(
+            lambda conn: load_schema_details(
+                conn, features, checkpoint=checkpoint, lower_case_names=lower
+            ),
+            lambda cache: self._on_schema_details(cache, epoch, manual),
+            lambda exc: self._on_schema_details_failed(exc, epoch),
+            rows=lambda cache: len(cache.schemas),
+            fallback_ui_connection=manual,
+        )
+        self._sd_state = "loading" if started else "idle"
+        if not started:
+            logging.getLogger("mydba.load").debug(
+                "Schema details skipped: no background connection"
+            )
+        self._redraw_schema()
+
+    def _on_schema_details(
+        self, cache: SchemaDetailsCache, epoch: object | None, manual: bool
+    ) -> None:
+        """The details are read (UI thread)."""
+        if epoch is not self._connection_set():
+            return  # read for a connection that is gone
+        self._sd_cache = cache
+        self._sd_state = "ready"
+        logging.getLogger("mydba.load").info("Schema details read: schemas=%d", len(cache.schemas))
+        if manual:
+            self.notify(f"Schema details read: {len(cache.schemas)} schemas.")
+        self._redraw_schema()
+
+    def _on_schema_details_failed(self, exc: BaseException, epoch: object | None) -> None:
+        """The read failed (UI thread); the rest of the browser keeps working."""
+        if epoch is not self._connection_set():
+            return
+        self._sd_state = "error"
+        self._sd_error = classify(exc, "browser.schema_details")
+        notify_failure(self, "Failed to read schema details", exc, "browser.schema_details")
+        self._redraw_schema()
+
+    def _redraw_schema(self) -> None:
+        """Draw the shown schema page again (the state of the details changed)."""
+        if self._sd_shown:
+            self._show_schema(self._sd_shown)
+
+    def _show_schema(self, name: str) -> None:
+        """Show a schema's page from the cache; sends no statement."""
+        self._sd_shown = name
+        self._selected_schema = ""
+        self._selected_object = ""
+        self._selected_category = ""
+        self._cp_tab_docs.clear()
+        cache = self._sd_cache
+        if self._sd_state == "loading":
+            text = loading("schema details")
+        elif self._sd_state == "error":
+            text = state_text("error", self._sd_error, reconnect_hint(self))
+        elif cache is None:
+            text = state_text("idle")
+        else:
+            entry = cache.schemas.get(name)
+            if entry is None:
+                text = state_text("missing")
+            else:
+                text = render_schema(
+                    entry, cache, fmt=self._result_format(), reconnect=reconnect_hint(self)
+                )
+        content_panel = self.query_one("#content-panel", Vertical)
+        content_panel.remove_children()
+        content_panel.mount(_SchemaPage(text))
 
     # --- Opening an object: read in the background, then show the tabs ---
 
@@ -771,10 +894,10 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
         lines.append(f"    [dim]Row Format:[/dim] {info.row_format}")
         lines.append(f"[dim] Rows (approx):[/dim] {info.row_count:,}")
         lines.append(f"[dim]Avg Row Length:[/dim] {info.avg_row_length:,} bytes")
-        lines.append(f"     [dim]Data Size:[/dim] {_format_bytes(info.data_size):>10}")
-        lines.append(f"    [dim]Index Size:[/dim] {_format_bytes(info.index_size):>10}")
-        lines.append(f"    [dim]Total Size:[/dim] {_format_bytes(total_size):>10}")
-        lines.append(f"    [dim]Free Space:[/dim] {_format_bytes(info.data_free):>10}")
+        lines.append(f"     [dim]Data Size:[/dim] {format_bytes(info.data_size):>10}")
+        lines.append(f"    [dim]Index Size:[/dim] {format_bytes(info.index_size):>10}")
+        lines.append(f"    [dim]Total Size:[/dim] {format_bytes(total_size):>10}")
+        lines.append(f"    [dim]Free Space:[/dim] {format_bytes(info.data_free):>10}")
         lines.append(f" [dim]Fragmentation:[/dim] {frag_pct}")
         lines.append(
             f"[dim]Auto Increment:[/dim] {info.auto_increment:,}"
@@ -898,7 +1021,7 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
 
             # Index size (from innodb_index_stats)
             if idx_name in index_sizes:
-                size_str = _format_bytes(index_sizes[idx_name])
+                size_str = format_bytes(index_sizes[idx_name])
                 lines.append(f"  Size: {size_str}")
 
             if first.comment:
@@ -1100,8 +1223,8 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
             total = p.data_size + p.index_size
             lines.append(
                 f"{p.ordinal:<4}{p.name:<{name_w}}{p.description:<{desc_w}}"
-                f"{p.row_count:>10,}  {_format_bytes(p.data_size):>10}"
-                f"  {_format_bytes(p.index_size):>10}  {_format_bytes(total):>10}"
+                f"{p.row_count:>10,}  {format_bytes(p.data_size):>10}"
+                f"  {format_bytes(p.index_size):>10}  {format_bytes(total):>10}"
             )
 
         self._update_tab("tab-partitions", "\n".join(lines))
@@ -1127,25 +1250,11 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
             self._update_tab("tab-grants", "[dim]No grants.[/dim]")
             return
 
-        lines: list[str] = []
-
-        # Dynamic column widths
-        max_user_len = max(len(f"{g.user}@{g.host}") for g in grs)
-        user_w = max(max_user_len + 2, 20)
-        level_w = 8  # "GLOBAL" is longest at 6 + padding
-
-        # Header
-        lines.append(f"[bold]{'User':<{user_w}}{'Level':<{level_w}}Privileges[/bold]")
-        lines.append(f"{'─' * (user_w - 1)} {'─' * (level_w - 1)} {'─' * 40}")
-
-        # Rows
-        for g in grs:
-            user_display = f"{g.user}@{g.host}"
-            level = g.grant_level
-            privs = g.privileges.upper() if g.privileges else ""
-            lines.append(f"{user_display:<{user_w}}[dim]{level:<{level_w}}[/dim]{privs}")
-
-        self._update_tab("tab-grants", "\n".join(lines))
+        rows = [
+            (g.user, g.host, g.grant_level, display_privileges(g.privileges, g.grant_level), "")
+            for g in grs
+        ]
+        self._update_tab("tab-grants", grants_table_markup(rows))
 
     def _render_dependencies_tab(self) -> None:
         """Render dependencies from the cached dependency graph."""
@@ -1441,8 +1550,21 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
         """The message when no object tab is shown."""
         return "Nothing to copy: select an object first."
 
+    def copy_loads(self) -> list[BackgroundLoad[Any]]:
+        """A copy of a schema page waits for the schema details."""
+        return [self._sd_load] if self._sd_shown else []
+
     def copy_doc(self) -> CopyDoc | None:
-        """The text of the shown tab of the selected object."""
+        """The text of the shown schema page or of the shown tab of the selected object."""
+        if self._sd_shown:
+            cache = self._sd_cache
+            entry = cache.schemas.get(self._sd_shown) if cache is not None else None
+            if cache is None or entry is None:
+                return None
+            fmt = self._result_format()
+            return CopyDoc(
+                schema_copy_text(entry, cache, fmt=fmt), "info", f"schema {self._sd_shown} details"
+            )
         try:
             active = self.query_one("#metadata-tabs", TabbedContent).active
         except Exception:
@@ -1510,11 +1632,12 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
         if self._focus_on_tree:
             self.query_one("#browser-tree", Tree).focus()
         else:
-            try:
-                tabs = self.query_one("#metadata-tabs", TabbedContent)
-                tabs.focus()
-            except Exception:
-                pass
+            for selector in ("#metadata-tabs", "#schema-scroll"):
+                try:
+                    self.query_one(selector).focus()
+                    break
+                except Exception:
+                    continue
 
     def action_reconnect(self) -> None:
         """Reconnect to the current profile and reload the browser."""
@@ -1537,6 +1660,7 @@ class MainWorkspaceScreen(CopyMixin, ModuleKeys, LoggedScreen, Screen[None]):
             return
         self._full_reload(epoch)
         self._start_graph_build(manual=True)
+        self._start_schema_details(manual=True)
 
     def _start_graph_build(self, *, manual: bool) -> None:
         """Build the dependency graph on a worker over the Monitoring connection.
@@ -1962,21 +2086,6 @@ class _EventMetadataTabs(_MetadataTabsHelp, Vertical):
                 yield Static("", classes="tab-content")
 
 
-def _format_bytes(size: int) -> str:
-    """Format byte size into human-readable string."""
-    if size == 0:
-        return "0 B"
-    units = ["B", "KB", "MB", "GB", "TB"]
-    i = 0
-    fsize = float(size)
-    while fsize >= 1024 and i < len(units) - 1:
-        fsize /= 1024
-        i += 1
-    if i == 0:
-        return f"{size} B"
-    return f"{fsize:.1f} {units[i]}"
-
-
 def _is_numeric_string(s: str) -> bool:
     """Check if a string looks like a number."""
     try:
@@ -1993,6 +2102,20 @@ def _is_date_string(s: str) -> bool:
     if len(s) == 8 and s[2:3] == ":" and s[5:6] == ":":
         return True  # HH:MM:SS
     return False
+
+
+@help_topic("browser/schema", fallback="browser/panel")
+class _SchemaPage(Vertical):
+    """The page of one schema: details from the cache, in a scrolling area."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__()
+        self._sd_text = text
+        self.styles.height = "1fr"
+
+    def compose(self) -> ComposeResult:
+        with VerticalScroll(id="schema-scroll"):
+            yield Static(self._sd_text, classes="tab-content", id="schema-page-text")
 
 
 @dataclass(frozen=True)

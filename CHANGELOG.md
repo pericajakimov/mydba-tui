@@ -17,6 +17,49 @@ intermediate changes made on the way; that history is in git.
 
 ## [Unreleased]
 
+### Added
+
+#### Schema page (`schema-details`, MDBA-0036)
+
+- Selecting a schema in the Object Browser shows a page with: character set and collation
+  (and default encryption and the read-only flag on MySQL 8.0); size (data, index, total,
+  free space, fragmentation, free of file, rows, share of the server); object counts;
+  storage engines; the 10 largest tables; **facts to look at**; and grants.
+- The facts name what they are about: tables **without a primary key** (checked in
+  `table_constraints`, so a table with only a unique `NOT NULL` key is listed too), tables
+  with another collation than the schema (both collations shown), fragmented tables
+  (size, free space, free share of the file), and auto increment columns at 80% or more of
+  their range (warning from 80%, critical from 95%). Lists are cut at 20 tables with a
+  "more not listed" line; the counts are complete.
+- Grants: the global and schema level rows that apply (pattern grants such as `app\_%`
+  included), then the grants on single tables, views, columns, procedures and functions.
+  An account with every privilege shows as `ALL PRIVILEGES [WITH GRANT OPTION]`; long lists
+  wrap under the Privileges column; every comma is followed by a space.
+- The details of all schemas are read once, in the background, right after the connection
+  is up (5 aggregate statements, about 30 to 270 ms locally), kept in memory and read again
+  with `R`. Selecting a schema sends no statement. The page header shows when it was read.
+- `G` copies the page as plain text (sizes also as exact byte counts) and `F` saves it.
+- Look: every block has a coloured title and a thin rule above it; the findings title is
+  orange with findings and green without; grant levels (`GLOBAL`, `SCHEMA`, `TABLE`,
+  `COLUMN`, `PROCEDURE`, `FUNCTION`) have one colour each; accounts are drawn as
+  **user**`@`host with a host that has `%` in red. Colours are theme variables and follow the
+  light and the dark theme.
+- The Object Browser tree and the schema page have a visible frame that is bright when they
+  have focus (`F4` switches), as the SQL Workspace results panel has.
+- Help topic `browser/schema` (72 topics now).
+
+### Changed
+
+- The table **Grants** tab uses the same account colours, level colours and privilege
+  wrapping as the schema page.
+- `make test` runs the tests in parallel (`pytest-xdist`, `JOBS=6`): about 1 minute instead
+  of 6. `make test-serial` is the old run; `make test-spec FILES="..."` runs chosen files.
+
+### Fixed
+
+- Selecting a schema while a table is still loading no longer lets the late table result
+  replace the schema page.
+
 ---
 
 ## [0.9.0] - 2026-12-14

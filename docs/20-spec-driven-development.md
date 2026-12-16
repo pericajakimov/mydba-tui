@@ -117,7 +117,9 @@ Quality gates before any commit (all must pass):
 ```
 make lint        # ruff check
 make typecheck   # mypy src
-make test        # pytest
+make test        # pytest, in parallel (JOBS=6, about 1 minute)
+make test-serial # pytest, one test after the other (about 6 minutes)
+make test-spec FILES="tests/ui/test_x.py tests/services/test_y.py"   # chosen files only
 ```
 
 One feature may span several commits (for example one per task or group of

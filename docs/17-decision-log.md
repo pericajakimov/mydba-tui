@@ -569,6 +569,20 @@ A DBA needs to know what a view shows and how to read it, in the tool, over ssh,
 
 ---
 
+# MDBA-0036
+
+**Status:** Accepted (2026-12-16)
+
+## Decision
+
+The details of every schema (sizes, character set and collation, object counts, storage engines, the largest tables, auto increment usage, grants) are read once for all schemas, in the background, right after the connection is up, and kept in memory (the *schema details cache*). Selecting a schema in the Object Browser draws its page from the cache and sends no statement; `R` clears the cache and reads again, together with the tree and the dependency graph. The read is five aggregate statements for all schemas together (`sql/browser/schema_*.sql`), so the number of statements does not grow with the number of schemas. Only the first statement (the schema header) can fail the load; the others fail on their own and affect only their section. See `.kiro/specs/schema-details/`.
+
+## Rationale
+
+A read per selected schema costs several round trips each time, which is seconds on a slow link, and a DBA moves between schemas quickly. One aggregate read per connection costs about the same as one schema read and then answers every selection at once, in the same way the dependency graph is built once per connection. The price is that the page can be stale until `R`; it shows the time it was read, and sizes are estimates anyway (MySQL caches table statistics). The reads use only `information_schema` and the `mysql` grant tables and never touch table data, in line with the metadata-first rule.
+
+---
+
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

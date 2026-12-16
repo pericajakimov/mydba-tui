@@ -4,7 +4,7 @@
 > Keep it short and current. Update it whenever a spec starts, finishes, or a
 > decision is made.
 
-Last reviewed: 2026-12-14
+Last reviewed: 2026-12-16
 
 ---
 
@@ -24,12 +24,12 @@ Milestone 8 (Polish) is partly done. The plan to 1.0 is in `ROADMAP.md`
 | Export Framework (10 formats, interactive and streaming) | Done |
 | Administration (Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication, Performance) | Done |
 | Monitoring (Overview, InnoDB, Throughput, Locks, Replication) | Done |
-| Help (`F1` browser, 71 topics, search, DBA guides) | Done |
+| Help (`F1` browser, 72 topics, search, DBA guides) | Done |
 | Polish | Error handling and the connection model done; the rest is in the backlog below |
 
 ## Health Snapshot
 
-- `pytest`: 1412 passed after `contextual-help` (2026-12-14).
+- `pytest`: 1491 passed after `schema-details` (2026-12-16); `make test` runs in parallel (about 1 minute, `make test-serial` about 6).
 - Version `0.9.0` in `pyproject.toml` and `src/mydba_tui/__init__.py`. The git
   tag `v0.9.0` is created by the user when committing the release (and `v0.8.0` was
   created late, on the 0.8.0 release commit).
@@ -58,12 +58,12 @@ order. Each becomes its own spec in `.kiro/specs/<name>/`. Items marked
 
 ## Progress at a Glance
 
-Updated 2026-12-14. Done: 12 of 25 items.
+Updated 2026-12-16. Done: 13 of 28 items.
 
 | Version | Done | Open |
 |---|---|---|
 | 0.9.0 Daily Use | `app-logging` (1), `workspace-exit-speed` (2), `ui-thread-free` (2a), `remote-connection-speed` (2b), `profile-groups` (7), `grid-alignment` (8), `monitoring-graph-render` (8a), `sql-comments-and-hints` (6), `keymap-review` (3, with the old 4), `copy-text` (5), `contextual-help` (4a) | none: **released 2026-12-14** |
-| 0.10.0 Insight | none | `schema-details` (9), `replication-channels` (10), `performance-query-highlight` (11) |
+| 0.10.0 Insight | `schema-details` (9) | `replication-channels` (10), `performance-query-highlight` (11), `small-improvements` (11a), `object-tabs-look` (11b), `app-look-and-focus` (11c) |
 | 0.11.0 Configuration and Performance | none | `settings-editor` (12), `themes-and-config-polish` (13), `performance-and-rendering` (14) |
 | 0.12.0 Workflow | `credits-and-libraries` (16a) | `query-history` (15), `search-and-command-palette` (16) |
 | 1.0.0 | none | `full-code-review` (17), `release-1-0-readiness` (18) |
@@ -89,9 +89,12 @@ Updated 2026-12-14. Done: 12 of 25 items.
 
 | # | Candidate | What and why | Source doc | Size |
 |---|---|---|---|---|
-| 9 | `schema-details` (user note) | Enter on a database in the Object Browser shows only its own tree today. Show schema details: total size (data and index), collation and character set, object counts, and other facts a DBA wants | `docs/06-object-browser.md` | M |
+| 9 | `schema-details` (user note) **Done 2026-12-16** | Enter on a database in the Object Browser shows only its own tree today. Show schema details: total size (data and index), collation and character set, object counts, and other facts a DBA wants | `docs/06-object-browser.md` | M |
 | 10 | `replication-channels` (user note) | Replication tab: support multiple channels and show more detail about the replication status | `docs/07-administration.md` | M |
 | 11 | `performance-query-highlight` (user note) | Performance tab, Queries: SQL highlighting in the grid, if the grid allows it | `docs/07-administration.md`, `docs/09-rendering.md` | S-M |
+| 11a | `small-improvements` (user note, 2026-12-16) | A set of small changes from the user's notes (to be given when the spec starts). First item: auto increment usage (percent of the column type's range used) in the table General tab; `schema-details` already shows it per schema | `docs/06-object-browser.md` | S |
+| 11b | `object-tabs-look` (user note, 2026-12-16) | The look and the information of the schema page on the object info tabs: coloured blocks, findings that name tables, columns and indexes (duplicate indexes from the `sys` views), grants. Notes: `.kiro/specs/object-tabs-look/requirements.md` | `docs/06-object-browser.md` | M |
+| 11c | `app-look-and-focus` (user note, 2026-12-16) | Theme-aware colours everywhere, and a visible frame on what has focus on every screen (SQL Workspace pattern; done for the Object Browser tree and the schema page). Notes: `.kiro/specs/app-look-and-focus/requirements.md` | `docs/03-ui-principles.md` | M |
 
 ## 0.11.0: Configuration and Performance
 
@@ -129,8 +132,9 @@ Grafana, deployment or migration tooling, automation platform.
 
 # Active Spec
 
-None. 0.9.0 (Daily Use) was released 2026-12-14. Next: 0.10.0 Insight, starting with
-`schema-details` (9), then `replication-channels` (10) and `performance-query-highlight` (11).
+None. `schema-details` (9) finished 2026-12-16. Next in 0.10.0 Insight: `replication-channels` (10),
+`performance-query-highlight` (11), `small-improvements` (11a), `object-tabs-look` (11b) and
+`app-look-and-focus` (11c).
 
 ---
 
@@ -138,6 +142,7 @@ None. 0.9.0 (Daily Use) was released 2026-12-14. Next: 0.10.0 Insight, starting 
 
 | Spec | Finished | Notes |
 |---|---|---|
+| `schema-details` | 2026-12-16 | The schema page of the Object Browser. The details of all schemas are read once after connect (5 aggregate statements on the Monitoring connection, `R` reads again), kept in memory, and drawn on selection without any statement. Blocks: schema (character set, collation, encryption, read only), size (with free of file), objects, storage engines, 10 largest tables, facts to look at that name the tables (no primary key, other collation, fragmented, auto increment at 80% or more), and grants (global and schema level with pattern grants, then table, view, column, procedure and function grants; `ALL PRIVILEGES`, wrapped lists, accounts in three colours). Look: coloured titles with a rule, findings coloured warning or success, one colour per grant level, theme variables only, a focus frame on the tree and the page. Found while building: `columns.column_key = 'PRI'` misses tables with only a unique `NOT NULL` key (the check reads `table_constraints`); `data_free` can exceed the data, so the page shows the free share of the file. Also: `make test` in parallel with `pytest-xdist` (about 1 minute). Confirmed by the user in the real app. `.kiro/specs/schema-details/`. MDBA-0036. 1491 tests. |
 | `contextual-help` | 2026-12-14 | The full help module. `F1` opens a help browser (a big modal) at the topic for the focused part of the screen: the panel with no sub tab focused, the sub tab, or the open detail window. Home page, next and previous (`N`, `P`), history (`[`, `]`), search (`Ctrl+F`, `/`) over title, keywords, headings and text with ranked results and highlighted words, `G` and `F` for the page. 71 topics as Markdown files in `src/mydba_tui/help/` (three parts each: What it is, Using this view, DBA notes; longer introductions for the module panels), keys filled from the key map, fixed callout words, themed colours. Four DBA guides. A screen declares its topic with `@help_topic`; tests fail for a declared topic with no file, an invalid or unused file, a tab with no topic, a wrong callout word, or a key name not in the key map. Rules in `docs/25-help-content-guide.md` and `.kiro/steering/help-content.md`. Changes while building: a modal instead of a full screen, the third section `What it is`; one drill-down topic for Performance; no Settings topic (placeholder screen). Confirmed by the user in the real app. `.kiro/specs/contextual-help/`. MDBA-0035. 1412 tests. |
 | `copy-text` | 2026-12-09 | `G` copies what is shown and `F` saves it to a file on every screen and detail view (in the SQL editor `Ctrl+G` copies, `Ctrl+S` saves; on the results `G` and `F`). Each view builds its copy text next to its display text: views about SQL give statements closed with `;` and the other lines as `-- ` comments (pasteable and runnable), information views give plain text, tables follow `result_format`. The copy reaches the user's own clipboard also from a server over ssh or AWS SSM (OSC 52, `tmux` options, local tools, the `clipboard` setting with `auto`, `osc52`, `local`, `off`), and the message says what was done (green, "sent to the terminal", or a warning). Also fixed on the way: the Performance breakdown tables are `DataTable`s like the main grids, one focus frame everywhere, the Workspace focuses the editor and `F4` works from the real focus, the statement in the results is highlighted. Confirmed by the user in the real app. Terminal checks are the final test round (`docs/24-terminal-test-plan.md`). Whole-grid export is the later item `grid-export`. `.kiro/specs/copy-text/`. MDBA-0034. 1308 tests. |
 | `keymap-review` | 2026-12-08 | One keymap for the whole app (backlog items 3 and 4 merged; `sql-editor-editing` closed into it). `ui/keymap.py` is the one table that builds every screen's bindings (letters in both cases); `docs/23-key-reference.md` lists every key, ours and Textual's, and tests keep table, document and installed Textual in line. Module keys `B A M W C` work from every module (`ui/navigation.py`; `S` kept for Settings). SQL Workspace: `F1` help (empty modal), `F2` more-actions menu, `F3` format, `F4` focus, `F5` run, `F6` explain menu, `F7` editor full screen, `F8` results full screen, `F9` cancel, `F10` exit; `Ctrl+A` select all; format, file load and "send SQL" are one undo step each. `K` kills a connection or blocker, `Q` a query, `H` hide sleeping, `T` to Workspace, Groups move with `Shift+Up` / `Shift+Down`. Two-line footer (`ui/widgets/key_footer.py`) with `Ctrl+P` shown. Checked: a focused input consumes letter keys before priority bindings (typing in filters is safe). Confirmed by the user in the real app. `.kiro/specs/keymap-review/`. MDBA-0033. 1131 tests. |
@@ -203,4 +208,5 @@ Record questions here instead of in chat. Answer them by editing this file.
 | 2026-12-09 | `copy-text` done: one copy key (`G`, `Ctrl+G` in the editor), one save key (`F`, `Ctrl+S` for the SQL), OSC 52 to reach the user's own clipboard from a server, SQL views copy as runnable SQL with `-- ` comments, `Ctrl+F` kept free for a future search. See MDBA-0034. Whole-grid export split off as `grid-export` (later version). |
 | 2026-12-14 | Cut `0.9.0` (Daily Use): all twelve items done, version bumped, `[Unreleased]` renamed in the changelog, tags `v0.8.0` (on the 0.8.0 release commit) and `v0.9.0`. Next version is 0.10.0 Insight. |
 | 2026-12-14 | `contextual-help` done: the in-app help is Markdown files in the package (one per topic, three sections), a help browser opened with `F1` as a big modal, search from the start, keys from the key map, and tests that make help part of every screen. Rule: a change to a screen includes its help topic (`.kiro/steering/help-content.md`). See MDBA-0035. |
+| 2026-12-16 | `schema-details` done: schema details are read once for all schemas after connect and cached (MDBA-0036); findings name the tables concerned, not only counts; colours are theme variables (`$text-*`), a focused area has a visible frame; `make test` runs in parallel. Follow-up specs: `object-tabs-look` (11b), `app-look-and-focus` (11c). |
 | 2026-12-06 | Cut `0.8.0` now (the roadmap's old 0.9 label was not reached). One roadmap file only: `docs/17-roadmap.md` merged into `ROADMAP.md`. Path to 1.0 is 0.9.0 Daily Use, 0.10.0 Insight, 0.11.0 Configuration and Performance, 0.12.0 Workflow. `terminal-compatible-keybindings` merged into `keymap-review`. |

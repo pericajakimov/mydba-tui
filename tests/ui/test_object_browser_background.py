@@ -13,6 +13,7 @@ from mydba_tui.connection import ConnectionResult, ConnectionRole, ConnectionSet
 from mydba_tui.models.profile import Profile
 from mydba_tui.server import ServerInfo
 from mydba_tui.services.dependencies import DependencyGraph
+from mydba_tui.services.schema_details import SchemaDetailsCache
 from mydba_tui.ui.screens.main_workspace import MainWorkspaceScreen
 from tests.ui.latent import LatentConnection
 
@@ -27,6 +28,9 @@ class Env:
         self.schemas = ["a", "b", "c"]
         self.graph_gate: threading.Event | None = None
         self.graph_error: Exception | None = None
+        self.details = SchemaDetailsCache()
+        self.details_gate: threading.Event | None = None
+        self.details_error: Exception | None = None
         self.monitoring = monitoring
         self.app = MyDBAApp()
 
@@ -41,6 +45,14 @@ class Env:
     def get_schemas(self, conn: Any) -> list[str]:
         result: list[str] = conn.query("schemas", list(self.schemas))
         return result
+
+    def load_details(self, conn: Any, *args: Any, **kwargs: Any) -> SchemaDetailsCache:
+        conn.query("details")
+        if self.details_gate is not None:
+            self.details_gate.wait(3)
+        if self.details_error is not None:
+            raise self.details_error
+        return self.details
 
     def build_graph(self, conn: Any) -> DependencyGraph:
         conn.query("graph")
@@ -63,13 +75,15 @@ def run(
     scenario: Callable[[Env, MainWorkspaceScreen, Any], Awaitable[None]],
     delay: float = 0.0,
     monitoring: bool = True,
+    env: Env | None = None,
 ) -> Env:
-    env = Env(delay, monitoring)
+    env = env if env is not None else Env(delay, monitoring)
 
     async def go() -> None:
         with (
             patch("mydba_tui.ui.screens.main_workspace.get_schemas", env.get_schemas),
             patch("mydba_tui.services.dependencies.build_dependency_graph", env.build_graph),
+            patch("mydba_tui.ui.screens.main_workspace.load_schema_details", env.load_details),
         ):
             async with env.app.run_test(size=(140, 40)) as pilot:
                 await pilot.pause(0.3)
@@ -108,7 +122,7 @@ def test_show_runs_no_statement_on_the_ui_thread_and_loads_tree_and_graph() -> N
 
     env = run(scenario)
     assert env.latent.main_thread_calls() == []
-    assert sorted(env.labels()) == ["graph", "schemas"]
+    assert sorted(env.labels()) == ["details", "graph", "schemas"]
 
 
 def test_an_ordinary_return_keeps_tree_and_content_and_builds_nothing() -> None:
@@ -122,6 +136,7 @@ def test_an_ordinary_return_keeps_tree_and_content_and_builds_nothing() -> None:
 
     env = run(scenario)
     assert env.labels().count("graph") == 1  # once per connection, not per return
+    assert env.labels().count("details") == 1
     assert env.labels().count("schemas") == 2  # the initial load and one merge read
     assert env.latent.main_thread_calls() == []
 

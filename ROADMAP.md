@@ -83,9 +83,12 @@ build order. Versions and their content can be adjusted; changes are recorded in
 
 | Spec (planned) | Scope | Size |
 |---|---|---|
-| `schema-details` | Enter on a database in the Object Browser shows schema details: total size, collation, object counts, and other useful DBA facts, not only its own tree | M |
+| `schema-details` | Enter on a database in the Object Browser shows schema details: total size, collation, object counts, grants, the largest tables, auto increment usage and other useful DBA facts, read once for all schemas after connect and refreshed with `R`. **Done** | M |
 | `replication-channels` | Replication tab: multiple channels, and more detail about the replication status | M |
 | `performance-query-highlight` | Performance tab, Queries: SQL highlighting in the grid, if the grid allows it | S-M |
+| `object-tabs-look` | Apply the look and the information of the `schema-details` page (coloured blocks, findings that name things, duplicate indexes and more) to the table, view, routine, trigger and event tabs; notes in `.kiro/specs/object-tabs-look/` | M |
+| `app-look-and-focus` | Theme-aware colours in all views, and a visible frame on whatever has focus in every module (the SQL Workspace pattern); notes in `.kiro/specs/app-look-and-focus/` | M |
+| `small-improvements` | A set of small changes collected from the user's notes, the first being the auto increment usage in the table General tab (the schema view of `schema-details` already shows it for the whole schema). More notes come when the spec starts | S |
 
 ## 0.11.0: Configuration and Performance
 

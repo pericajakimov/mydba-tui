@@ -2,7 +2,7 @@
 summary: "Who can access the table, and at which grant level."
 order: 70
 keywords: [grants, privileges, access, global, schema, table, column, users]
-related: [administration/users, browser/ddl]
+related: [browser/schema, administration/users, browser/ddl]
 parent: browser/panel
 keys: browser
 ---
@@ -23,6 +23,7 @@ A table of `User`, `Level` and `Privileges`. The effective privileges come from 
 | **TABLE** | `mysql.tables_priv` | This table |
 | **COLUMN** | `mysql.columns_priv` | Some columns of this table |
 
+- **Note:** the account is drawn as **user**`@`host (a host with `%`, any machine, is red), each level has its own colour, privileges have a space after every comma, and a long list wraps under the **Privileges** column. The schema page of the browser lists the same grants for a whole schema, including procedures and functions.
 - **Note:** view-only privileges (`CREATE VIEW`, `SHOW VIEW`) are left out of the table view.
 
 {keys}

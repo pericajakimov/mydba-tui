@@ -2,7 +2,7 @@
 summary: "The tree of schemas and objects, and the metadata of the selected one."
 order: 1
 keywords: [object browser, tree, schema, tables, views, procedures, functions, events, triggers, metadata, reload]
-related: [browser/table-general, browser/dependencies, browser/ddl, getting-started/modules-and-navigation]
+related: [browser/schema, browser/table-general, browser/dependencies, browser/ddl, getting-started/modules-and-navigation]
 keys: browser
 ---
 # Object Browser
@@ -32,14 +32,14 @@ The tree is on the left, the metadata of the selected object on the right. It sh
 
 | Tree level | Contains |
 |---|---|
-| **Schema** | Tables, Views, Procedures, Functions, Events, Triggers, each with a count |
+| **Schema** | Tables, Views, Procedures, Functions, Events, Triggers, each with a count. Select a schema to see its details page (size, collation, largest tables, grants) |
 | **Object** | One table, view, routine, event or trigger |
 
 - **Do:** `Enter` or `Space` opens a node. Select an object with `Enter` to see its tabs.
 - **Do:** `F4` switches focus between the tree and the tabs. In the tabs, `Left` and `Right` change tab.
 - **Note:** a schema loads when you first expand it. A node shows `Loading` until the read arrives.
 - **Note:** leaving the browser and coming back keeps the tree, the expanded nodes and the selected object. The schema list is refreshed in the background.
-- **Tip:** `R` reloads the tree and rebuilds the dependency graph. Use it after you create or drop objects in the SQL Workspace.
+- **Tip:** `R` reloads the tree, rebuilds the dependency graph and reads the schema details again. Use it after you create or drop objects in the SQL Workspace.
 
 {keys}
 
@@ -47,5 +47,5 @@ The tree is on the left, the metadata of the selected object on the right. It sh
 
 - **Why it matters:** answers "what is this object?" without writing `information_schema` queries.
 - **Note:** a table takes about 10 statements to describe. Over a slow link that can take seconds; choosing another object stops the first read at its next statement.
-- **Note:** the dependency graph is built once per connection on a background connection, so the tree never waits for it.
+- **Note:** the dependency graph and the schema details (all schemas at once) are read once per connection on a background connection, so the tree never waits for them.
 - **Tip:** `G` copies the shown tab. SQL tabs copy as runnable SQL with a comment header.

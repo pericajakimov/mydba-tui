@@ -37,13 +37,13 @@ Screenshots will be added here.
 
 | Area | What you get |
 |---|---|
-| **Object Browser** | Schemas, tables, views, procedures, functions, events, and triggers, each with info, DDL, columns, indexes, partitions, grants, dependencies, statistics, and sample data. |
+| **Object Browser** | Schemas, tables, views, procedures, functions, events, and triggers, each with info, DDL, columns, indexes, partitions, grants, dependencies, statistics, and sample data. A schema page shows size, collation, objects, the largest tables, findings that name the tables concerned (no primary key, other collation, fragmentation, auto increment close to its limit) and who has which grants, read once for all schemas after connect. |
 | **SQL Workspace** | Editor with syntax highlighting and autocomplete, run a selection or a script, multiple result sets, `\G`-style vertical output, JSON formatting, `EXPLAIN`, formatter, and a session SQL log. |
 | **Administration** | Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication, and Performance (sys schema diagnostics). Filterable, with opt-in live updates. |
 | **Monitoring** | A lightweight live dashboard (Overview, InnoDB, Throughput, Locks, Replication) with fixed 30-minute graphs that keep filling in the background. Not a replacement for PMM or Grafana. |
 | **Export** | Ten formats (CSV, CSV with semicolons, TSV, SQL INSERT, batched SQL INSERT, JSONL, JSON, XML, HTML, Markdown), exporting the last result or streaming a query straight to a file. New formats plug in. |
 | **Connections** | Profiles with SSL, SSH tunnels, `.my.cnf`, and `.mylogin.cnf`, plus reconnect (automatic for the tool's own connections). |
-| **Help** | `F1` opens a help browser at the topic for the part of the screen you are in: what it is, how to use it, and DBA notes. Home page, next and previous, history, and search. 71 topics and four DBA guides, written as Markdown files you can edit. |
+| **Help** | `F1` opens a help browser at the topic for the part of the screen you are in: what it is, how to use it, and DBA notes. Home page, next and previous, history, and search. 72 topics and four DBA guides, written as Markdown files you can edit. |
 
 Details for each area are in [`docs/`](docs/).
 

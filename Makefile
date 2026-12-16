@@ -1,4 +1,6 @@
-.PHONY: help install install-dev test lint format typecheck clean build run all
+JOBS ?= 6
+
+.PHONY: help install install-dev test test-serial test-spec lint format typecheck clean build run all
 
 
 # Prefer the project virtualenv interpreter if it exists, so targets work
@@ -13,7 +15,9 @@ help:
 	@echo "  install       Install project dependencies"
 	@echo "  install-dev   Install development dependencies"
 	@echo "  run           Run mydba"
-	@echo "  test          Run tests"
+	@echo "  test          Run all tests in parallel (JOBS=6 workers, about 1 minute)"
+	@echo "  test-serial   Run all tests one after the other (about 6 minutes)"
+	@echo "  test-spec     Run chosen test files: make test-spec FILES=\"tests/ui/test_x.py\""
 	@echo "  lint          Run lint checks"
 	@echo "  format        Format source code"
 	@echo "  typecheck     Run mypy checks"
@@ -38,7 +42,13 @@ run:
 
 
 test:
+	$(PYTHON) -m pytest -n $(JOBS)
+
+test-serial:
 	$(PYTHON) -m pytest
+
+test-spec:
+	$(PYTHON) -m pytest $(FILES)
 
 
 lint:

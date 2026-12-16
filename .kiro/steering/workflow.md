@@ -54,7 +54,7 @@ shape.
    its bullets). Each bullet says what the user or the code does differently, and
    names files, helpers, or keys where that helps a later reader.
 3. A `Docs:` line listing the documents updated (docs files, README, ROADMAP,
-   CHANGELOG, project status, ADRs, spec folder and whether the spec is marked
+   CHANGELOG, ADRs, spec folder and whether the spec is marked
    done).
 4. A last line with the test status, for example `750 tests; make format lint
    typecheck test pass.`
@@ -73,7 +73,7 @@ Object Browser
 Connect
 - Server detection runs on the connect worker (open_and_detect) ...
 
-Docs: docs/06, docs/07, docs/02, README, ROADMAP, CHANGELOG, project status;
+Docs: docs/06, docs/07, docs/02, README, ROADMAP, CHANGELOG;
 spec workspace-exit-speed marked done.
 750 tests; make format lint typecheck test pass.
 ```
@@ -85,7 +85,7 @@ prompt in a fenced code block**, never as quoted text, bold text, or inline file
 pasted links lose their file names and the new session cannot tell which file is meant.
 
 - Use plain repository-relative paths written out in full
-  (`.kiro/specs/<spec-name>/requirements.md`, `docs/21-project-status.md`), never a bare
+  (`.kiro/specs/<spec-name>/requirements.md`, `ROADMAP.md`), never a bare
   `requirements.md` or `design.md`.
 - Name the project and the spec, say what to read first, and say the next step.
 - Include what only the user can do when it matters (for example, "tell me when to run
@@ -94,10 +94,10 @@ pasted links lose their file names and the new session cannot tell which file is
 Example:
 
 ```
-Continue the spec "remote-connection-speed" for the mydba-tui project.
+Continue the spec "object-tabs-look" for the mydba-tui project.
 
-First read docs/21-project-status.md (current state and Active Spec), then
-.kiro/specs/remote-connection-speed/requirements.md (approved, with decisions).
+First read ROADMAP.md (the Now block and the 0.10.0 table), then
+.kiro/specs/object-tabs-look/requirements.md (approved, with decisions).
 
-Next step: write .kiro/specs/remote-connection-speed/design.md.
+Next step: write .kiro/specs/object-tabs-look/design.md.
 ```

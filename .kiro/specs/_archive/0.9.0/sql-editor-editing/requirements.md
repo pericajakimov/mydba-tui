@@ -1,7 +1,7 @@
 # SQL Editor Editing Requirements
 
 Status: **Closed 2026-12-08, merged into `keymap-review`** (see
-`.kiro/specs/keymap-review/requirements.md`). Kept as history; its findings were
+`.kiro/specs/_archive/0.9.0/keymap-review/requirements.md`). Kept as history; its findings were
 carried over.
 
 ## Goal

@@ -1,7 +1,7 @@
 # Grid Alignment Design
 
 Status: **Approved 2026-12-07; built.**
-Requirements: `.kiro/specs/grid-alignment/requirements.md` (approved 2026-12-07,
+Requirements: `.kiro/specs/_archive/0.9.0/grid-alignment/requirements.md` (approved 2026-12-07,
 open questions answered: formatted values right-align by pattern, `NULL` stays
 with the numbers).
 

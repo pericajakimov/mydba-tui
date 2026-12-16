@@ -1,7 +1,7 @@
 # Profile Groups Requirements
 
 Status: **Done 2026-12-07** (approved and built; stories 7 and 8 added after the first build).
-Replaces the closed spec `profile-order` (see `.kiro/specs/profile-order/`).
+Replaces the closed spec `profile-order` (see `.kiro/specs/_archive/0.9.0/profile-order/`).
 
 ## Goal
 

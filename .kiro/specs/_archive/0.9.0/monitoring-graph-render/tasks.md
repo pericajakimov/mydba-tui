@@ -2,8 +2,8 @@
 
 Status: **Done, 2026-12-07.**
 
-Requirements: `.kiro/specs/monitoring-graph-render/requirements.md` (approved 2026-12-07).
-Design: `.kiro/specs/monitoring-graph-render/design.md` (approved 2026-12-07).
+Requirements: `.kiro/specs/_archive/0.9.0/monitoring-graph-render/requirements.md` (approved 2026-12-07).
+Design: `.kiro/specs/_archive/0.9.0/monitoring-graph-render/design.md` (approved 2026-12-07).
 
 Order: log lines and measurement first (to confirm the cause before any fix),
 then the fix, then tests and the quality gates. The user tests in the real app;

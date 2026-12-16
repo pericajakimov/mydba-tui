@@ -3,7 +3,7 @@
 Status: **Closed 2026-12-07, superseded by `profile-groups`**; not implemented. The
 grouping function, the unknown-value group and the form fix in this design carry over
 to `profile-groups`. See the Status note in `requirements.md`.
-Requirements: `.kiro/specs/profile-order/requirements.md` (approved).
+Requirements: `.kiro/specs/_archive/0.9.0/profile-order/requirements.md` (approved).
 
 ## 1. Approach
 

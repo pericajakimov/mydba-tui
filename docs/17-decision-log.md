@@ -467,7 +467,7 @@ One connection let a long statement block the whole tool, ran the tool's queries
 
 ## Decision
 
-The application log is made self-describing and measurable. One redacting formatter masks password-like text in every line, so no log call has to remember to. Every line carries a run id and the thread name. A UI-thread stall detector (a 0.1 s heartbeat on the UI thread and a small daemon thread that only reads timestamps and the UI thread's stack) logs stalls longer than 250 ms at `WARNING`, with the stack at `DEBUG`. Loads, actions, and screen changes are timed through helpers that have no parameter for SQL. See `.kiro/specs/app-logging/`.
+The application log is made self-describing and measurable. One redacting formatter masks password-like text in every line, so no log call has to remember to. Every line carries a run id and the thread name. A UI-thread stall detector (a 0.1 s heartbeat on the UI thread and a small daemon thread that only reads timestamps and the UI thread's stack) logs stalls longer than 250 ms at `WARNING`, with the stack at `DEBUG`. Loads, actions, and screen changes are timed through helpers that have no parameter for SQL. See `.kiro/specs/_archive/0.9.0/app-logging/`.
 
 ## Rationale
 
@@ -481,7 +481,7 @@ The application log is made self-describing and measurable. One redacting format
 
 ## Decision
 
-The UI thread never sends a statement. Every read runs on a worker thread and is handed back to the UI thread, which shows "Loading…" until the data arrives. Reads use `BackgroundLoad` (`ui/background.py`): latest result wins per key, under the connection's guard, stale multi-statement reads stop at `checkpoint()`. Reads the user asked for use the UI connection, background reads (schema merge, dependency graph, Administration grids) the Monitoring connection. A detector in `log_sql` writes a `WARNING` to `app.log` for any statement sent from the UI thread, and the flows tests fail on it. Stopping the sampler and supervisor and closing replaced connections happen on a `mydba-retire` thread. See `.kiro/specs/workspace-exit-speed/` and `.kiro/specs/ui-thread-free/`.
+The UI thread never sends a statement. Every read runs on a worker thread and is handed back to the UI thread, which shows "Loading…" until the data arrives. Reads use `BackgroundLoad` (`ui/background.py`): latest result wins per key, under the connection's guard, stale multi-statement reads stop at `checkpoint()`. Reads the user asked for use the UI connection, background reads (schema merge, dependency graph, Administration grids) the Monitoring connection. A detector in `log_sql` writes a `WARNING` to `app.log` for any statement sent from the UI thread, and the flows tests fail on it. Stopping the sampler and supervisor and closing replaced connections happen on a `mydba-retire` thread. See `.kiro/specs/_archive/0.9.0/workspace-exit-speed/` and `.kiro/specs/_archive/0.9.0/ui-thread-free/`.
 
 ## Rationale
 
@@ -495,7 +495,7 @@ Over an SSH tunnel to Aurora (about 330 ms per statement) every statement on the
 
 ## Decision
 
-Get the data a screen needs in as few round trips as possible, preferably one. Reads that belong together are combined into one statement (`UNION ALL` of `(kind, name, value)` rows, `SHOW ... WHERE name IN (...)`, subqueries, `GROUP_CONCAT`), with a fallback to separate statements when the server cannot answer the combined one, remembered per connection. Probes that are expected to fail are not used: the statement form is chosen from the server version. Session setup is one statement. The client tracks what it already knows (current database) instead of asking. The multi-statement mode of the connector is not used, because it is a connection-wide flag and the Monitoring connection also runs every Administration load. The number of statements of each load is written to `app.log` (`statements=N`). See `.kiro/specs/remote-connection-speed/` and `docs/16-coding-standards.md` (SQL Round Trips).
+Get the data a screen needs in as few round trips as possible, preferably one. Reads that belong together are combined into one statement (`UNION ALL` of `(kind, name, value)` rows, `SHOW ... WHERE name IN (...)`, subqueries, `GROUP_CONCAT`), with a fallback to separate statements when the server cannot answer the combined one, remembered per connection. Probes that are expected to fail are not used: the statement form is chosen from the server version. Session setup is one statement. The client tracks what it already knows (current database) instead of asking. The multi-statement mode of the connector is not used, because it is a connection-wide flag and the Monitoring connection also runs every Administration load. The number of statements of each load is written to `app.log` (`statements=N`). See `.kiro/specs/_archive/0.9.0/remote-connection-speed/` and `docs/16-coding-standards.md` (SQL Round Trips).
 
 ## Rationale
 
@@ -509,7 +509,7 @@ Over an SSH tunnel to Aurora every statement costs about 330 ms whatever it does
 
 ## Decision
 
-Connection profiles belong to user-defined **groups** (name, colour, order), not to a fixed set of environments. The group list is stored in `profiles.yaml` under `profile_groups`, next to the profiles, with defaults DEV, QA, STAGE, PROD. A profile's `environment` field became `group`; the old key is not read and there is no migration code. Groups are managed in the app (key `G` in the Connection Profiles screen); a rename also renames the profiles, and a profile whose group is empty or undefined is listed under the reserved group `Ungrouped`. See `.kiro/specs/profile-groups/`.
+Connection profiles belong to user-defined **groups** (name, colour, order), not to a fixed set of environments. The group list is stored in `profiles.yaml` under `profile_groups`, next to the profiles, with defaults DEV, QA, STAGE, PROD. A profile's `environment` field became `group`; the old key is not read and there is no migration code. Groups are managed in the app (key `G` in the Connection Profiles screen); a rename also renames the profiles, and a profile whose group is empty or undefined is listed under the reserved group `Ungrouped`. See `.kiro/specs/_archive/0.9.0/profile-groups/`.
 
 ## Rationale
 
@@ -523,7 +523,7 @@ Connection profiles belong to user-defined **groups** (name, colour, order), not
 
 ## Decision
 
-SQL is highlighted by one tokenizer and one style table (`utils/sql_tokens.py`), used by the Rich views (`highlight_mysql`) and by the SQL Workspace editor (`SqlTextArea`, `language=None`, tree-sitter highlighting not used). Version comments (`/*!NNNNN ... */`, `/*M!NNNNN ... */`) and optimizer hints (`/*+ ... */`) are executable code and have their own styles. The formatter keeps and formats them itself (`workspace/formatting.py`), because sqlglot drops them and cannot read partition clauses. The SQL log keeps every comment and writes `///` where a `--` or `#` comment ends. See `.kiro/specs/sql-comments-and-hints/`.
+SQL is highlighted by one tokenizer and one style table (`utils/sql_tokens.py`), used by the Rich views (`highlight_mysql`) and by the SQL Workspace editor (`SqlTextArea`, `language=None`, tree-sitter highlighting not used). Version comments (`/*!NNNNN ... */`, `/*M!NNNNN ... */`) and optimizer hints (`/*+ ... */`) are executable code and have their own styles. The formatter keeps and formats them itself (`workspace/formatting.py`), because sqlglot drops them and cannot read partition clauses. The SQL log keeps every comment and writes `///` where a `--` or `#` comment ends. See `.kiro/specs/_archive/0.9.0/sql-comments-and-hints/`.
 
 ## Rationale
 
@@ -561,7 +561,7 @@ The tool lives on tooling servers reached over AWS SSM, where no local clipboard
 
 ## Decision
 
-The in-app help is a set of Markdown files in the package (`src/mydba_tui/help/<area>/<topic>.md`), one per topic, with YAML front matter and three sections: What it is, Using this view, DBA notes. No help text is written in Python. A view declares its topic with `@help_topic`; `F1` opens a help browser (a big modal, our own, on Textual's `Markdown` widget, not `MarkdownViewer`) at the topic for the focused part of the screen, with a home page, next and previous, history, and a pure-Python in-memory search. Keys in a page come from the key map through a `{keys}` placeholder. Tests make help part of every screen: a declared topic without a file, an invalid or unused file, a tab without a topic, and a key name that is not in the key map all fail. See `.kiro/specs/contextual-help/` and `docs/25-help-content-guide.md`.
+The in-app help is a set of Markdown files in the package (`src/mydba_tui/help/<area>/<topic>.md`), one per topic, with YAML front matter and three sections: What it is, Using this view, DBA notes. No help text is written in Python. A view declares its topic with `@help_topic`; `F1` opens a help browser (a big modal, our own, on Textual's `Markdown` widget, not `MarkdownViewer`) at the topic for the focused part of the screen, with a home page, next and previous, history, and a pure-Python in-memory search. Keys in a page come from the key map through a `{keys}` placeholder. Tests make help part of every screen: a declared topic without a file, an invalid or unused file, a tab without a topic, and a key name that is not in the key map all fail. See `.kiro/specs/_archive/0.9.0/contextual-help/` and `docs/25-help-content-guide.md`.
 
 ## Rationale
 

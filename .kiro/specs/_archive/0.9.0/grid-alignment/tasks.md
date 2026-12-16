@@ -2,8 +2,8 @@
 
 Status: **Done, 2026-12-07** (953 tests; tested in the real app by the user). (tasks 1 to 5 done, 947 tests).
 
-Requirements: `.kiro/specs/grid-alignment/requirements.md` (approved 2026-12-07).
-Design: `.kiro/specs/grid-alignment/design.md` (approved 2026-12-07).
+Requirements: `.kiro/specs/_archive/0.9.0/grid-alignment/requirements.md` (approved 2026-12-07).
+Design: `.kiro/specs/_archive/0.9.0/grid-alignment/design.md` (approved 2026-12-07).
 
 Order: the pure helper first (testable alone), then the grids, then tests and
 the quality gates. The user tests in the real app; the docs close-out and the

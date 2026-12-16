@@ -2,7 +2,7 @@
 
 Status: Done 2026-12-07 (implemented and confirmed; results in 11.1 and 11.2)
 
-Requirements: `.kiro/specs/remote-connection-speed/requirements.md`.
+Requirements: `.kiro/specs/_archive/0.9.0/remote-connection-speed/requirements.md`.
 
 ## 1. Summary
 

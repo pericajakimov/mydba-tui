@@ -1,132 +1,139 @@
 # mydba Roadmap
 
-This is the single roadmap for **mydba**. It says what is built, what comes next,
-and what each version needs before it is released.
+The single source of truth for **what is done, what we are doing now, and what is
+planned**. Read this first when starting a session.
 
-- What has been built, release by release: [`CHANGELOG.md`](CHANGELOG.md).
-- Current state, active spec, and the detailed backlog:
-  [`docs/21-project-status.md`](docs/21-project-status.md).
-- How features are specified and built: `docs/20-spec-driven-development.md`.
+- What was built, release by release: [`CHANGELOG.md`](CHANGELOG.md).
+- Architecture decisions: [`docs/17-decision-log.md`](docs/17-decision-log.md) and `docs/adr/`.
+- How specs are written, built and archived: [`docs/20-spec-driven-development.md`](docs/20-spec-driven-development.md).
 
----
-
-# Vision
-
-> Build the best terminal-based MySQL administration tool for professional MySQL
-> DBAs.
-
-`mydba` makes experienced DBAs more productive through a fast, keyboard-first,
-metadata-first terminal interface.
-
-Development principles:
-
-- Start small, deliver working software early, avoid over-engineering.
-- Prioritize DBA workflows; prefer refinement over feature accumulation.
-- Keep the architecture extensible and simple.
+> **Vision:** the best terminal-based MySQL administration tool for professional
+> MySQL DBAs: fast, keyboard-first, metadata-first. Start small, deliver early,
+> avoid over-engineering, prefer refinement over feature accumulation.
 
 ---
 
-# Current Version: 0.8.0
+# Now
 
-Released 2026-12-06. Milestones 1 to 7 are complete and Milestone 8 (Polish) is
-partly done. A DBA can connect, browse metadata, write and run SQL, administer
-the server, and watch it live.
-
-**0.9.0 (Daily Use)** added the app-wide keymap, copy and save, profile groups, the `F1` help
-browser and the speed and logging work listed in the section below.
-
-| Area | State |
+| | |
 |---|---|
-| Foundation: TUI application, logging, configuration, themes | Done |
-| Connection Manager: profiles, user-defined profile groups, backend detection, `.my.cnf` and `.mylogin.cnf`, SSL, SSH tunnel, reconnect | Done |
-| Object Browser: schemas, tables, views, routines, events, triggers, DDL, dependencies, grants, sample data | Done |
-| SQL Workspace: editor, highlighting, execution, EXPLAIN, vertical and JSON output, session log, autocomplete, formatter | Done |
-| Administration: Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication, Performance | Done |
-| Monitoring: live braille graphs in sub-tabs (Overview, InnoDB, Throughput, Locks, Replication), background sampling | Done |
-| Help: `F1` browser with 71 topics, search and four DBA guides | Done |
-| Export Framework: CSV, CSV-semicolon, TSV, SQL INSERT and batch, JSONL, JSON, XML, HTML, Markdown; interactive and streaming; plugin-based | Done |
-| Polish: error handling and the connection model (three connections, `F9` cancel, auto-reconnect, ADR-0008) | Done |
-| Polish: everything else | Planned, see below |
+| **Released** | **0.9.0 Daily Use** (2026-12-14) |
+| **Working on** | **0.10.0 Insight**: 1 of 6 specs done |
+| **Active spec** | none |
+| **Next up** | `replication-channels` |
+| **Tests** | 1491 passing (`make test` about 1 minute) |
+| **Last updated** | 2026-12-16 |
+
+**Status legend:** ✅ done · 🔄 in progress · ⬜ planned · ➖ closed or merged (no work)
+
+**Progress to 1.0:** 0.9.0 ✅ released · 0.10.0 🔄 (1/6) · 0.11.0 ⬜ (0/3) · 0.12.0 ⬜ (1/4) · 1.0.0 ⬜ (0/2)
+
+---
+
+# What Works Today
+
+| Area | Status |
+|---|---|
+| Foundation: TUI application, logging, configuration, themes | ✅ |
+| Connection Manager: profiles, groups, `.my.cnf` and `.mylogin.cnf`, SSL, SSH tunnel, reconnect | ✅ |
+| Object Browser: all object types, DDL, dependencies, grants, sample data, schema page | ✅ |
+| SQL Workspace: editor, highlighting, EXPLAIN, autocomplete, formatter, session log | ✅ |
+| Administration: Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication, Performance | ✅ |
+| Monitoring: live graphs (Overview, InnoDB, Throughput, Locks, Replication), background sampling | ✅ |
+| Export Framework: 10 formats, interactive and streaming | ✅ |
+| Help: `F1` browser, 72 topics, search, four DBA guides | ✅ |
+| Polish: error handling, three connections, `F9` cancel, auto-reconnect | ✅ |
+| Polish: look and focus, settings editor, performance | ⬜ see 0.10.0 and 0.11.0 |
 
 ---
 
 # Path to 1.0
 
-Each version is a small set of specs. Order inside a version is the suggested
-build order. Versions and their content can be adjusted; changes are recorded in
-`docs/21-project-status.md`.
+Each version is a small set of specs, listed in suggested build order. Versions
+and their content can change; record the change here.
 
-## 0.9.0: Daily Use
+## ✅ 0.9.0: Daily Use (released 2026-12-14)
 
-**Released 2026-12-14.**
+**Goal:** remove the daily friction in the SQL Workspace and the app keys. Specs
+are in `.kiro/specs/_archive/0.9.0/`.
 
-**Goal:** remove the daily friction in the SQL Workspace and the app keys.
+| Status | Spec | What it did | Size |
+|---|---|---|---|
+| ✅ | `app-logging` | `app.log` with run id, timings, redaction, stall watchdog | M |
+| ✅ | `workspace-exit-speed` | Returning to the Object Browser no longer freezes the UI (3.3 s to 31-81 ms on Aurora over SSH) | S-M |
+| ✅ | `ui-thread-free` | The UI thread never sends a statement; a detector in `app.log` finds violations | M-L |
+| ✅ | `remote-connection-speed` | Fewer round trips on slow links (Monitoring tick 10 statements to 2) | M |
+| ✅ | `keymap-review` | One keymap for the whole app, keys that work in any terminal (merged `sql-editor-editing`) | M |
+| ➖ | `sql-editor-editing` | Merged into `keymap-review` | M |
+| ✅ | `sql-comments-and-hints` | Version comments and optimizer hints shown and formatted as code | S-M |
+| ✅ | `copy-text` | `G` copies what is shown, to the user's own clipboard, also over ssh and AWS SSM | M |
+| ✅ | `profile-groups` | User-defined profile groups (name, colour, order) | M |
+| ➖ | `profile-order` | Closed, superseded by `profile-groups` | S |
+| ✅ | `grid-alignment` | Numbers right-aligned in every grid | S |
+| ✅ | `monitoring-graph-render` | Monitoring graphs appear at full size at once | S-M |
+| ✅ | `contextual-help` | `F1` help browser: contextual topics, home, history, search | L |
 
-| Spec (planned) | Scope | Size |
-|---|---|---|
-| `app-logging` | Proper `app.log`: log what the app is doing, in detail (connections, screens, loads, timings, errors). Built first because it helps diagnose the next item. **Done** | M |
-| `workspace-exit-speed` | Going back to the Object Browser must not freeze the UI (dependency graph and schema list off the UI thread, built once); Administration loads only the shown tab **Done** | S-M |
-| `ui-thread-free` | The UI thread never sends a query: workers prepare data, screens show loading or not-available states, a detector in `app.log` finds violations. **Done** | M-L |
-| `remote-connection-speed` | Fewer round trips on slow links (SSH tunnel, Aurora): combined Monitoring reads, replication sampled only on replicas with version-based commands, one-statement session setup, no extra statement per run. **Done** | M |
-| `keymap-review` | One review and one coherent plan for all key bindings in the SQL Workspace and the whole app; keys that work in any terminal (no `Ctrl+Shift+` dependence) **Done** | M |
-| `sql-editor-editing` | Standard editing in the SQL editor: undo, redo, cut, copy, paste, select all, and so on; full-screen editor (no results) and full-screen results (no editor) Merged into `keymap-review`. **Done** | M |
-| `contextual-help` | The full help module: `F1` opens a help browser at the topic for the focused part of the screen (what it is, how to use it, DBA notes); home page, next and previous, history, and full-text search; 71 topics as Markdown files in `src/mydba_tui/help/`, keys filled from the keymap, a test that fails when a screen has no help. **Done** | L |
-| `copy-text` | `G` copies everything the user sees, keyboard only, to the clipboard of the user's own machine (also over ssh and AWS SSM); SQL views copy SQL with the details as comments, information views copy plain text. **Done** | M |
-| `sql-comments-and-hints` | Version comments (`/*!80000 ... */`) and optimizer hints (`/*+ ... */`) are executable code, not comments; show them differently (for example the partitions part of a DDL); the editor uses the same highlighter as the views, the formatter handles them, the SQL log keeps them. **Done** | S-M |
-| `profile-groups` | User-defined connection groups (name, colour, order in `profiles.yaml`, managed in the app with G) replace the fixed environments PROD, STAGE, QA, DEV; the default list is DEV, QA, STAGE, PROD. **Done** | M |
-| `grid-alignment` | Numbers right-aligned in every grid, with number colours in the Performance grids. **Done** | S |
-| `monitoring-graph-render` | Monitoring sub tabs show their graphs at full size at once (today: a few seconds of wait, and small graphs in the top left corner first). **Done** | S-M |
+## 🔄 0.10.0: Insight (in progress)
 
-## 0.10.0: Insight
+**Goal:** show more of what a DBA needs to know, and make every view look and
+behave the same.
 
-**Goal:** show more of what a DBA needs to know.
+| Status | Spec | Scope | Size |
+|---|---|---|---|
+| ✅ | `schema-details` | Schema page: size, objects, engines, largest tables, findings that name tables, grants; read once after connect, `R` refreshes. Done 2026-12-16, MDBA-0036 | M |
+| ⬜ | `replication-channels` | Replication tab: multiple channels, more detail about the status | M |
+| ⬜ | `performance-query-highlight` | Performance, Queries: SQL highlighting in the grid, if the grid allows it | S-M |
+| ⬜ | `small-improvements` | Small changes from the user's notes (given when the spec starts). First: auto increment usage in the table General tab | S |
+| ⬜ | `object-tabs-look` | The look and information of the schema page on the object tabs: coloured blocks, findings that name things, duplicate indexes. Notes: `.kiro/specs/object-tabs-look/` | M |
+| ⬜ | `app-look-and-focus` | Theme-aware colours everywhere and a visible focus frame on every screen. Notes: `.kiro/specs/app-look-and-focus/` | M |
 
-| Spec (planned) | Scope | Size |
-|---|---|---|
-| `schema-details` | Enter on a database in the Object Browser shows schema details: total size, collation, object counts, grants, the largest tables, auto increment usage and other useful DBA facts, read once for all schemas after connect and refreshed with `R`. **Done** | M |
-| `replication-channels` | Replication tab: multiple channels, and more detail about the replication status | M |
-| `performance-query-highlight` | Performance tab, Queries: SQL highlighting in the grid, if the grid allows it | S-M |
-| `object-tabs-look` | Apply the look and the information of the `schema-details` page (coloured blocks, findings that name things, duplicate indexes and more) to the table, view, routine, trigger and event tabs; notes in `.kiro/specs/object-tabs-look/` | M |
-| `app-look-and-focus` | Theme-aware colours in all views, and a visible frame on whatever has focus in every module (the SQL Workspace pattern); notes in `.kiro/specs/app-look-and-focus/` | M |
-| `small-improvements` | A set of small changes collected from the user's notes, the first being the auto increment usage in the table General tab (the schema view of `schema-details` already shows it for the whole schema). More notes come when the spec starts | S |
+## ⬜ 0.11.0: Configuration and Performance
 
-## 0.11.0: Configuration and Performance
+**Goal:** configurable from the UI, and fast on large servers.
 
-**Goal:** make the tool configurable from the UI and fast on large servers.
+| Status | Spec | Scope | Size |
+|---|---|---|---|
+| ⬜ | `settings-editor` | A settings window to view and edit `settings.yaml` | M |
+| ⬜ | `themes-and-config-polish` | Additional themes, configurable colours | S-M |
+| ⬜ | `performance-and-rendering` | Large result sets, big schemas, startup time, redraw cost; measure first | M |
 
-| Spec (planned) | Scope | Size |
-|---|---|---|
-| `settings-editor` | A settings window: a UI to view and edit `settings.yaml` | M |
-| `themes-and-config-polish` | Additional themes and configurable colours | S-M |
-| `performance-and-rendering` | Large result sets, big schemas, startup time, redraw cost; measure first | M |
-
-## 0.12.0: Workflow
+## ⬜ 0.12.0: Workflow
 
 **Goal:** find things and get back to earlier work quickly.
 
-| Spec (planned) | Scope | Size |
-|---|---|---|
-| `query-history` | Persist SQL history across sessions; search it | M |
-| `search-and-command-palette` | Find objects quickly; central command access | M |
-| `credits-and-libraries` | Docs: credit Dolphie and Harlequin as visual inspiration (no code used), with links; one document listing all libraries used. **Done** | S |
-| `grid-export` | Export a whole Administration grid through the same Export process as the SQL Workspace results (split from `copy-text`) | M |
+| Status | Spec | Scope | Size |
+|---|---|---|---|
+| ⬜ | `query-history` | Persist SQL history across sessions; search it | M |
+| ⬜ | `search-and-command-palette` | Find objects quickly; central command access | M |
+| ⬜ | `grid-export` | Export a whole Administration grid through the same Export process as the SQL Workspace results | M |
+| ✅ | `credits-and-libraries` | Credits for Dolphie and Harlequin (inspiration only) and the list of libraries, `docs/22-credits-and-libraries.md` (docs change, no spec) | S |
 
-## 1.0.0: Stable Release
+## ⬜ 1.0.0: Stable Release
 
 **Goal:** suitable for daily use by professional DBAs.
 
-`full-code-review` (L) comes first, after all other specs: unused code and
-files, unneeded tests, simplification, comments; no behaviour change.
+| Status | Spec | Scope | Size |
+|---|---|---|---|
+| ⬜ | `full-code-review` | Full review of the whole code base with the strongest reasoning model: unused code and files, redundant tests, simplification, comments. Comes after all other specs; no behaviour change, tests stay green | L |
+| ⬜ | `release-1-0-readiness` | Stable config and plugin API, single-file executables for Linux and macOS, offline install, cross-platform checks, coverage target, README screenshots and demo GIFs, complete docs | L |
 
-`release-1-0-readiness` (L) then covers:
+**Reminder for the user (before 1.0):** run the final test round under every
+terminal in `docs/24-terminal-test-plan.md` (macOS, Windows, Linux; local, ssh,
+AWS SSM; with and without `tmux`), every function and not only the clipboard,
+and record the results in that document and in `docs/23-key-reference.md`.
 
-- Stable architecture, configuration, and plugin API
-- Single-file executables for Linux and macOS (built when 1.0 is ready to ship)
-- Offline installation and cross-platform checks
-- Comprehensive testing, with a coverage target (open question)
-- README screenshots and demo GIFs
-- Complete documentation
-- A final test round under every terminal in `docs/24-terminal-test-plan.md` (macOS, Windows and Linux terminals, local and over ssh and AWS SSM, with and without `tmux`): every function, not only the clipboard; results recorded in that document and in `docs/23-key-reference.md` (**reminder for the user**)
+---
+
+# Open Questions
+
+Record questions here, not in chat. Answer them by editing this list.
+
+1. **Test coverage target before 1.0.** Is there a minimum coverage goal?
+2. **Percona and Aurora versions in the test matrix.** MySQL 8.0, 8.4, 9.7+ with
+   Percona and Aurora variants are first-class (MDBA-0024); the exact versions in
+   the matrix are still open.
+3. **Snippets, saved queries, favorites.** Proposed under *After 1.0*. Confirm, or
+   pull them into a version.
 
 ---
 
@@ -137,8 +144,7 @@ Not scheduled. Each needs a reason that passes the guiding principle below.
 - Snippets, saved queries, favorite objects, advanced filtering
 - Additional exporters (Excel, Parquet, compressed output)
 - Enhanced dependency analysis
-- Plugin ecosystem: third-party exporters, custom monitoring modules, utility
-  extensions, vendor-specific integrations
+- Plugin ecosystem: third-party exporters, custom monitoring modules, vendor-specific integrations
 - Server-specific features, shown only when the server supports them: Aurora,
   Percona Server, Percona XtraDB Cluster, Group Replication
 - More MySQL-compatible platforms, as long as the core stays simple
@@ -149,22 +155,31 @@ Not scheduled. Each needs a reason that passes the guiding principle below.
 
 # Out of Scope
 
-`mydba` is an interactive DBA tool. It does not aim to become:
-
-- A full database IDE
-- A replacement for PMM or Grafana, or a monitoring platform
-- A deployment tool or migration framework
-- An automation platform
-- A multi-database abstraction layer
+`mydba` is an interactive DBA tool. It does not aim to become a full database
+IDE, a replacement for PMM or Grafana, a deployment or migration tool, an
+automation platform, or a multi-database abstraction layer.
 
 ---
 
 # Guiding Principle
 
-Every new feature should answer one question:
-
 > **Does this make a professional MySQL DBA faster and more effective during
 > day-to-day work?**
 
-If the answer is **yes**, it belongs in `mydba`. If not, reconsider or postpone
-it.
+If **yes**, it belongs in `mydba`. If not, reconsider or postpone it.
+
+---
+
+# Keeping This File Short
+
+- When a spec starts, set its status to 🔄 and fill *Active spec* in **Now**. When it
+  finishes, set ✅, put the date and the MDBA number in the row, and update **Now**.
+- When a version is **released**: move its spec folders from `.kiro/specs/` to
+  `.kiro/specs/_archive/<version>/` (fix the links), and delete the roadmap section
+  of the version **before** it. The roadmap keeps only the last released version,
+  the version in progress, and the future. History stays in `CHANGELOG.md`, the
+  decision log and the archived specs.
+- Example: when 0.10.0 is released, its specs move to `_archive/0.10.0/` and the
+  0.9.0 section leaves this file.
+- Lasting facts learned while building (pitfalls, observations) go to the decision
+  log or the spec's own `design.md`, not here.

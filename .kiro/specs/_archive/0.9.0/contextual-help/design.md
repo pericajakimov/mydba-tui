@@ -1,7 +1,7 @@
 # Contextual Help Design
 
 Status: **Done 2026-12-14**; section 12 lists what changed while building. Requirements:
-`.kiro/specs/contextual-help/requirements.md` (draft 2, approved to continue
+`.kiro/specs/_archive/0.9.0/contextual-help/requirements.md` (draft 2, approved to continue
 2026-12-14). Rules for content: `.kiro/steering/help-content.md`.
 
 ## Overview

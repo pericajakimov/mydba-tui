@@ -7,7 +7,7 @@ the project uses [Semantic Versioning](https://semver.org/) (see
 `docs/14-packaging.md`, Versioning).
 
 This file records what has been built. Planned work lives in
-[`ROADMAP.md`](ROADMAP.md) and the backlog in `docs/21-project-status.md`.
+[`ROADMAP.md`](ROADMAP.md).
 
 `[Unreleased]` collects changes made since the last release. `[0.8.0]` is the
 first feature release: it describes the tool by module and does not list the
@@ -54,6 +54,10 @@ intermediate changes made on the way; that history is in git.
   wrapping as the schema page.
 - `make test` runs the tests in parallel (`pytest-xdist`, `JOBS=6`): about 1 minute instead
   of 6. `make test-serial` is the old run; `make test-spec FILES="..."` runs chosen files.
+- Project tracking: `ROADMAP.md` is the only plan and status document, with a status
+  column per spec; `docs/21-project-status.md` is removed. Specs of released versions
+  move to `.kiro/specs/_archive/<version>/`; the roadmap keeps only the last released
+  version, the one in progress and the future.
 
 ### Fixed
 
@@ -132,7 +136,7 @@ with 71 topics.
   warning when the text is only in the app's clipboard (a terminal that is known not to
   take it, `tmux` that cannot pass it on, a text over 74,000 bytes).
 - `docs/24-terminal-test-plan.md`: the terminals and set-ups to try before 1.0.
-- Spec `copy-text` (`.kiro/specs/copy-text/`); whole-grid export is the later item
+- Spec `copy-text` (`.kiro/specs/_archive/0.9.0/copy-text/`); whole-grid export is the later item
   `grid-export`.
 #### SQL comments and hints (`sql-comments-and-hints`)
 - Version comments (`/*!80000 ... */`, MariaDB `/*M!100100 ... */`) and optimizer
@@ -458,7 +462,7 @@ visible screen queries the server. All tabs are filterable (`/`).
 - MIT license (MDBA-0025).
 - `make all` runs format, lint, type check, and tests, then starts the app.
 - Spec-driven development with Kiro (`docs/20-spec-driven-development.md`) and a
-  living project status (`docs/21-project-status.md`).
+  living project status (since 0.10.0 part of `ROADMAP.md`).
 
 ---
 

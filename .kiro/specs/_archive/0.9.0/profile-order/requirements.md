@@ -1,6 +1,6 @@
 # Profile Order Requirements
 
-Status: **Closed 2026-12-07, superseded by `profile-groups`** (`.kiro/specs/profile-groups/`).
+Status: **Closed 2026-12-07, superseded by `profile-groups`** (`.kiro/specs/_archive/0.9.0/profile-groups/`).
 No code was written.
 
 Why closed: while reviewing the design the user pointed out the main use case.

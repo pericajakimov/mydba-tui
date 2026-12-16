@@ -1,8 +1,8 @@
 # Profile Groups Design
 
 Status: **Done 2026-12-07** (sections 8 to 10 record the later changes).
-Requirements: `.kiro/specs/profile-groups/requirements.md`.
-Reuses from the closed spec: `.kiro/specs/profile-order/design.md` (grouping
+Requirements: `.kiro/specs/_archive/0.9.0/profile-groups/requirements.md`.
+Reuses from the closed spec: `.kiro/specs/_archive/0.9.0/profile-order/design.md` (grouping
 function, unknown-group rule, form fix).
 
 ## 1. Approach

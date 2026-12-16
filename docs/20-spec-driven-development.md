@@ -7,7 +7,7 @@ Kiro Specs, and how to resume work after a long break or a new chat session.
 
 **Chat history is disposable. These documents are the memory.** Anything
 important (goals, decisions, open questions) must be written into a spec file or
-into `docs/21-project-status.md`, never left only in a conversation.
+into `ROADMAP.md` (plan, status, open questions), never left only in a conversation.
 
 ---
 
@@ -49,7 +49,7 @@ write a spec.
 
 # Step-by-Step: Your First Spec
 
-1. **Pick a feature** from the backlog in `docs/21-project-status.md`.
+1. **Pick a feature** from the next planned (⬜) rows in `ROADMAP.md`.
 2. **Start a new Spec session** in Kiro (choose the *Spec* session type rather
    than *Vibe*).
 3. **Describe the feature in a few sentences** and tell Kiro to read the
@@ -57,7 +57,7 @@ write a spec.
 
    > Create a spec for "InnoDB Status" in Administration. Read
    > `docs/07-administration.md` (section InnoDB Status) and
-   > `docs/21-project-status.md` first. Follow the existing Administration tab
+   > `ROADMAP.md` first. Follow the existing Administration tab
    > patterns.
 
 4. **Review `requirements.md`.** Edit it directly in the file, or tell Kiro
@@ -81,11 +81,11 @@ nothing.
 
 A new chat knows nothing. Open it and say:
 
-> Read `docs/21-project-status.md` and `.kiro/specs/<feature>/tasks.md`, then
+> Read `ROADMAP.md` and `.kiro/specs/<feature>/tasks.md`, then
 > continue with the next unchecked task.
 
 Always-on steering (`.kiro/steering/spec-context.md`) already points Kiro at the
-status document, so a plain "where are we?" also works.
+roadmap, so a plain "where are we?" also works.
 
 Rules that keep this reliable:
 
@@ -94,8 +94,7 @@ Rules that keep this reliable:
 - **Record decisions in the spec**, in a `## Decisions` section at the bottom of
   `design.md` (or `requirements.md` for scope decisions). Architecture-level
   decisions also go to `docs/17-decision-log.md` (append-only).
-- **Record open questions** in `docs/21-project-status.md` under *Open
-  Questions*, not in chat.
+- **Record open questions** in `ROADMAP.md` under *Open Questions*, not in chat.
 - **Changing your mind mid-way:** edit the spec file first, then ask Kiro to
   re-plan the remaining tasks. The file stays the source of truth.
 
@@ -156,9 +155,25 @@ spec that violates them:
 
 - Folder names are kebab-case: `innodb-status`, `saved-queries`.
 - One spec per feature. Do not grow a spec into a catch-all.
-- Finished specs stay in the repository as history. Mark them done at the top of
-  `tasks.md` (`Status: Done, <date>`) and in the *Completed Specs* table in
-  `docs/21-project-status.md`.
+- Active and planned specs live flat in `.kiro/specs/<name>/`.
+- A finished spec is marked done at the top of `tasks.md` (`Status: Done, <date>`)
+  and in its row in `ROADMAP.md` (✅, date, MDBA number).
+- Finished specs stay in the repository as history, but out of the way: when a
+  version is released, its spec folders move to `.kiro/specs/_archive/<version>/`
+  (use `git mv`, then fix the links with a search for `.kiro/specs/<name>/`).
+  `ROADMAP.md` then drops the section of the version before the one just released.
+  The history stays in `CHANGELOG.md`, the decision log and the archived specs.
+
+# Release Process
+
+When a release is cut:
+
+1. Rename `[Unreleased]` in `CHANGELOG.md` to the version and add the compare links.
+2. Bump the version in `pyproject.toml` and `src/mydba_tui/__init__.py`.
+3. Update `ROADMAP.md` (**Now** block, version status) and prune it as described
+   in its last section *Keeping This File Short*.
+4. Archive the spec folders of the released version (see above).
+5. The user creates the git tag `v<version>` on the release commit.
 
 ---
 

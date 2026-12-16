@@ -1,7 +1,7 @@
 # Monitoring Graph Render Design
 
 Status: **Done, 2026-12-07.**
-Requirements: `.kiro/specs/monitoring-graph-render/requirements.md`.
+Requirements: `.kiro/specs/_archive/0.9.0/monitoring-graph-render/requirements.md`.
 
 ## Cause (from the code; to be confirmed by task 1)
 

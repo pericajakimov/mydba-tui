@@ -2,7 +2,7 @@
 
 Status: **Done 2026-12-08**. Revised after the user's review (editor uses the same
 highlighter, everything is formatted, end marker in the SQL log). Waiting for
-approval. Requirements: `.kiro/specs/sql-comments-and-hints/requirements.md`.
+approval. Requirements: `.kiro/specs/_archive/0.9.0/sql-comments-and-hints/requirements.md`.
 
 ## Overview
 
@@ -205,7 +205,7 @@ these blocks formats exactly as before.
 ### Found along the way (not changed here)
 
 sqlglot rewrites `` DEFINER=`u`@`h` `` to `DEFINER="u"@"h"`. That is valid
-unless `ANSI_QUOTES` is set. Will be recorded in `docs/21-project-status.md`
+unless `ANSI_QUOTES` is set. Recorded here
 as an observation; fixing it is a separate decision.
 
 ## 4. SQL log (`logging/sql_log.py`)

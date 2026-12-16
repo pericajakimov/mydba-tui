@@ -1,7 +1,7 @@
 # Profile Groups Tasks
 
-Requirements: `.kiro/specs/profile-groups/requirements.md` (approved 2026-12-07).
-Design: `.kiro/specs/profile-groups/design.md` (approved 2026-12-07).
+Requirements: `.kiro/specs/_archive/0.9.0/profile-groups/requirements.md` (approved 2026-12-07).
+Design: `.kiro/specs/_archive/0.9.0/profile-groups/design.md` (approved 2026-12-07).
 
 Order: model and settings first (pure, testable), then the UI, then tests,
 then the quality gates. The user tests in the real app; docs close-out and the

@@ -202,42 +202,154 @@ colour-coded (colours come from the SQL, with an automatic palette fallback).
 
 # Replication
 
-The Replication section is a read-only, role- and vendor-aware cockpit for
-everything about replication on the connected server: a health verdict, a live
-replica-lag graph, per-channel replica status, the local binary logs, GTID
-state, and Galera/PXC cluster state. It is the last Administration tab.
+Replication has one place: this section. It is a read-only, role- and vendor-aware
+cockpit for everything about replication on the connected server: a health verdict
+over all channels, a lag graph with one line per channel, findings that name what is
+wrong, one tab per channel, the clients that read the binary log, the binary logs,
+GTID state, and Galera/PXC cluster state. It is the last Administration tab. (The
+Monitoring dashboard has no Replication sub-tab any more.) Help: `F1`, topics
+`administration/replication` and `administration/replication-channel`.
 
 A server can play several roles at once (a PXC node that is also an async
 replica, or a mid-chain host that is both a replica and a primary), so each
-section is shown only when it applies. A plain standalone server shows a simple
-"standalone" verdict.
+block is shown only when it applies. A plain standalone server shows a simple
+"standalone" verdict and "No replication configured on this server."
+
+## Layout
+
+A banner (the verdict) and a live status line stay above the sub-tabs, so the
+verdict is always visible. The sub-tabs are:
+
+- **General**: the graph with its legend, Facts to look at, the channel summary
+  table, Replication Clients, Binary Logs, the server GTID block, Galera/PXC.
+- One sub-tab per channel, `channel: <name>` (`channel: default` for the unnamed
+  channel; a name over 24 characters is cut in the label). The label has the colour
+  of the channel in the graph and the legend.
+
+Tabs follow the channels: when a load shows a new channel its tab is added, when a
+channel is gone its tab is removed. The active tab and the scroll position of each
+tab are kept across loads and live updates. Each tab scrolls on its own (arrow keys,
+`Page Up`, `Page Down`, `Home`, `End`); `Tab` moves focus.
 
 ## Health verdict
 
-A colored banner summarises the overall state, computed in Python from the
-gathered fields (worst state wins): BROKEN (a stopped/errored thread) →
-LAGGING (a running replica at or over the lag threshold) → HEALTHY → GALERA
-(synced cluster) → PRIMARY (has connected replicas) → STANDALONE.
+A colored banner summarises the overall state over all channels, computed in Python
+from the gathered fields (worst state wins): BROKEN (a stopped/errored thread, names
+the channel and "+N more broken") → LAGGING (a running replica at or over the lag
+limit, names the worst channel) → HEALTHY (for example "2 channels running, worst lag
+3s") → GALERA (synced cluster) → PRIMARY ("N replication clients") → STANDALONE. A
+channel with a configured delay counts as healthy.
 
-## Replica lag graph
+## Facts to look at
 
-When the host is a replica, a braille line-chart (drawn without any external
-charting dependency) shows recent replica lag with a y-axis (peak and 0) and a
-relative time x-axis. A healthy replica reads as a flat line pinned at 0 rather
-than an empty panel. The rolling window holds up to 30 minutes of history; the
-sample cadence follows the refresh interval, and the x-axis label reflects the
-actual span.
+Findings that name the channel, the worker or the `user@host`. Level order is errors,
+warnings, information; the title is orange with findings and green without.
 
-## Replica section (per channel)
+| Finding | Level | Rule |
+|---|---|---|
+| Stopped threads | error | IO or SQL thread not `Yes` (`Connecting` is told apart) |
+| Errors | error | Last IO or SQL error, connection, coordinator or worker error, with errno, message, worker id and time |
+| Lagging channels | warning | `Seconds_Behind` at or over **30 s plus the channel's `SQL_Delay`** |
+| Lag not known | warning | Both threads run and the lag is `NULL` |
+| Backlog not applied | warning | Retrieved and not applied bytes at or over **512 MB** |
+| Relay log size | warning | Relay log space at or over **4 GB** |
+| Delayed channels | information | `SQL_Delay` above 0, with the remaining delay |
+| Clients without encryption / compression | information | A remote client known to read the binary log without TLS or compression |
 
-For each replication channel: IO and SQL thread state (colored), lag with a
-trend arrow, source host/port, the source-log read and applied positions,
-retrieved-but-not-yet-applied bytes ("Unapplied", when both positions are on
-the same source file), relay-log file/position, total relay-log disk usage
-(the sum of all relay logs on disk, matching PMM's relay-log metric), applier
-threads (parallel worker count/type and busy workers, or single-threaded),
-auto-position, and any IO/SQL thread errors. Sections are laid out as an
-aligned label/value block (like `\G` vertical output).
+The limits are constants in `services/replication_findings.py` (no setting before
+the settings editor). A delayed channel is information, not a fault: only the lag
+beyond its delay counts. A client whose encryption or compression is not known is
+never listed, and a client from the server itself (`socket`, `localhost`,
+`127.0.0.1`, `::1`) is never listed. Each kind is cut at 20 lines with "N more not
+listed".
+
+## Replication graph
+
+A braille line chart (drawn without any external charting dependency), 10 rows high,
+the same size and rules in General (one line per channel, with a legend of the
+latest value per channel) and in every channel tab (that channel only, its own
+scale).
+
+- **Fixed time window.** `window = dot columns × refresh interval`, for example 100
+  dot columns at 5 s are 500 s. It is computed from the chart width and the interval
+  and recomputed only when the chart is resized or `I` changes the interval; a new
+  sample never changes it. Labels: `-<window>` (for example `-8m 20s`) at the left and
+  `now` at the right.
+- **Samples are placed by time**: the newest at the right edge, older ones to the left
+  by their age, one dot column per interval. Two samples in one column: the newest is
+  drawn. Neighbouring samples are joined when they are at most 1.5 intervals apart; a
+  longer pause (live updates off, `R` by hand, a lost connection) is a gap. After an
+  interval change the older samples keep their times.
+- **`NULL` lag is a gap**, not a line at 0.
+- **Equal lines:** when several channels have the same value at the same place, only
+  the first in legend order is visible (the highest value owns a shared cell, ties go
+  to legend order). The legend and the summary table have the exact values and each
+  channel has its own graph.
+- **Y axis:** ends at 40 s and grows in steps of 40 s (80 s, 120 s, ...); it shrinks
+  when the high values leave the window. One dot is about one second.
+- **The graph fills only while live updates are on (`L`), or on `R`.** There is no
+  background sampling. At most 1000 samples are kept; a new connection or a lost
+  connection clears them.
+- Every chart is drawn at full size at once and redrawn on a resize; a chart in a
+  hidden channel tab draws when its tab is shown.
+- The braille look of a line ("two dots, a space") is how a terminal font draws braille
+  glyphs. It is accepted; a terminal app cannot ship its own font.
+
+## Channels (General)
+
+One row per channel: `Channel` (in its colour), `IO` and `SQL` (green for `Yes`, red
+otherwise), `Lag` with the channel's own trend arrow, `Source` (host:port), `Delay`,
+`Workers` (`busy/total`) and `Last error` (cut at 40 characters on the screen, whole
+in the copy). An empty channel name shows as `(default)`.
+
+## Channel tab
+
+Its graph, then blocks; a row without a value is left out:
+
+- **Source**: IO and SQL state, lag with a trend arrow, host, port, user, UUID, server
+  id, connection state, SSL with TLS version and cipher, compression, heartbeat,
+  retry, `GTID only`.
+- **Position**: source log read and applied, `Unapplied` bytes (retrieved, not
+  applied, when both positions are on the same source file), relay log file and
+  position, relay log size (sum of all relay logs on disk), auto-position.
+- **Applier**: SQL running state, applier and coordinator state, single-threaded or the
+  worker count and type, busy workers, and a workers table (worker, state, applying or
+  last applied GTID, time, apply time, error). At most 8 workers per channel are shown,
+  errors and busy ones first; "N more workers not listed" says what was cut.
+- **Delay**: only with a configured delay: the delay and what remains.
+- **Last transaction**: last applied, `Applied after commit` (commit on the source to
+  the end of the apply here), last queued only when it differs, queueing now.
+- **Errors**: IO, SQL, connection, coordinator and worker errors, with the time.
+- **Filters**: filter name and rule (from `performance_schema`, or the `Replicate_*`
+  columns of the status when the table is not readable).
+- **GTID retrieved**: the GTID set this channel has fetched.
+
+## Replication Clients
+
+Everything that reads this server's binary log: replicas, CDC tools, `mysqlbinlog`.
+It comes from the `performance_schema` thread list (threads whose command is
+`Binlog Dump` or `Binlog Dump GTID`), not from `SHOW REPLICAS`, so it also lists
+clients that never register as replicas. A summary line says how many clients, how
+many stream by GTID or by position, how many are encrypted and compressed.
+
+| Column | Meaning |
+|---|---|
+| Host, User | Peer host (`socket` for a socket) and account |
+| Streaming | `GTID` or `position` |
+| Open for | Time open (`12m 05s`; the copy adds the seconds) |
+| Encrypted | TLS version (and cipher when there is room), `no`, or `?` when unknown |
+| Compressed | Algorithm, `yes`, `no`, or `?` |
+| Sent, Rate | Bytes sent (the copy adds the exact count) and the rate between two loads (a dash on the first load) |
+| State | Dump thread state |
+| MySQL replica | Server id and UUID when matched with `SHOW REPLICAS`, else a dim `-` |
+
+Encryption, compression and bytes come from `performance_schema.status_by_thread`
+for the dump threads only (`Ssl_version`, `Compression`, `Compression_algorithm`,
+`Bytes_sent`); when that read fails the columns say "unknown", never "no". The
+match with `SHOW REPLICAS` pairs a client and a row with the same non-empty host when
+both are unique, then one client and one row that are left over. With more than one
+left over nothing is marked (a wrong mark is worse than none). The list needs an
+account that can see all threads.
 
 ## Binary Logs
 
@@ -246,16 +358,12 @@ replication, so this is deliberately not called "primary"): current binlog file
 and position, format, row image, row metadata, and the binary-log count with
 total size.
 
-## Connected Replicas
-
-Replicas connected to this host (from `SHOW REPLICAS`) with server id, host,
-and port — shown on a primary or on a mid-chain replica, so chained replication
-is visible.
-
 ## GTID
 
-GTID mode with the Retrieved, Executed, and Purged sets, each rendered on its
-own lines below its label (the sets can be long and contain newlines).
+GTID mode with the server `Executed` and `Purged` sets. Every UUID entry is its own
+line at the same indent so the ranges line up; a long range text wraps under the first
+range; a GTID tag stays inside the ranges. The set a channel has retrieved is in the
+channel tab.
 
 ## Cluster (Galera / PXC)
 
@@ -265,12 +373,32 @@ only when the server is actually a cluster node.
 
 ## Efficient data collection
 
-The full picture is gathered with a handful of queries. All the scalar global
-variables it needs are read in a single batched `SHOW GLOBAL VARIABLES WHERE
-Variable_name IN (...)` rather than one query per variable; the wsrep status
-counters are read in one batched query and only on a cluster node. Every query
-is best-effort, tagged, and written to the SQL log; a missing privilege or
-unsupported feature yields empty data rather than an error.
+One load runs on a worker over the Monitoring connection (never on the UI thread),
+one statement at a time, all read-only (`SHOW` and `SELECT`). The scalar global
+variables are read in a single batched `SHOW GLOBAL VARIABLES WHERE
+Variable_name IN (...)`. Statements, in order:
+
+| Statement | When |
+|---|---|
+| `SHOW GLOBAL VARIABLES WHERE ...` | always |
+| `SHOW REPLICA STATUS` | always (one row per channel) |
+| `sql/admin/replication_channels.sql` (connection, applier, coordinator, one row per channel) | at least one channel |
+| `sql/admin/replication_workers.sql` (at most 256 rows) | at least one channel |
+| `sql/admin/replication_filters.sql` | a `Replicate_*` column is not empty |
+| `SHOW BINARY LOG STATUS`, `SHOW BINARY LOGS` | always |
+| `sql/admin/replication_clients.sql` | always |
+| `sql/admin/replication_client_status.sql` | at least one client |
+| `SHOW REPLICAS` | at least one client |
+| `SHOW GLOBAL STATUS WHERE ...` (wsrep) | Galera node only |
+
+That is 7 statements for a replica with channels and no client, 7 for a source with
+clients, and 5 for a standalone server. Statements are tagged, written to the SQL log,
+and best-effort: a missing privilege or table hides only its part (a lost connection
+is raised). If the channel statement fails with a missing column or table (MySQL 5.7,
+MariaDB), a form without the 8.0 columns is used and remembered for the connection; if
+the client status read fails it is not sent again. Legacy column names of
+`SHOW SLAVE STATUS` (`Slave_IO_Running`, `Master_Host`, ...) are mapped. Older servers
+and MariaDB are best effort and were not tested on a real server.
 
 The statement forms come from the server version, and only that one form is
 sent (never a form that is expected to fail): `SHOW REPLICA STATUS` and
@@ -281,10 +409,10 @@ STATUS` before, on Aurora MySQL 3, and on MariaDB).
 ## Live updates
 
 Like the other operational tabs, Replication loads once when opened and does
-not poll on its own (loading uses the Monitoring connection). Press `L` to start live updates (the graph then samples on
-the refresh interval), `L` again to stop, `R` to refresh once, and `I` to cycle
-the refresh interval. A status line under the banner shows whether live updates
-are on and at what interval.
+not poll on its own. Press `L` to start live updates (each load adds a dot to the
+graph), `L` again to stop, `R` to refresh once (also adds a dot), and `I` to cycle
+the refresh interval (which changes the graph window). A status line under the banner
+shows whether live updates are on and at what interval.
 
 ## Keybindings
 
@@ -293,10 +421,16 @@ are on and at what interval.
 | R | Refresh now |
 | L | Start / stop live updates |
 | I | Cycle the refresh interval |
+| G | Copy the whole report (verdict, General, every channel) |
+| F | Save the same text to a file |
+| F1 | Help |
+| Arrow keys, Page Up, Page Down, Home, End | Scroll the focused tab |
+| Tab | Move focus |
 | Esc | Back to Object Browser |
 
-This section is read-only. Actions that change replication (start/stop, reset,
-skip) are intentionally left to the SQL Workspace.
+`R`, `L`, `I`, `G` and `F` work from any sub-tab. This section is read-only. Actions
+that change replication (start/stop, reset, skip) are intentionally left to the SQL
+Workspace.
 
 ---
 
@@ -594,6 +728,11 @@ Loads once when first opened and re-renders from cache when the tab is shown
 again; `R` fetches fresh data. Like the other live tabs it offers opt-in live
 updates: `L` starts and stops them, `I` cycles the shared refresh interval, and
 only the visible tab queries the server.
+
+The trend graph is drawn at full width at once, from the stored samples, and drawn
+again when the pane is resized or shown again (it no longer starts small and grows
+on the next load). The pane scrolls with the arrow, `Page Up`, `Page Down`, `Home`
+and `End` keys.
 
 ## Privileges and availability
 

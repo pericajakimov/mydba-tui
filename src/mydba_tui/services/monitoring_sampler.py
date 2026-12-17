@@ -8,10 +8,9 @@ screen opens and then runs until disconnect, reconnect, or exit.
 
 One snapshot per tick feeds every sub-tab (not one query per sub-tab). It is two
 statements: ``SHOW GLOBAL STATUS`` and one combined select that also carries the
-Locks sub-tab's blocked-session summary (``services/monitoring.py``). The
-replica status is read in the same tick only when the server has replica
-channels (``ServerInfo.replica_channels``), so a standalone server, a primary, or
-an Aurora writer or reader sends no replication statement while sampling.
+Locks sub-tab's blocked-session summary (``services/monitoring.py``). The tick
+sends no replication statement: replication is read by the Administration
+Replication tab only.
 
 The history lives here (a thread-safe store), not in widgets, because the sampler
 thread must never touch a widget and the widgets may not exist yet. The screen
@@ -46,9 +45,6 @@ class HistoryView:
     last: Snapshot | None
     series: dict[str, dict[str, list[float]]]
     lock_extras: list[tuple[str, str]]
-    replication: Any
-    replication_error: DbError | None
-    lag_series: list[int]
     error: DbError | None
     samples: int
 
@@ -71,9 +67,6 @@ class MonitoringHistory:
                 view_id: {g.key: [] for g in spec.graphs} for view_id, spec in VIEW_SPECS.items()
             }
             self._lock_extras: list[tuple[str, str]] = []
-            self._replication: Any = None
-            self._replication_error: DbError | None = None
-            self._lag_series: list[int] = []
             self._error: DbError | None = None
             self._samples = 0
 
@@ -86,8 +79,6 @@ class MonitoringHistory:
         snapshot: Snapshot,
         interval: float,
         lock_extras: list[tuple[str, str]],
-        replication: Any,
-        replication_error: DbError | None,
     ) -> None:
         """Add one tick. Rates need a previous snapshot; the first only seeds it."""
         cap = self._cap(interval)
@@ -103,16 +94,6 @@ class MonitoringHistory:
             self._prev = snapshot
             self._last = snapshot
             self._lock_extras = lock_extras
-            self._replication = replication
-            self._replication_error = replication_error
-            if replication is not None and replication.channels:
-                lags = [
-                    c.seconds_behind for c in replication.channels if c.seconds_behind is not None
-                ]
-                if lags:
-                    self._lag_series.append(max(lags))
-                    if len(self._lag_series) > cap:
-                        del self._lag_series[: len(self._lag_series) - cap]
             self._error = None
             self._samples += 1
 
@@ -129,9 +110,6 @@ class MonitoringHistory:
                 last=self._last,
                 series={v: {k: list(s) for k, s in d.items()} for v, d in self._series.items()},
                 lock_extras=list(self._lock_extras),
-                replication=self._replication,
-                replication_error=self._replication_error,
-                lag_series=list(self._lag_series),
                 error=self._error,
                 samples=self._samples,
             )
@@ -142,7 +120,6 @@ class _Callbacks:
     on_update: Callable[[], None] = lambda: None
     on_lost: Callable[[DbError, Any], None] = lambda err, role: None
     is_blocked: Callable[[], bool] = lambda: False
-    server_info: Callable[[], Any] = lambda: None
 
 
 class MonitoringSampler:
@@ -155,7 +132,6 @@ class MonitoringSampler:
         on_update: Callable[[], None] | None = None,
         on_lost: Callable[[DbError, Any], None] | None = None,
         is_blocked: Callable[[], bool] | None = None,
-        server_info: Callable[[], Any] | None = None,
     ) -> None:
         """Create a sampler (not started).
 
@@ -164,7 +140,6 @@ class MonitoringSampler:
             on_update: Called on the sampler thread after every tick.
             on_lost: ``(error, role)`` when a tick found the connection gone.
             is_blocked: True while ticks must be skipped (connection being restored).
-            server_info: Returns the detected ServerInfo (for replication hints).
         """
         self.history = history or MonitoringHistory()
         self._cb = _Callbacks()
@@ -174,8 +149,6 @@ class MonitoringSampler:
             self._cb.on_lost = on_lost
         if is_blocked:
             self._cb.is_blocked = is_blocked
-        if server_info:
-            self._cb.server_info = server_info
         self._connection: ConnectionResult | None = None
         self._interval: float = 5
         self._paused = False
@@ -326,39 +299,9 @@ class MonitoringSampler:
         lock_extras = (
             snapshot.lock_extras if snapshot.lock_extras is not None else self._lock_extras(raw)
         )
-        replication: Any = None
-        replication_error: DbError | None = None
-        server_info = self._cb.server_info()
-        try:
-            if self._reads_replication(server_info):
-                from mydba_tui.services.replication import fetch_replication
-
-                # Only what the Monitoring Replication sub-tab shows: the channels.
-                replication = fetch_replication(raw, server_info, scope="channels", variables={})
-        except Exception as exc:
-            err = classify(exc, "monitoring.replication")
-            if err.is_connection_lost:
-                self._failed(exc, "monitoring.replication", connection)
-                return False
-            log_error(err, exc)
-            replication_error = err
-
-        self.history.record(snapshot, self._interval, lock_extras, replication, replication_error)
+        self.history.record(snapshot, self._interval, lock_extras)
         self._notify_update()
         return True
-
-    @staticmethod
-    def _reads_replication(server_info: Any) -> bool:
-        """True when the tick should read the replica status.
-
-        Only a server with replica channels (``replica_channels`` from detection,
-        refreshed on every connect) is sampled. Unknown (no detection result, or
-        an older ``ServerInfo``) reads it, as before, so no lag graph is lost.
-        """
-        channels = getattr(server_info, "replica_channels", None)
-        if server_info is None or channels is None or channels < 0:
-            return True
-        return bool(channels > 0)
 
     @staticmethod
     def _lock_extras(raw: Any) -> list[tuple[str, str]]:

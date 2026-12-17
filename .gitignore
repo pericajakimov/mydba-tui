@@ -57,6 +57,9 @@ config.local/
 .mydba/
 profiles.local/
 
+# Kiro workflow run files (task notes, review reports)
+.agents/
+
 # Temporary files
 tmp/
 temp/

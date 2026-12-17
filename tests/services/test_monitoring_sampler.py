@@ -41,10 +41,6 @@ class Env:
     def __enter__(self) -> "Env":
         self._patches = [
             patch("mydba_tui.services.monitoring_sampler.fetch_snapshot", self.fetch_snapshot),
-            patch(
-                "mydba_tui.services.replication.fetch_replication",
-                return_value=MagicMock(channels=[]),
-            ),
             patch("mydba_tui.services.locks.fetch_lock_waits", return_value=[]),
         ]
         for p in self._patches:
@@ -82,7 +78,7 @@ def test_history_is_capped_to_thirty_minutes_for_the_interval() -> None:
     history = MonitoringHistory()
     cap = HISTORY_SECONDS // 600
     for i in range(cap + 10):
-        history.record(_snap(i * 10.0, float(i)), 600, [], None, None)
+        history.record(_snap(i * 10.0, float(i)), 600, [])
     assert len(history.view().series["mon-overview"]["qps"]) == cap
 
 
@@ -107,18 +103,6 @@ def test_unavailable_snapshot_records_the_error_without_losing_the_connection() 
         assert sampler.sample_once(_conn()) is False
     assert lost == []
     assert sampler.history.view().error is not None
-
-
-def test_non_lost_replication_error_is_kept_for_the_replication_tab() -> None:
-    sampler = MonitoringSampler()
-    with Env():
-        with patch(
-            "mydba_tui.services.replication.fetch_replication",
-            side_effect=me.DatabaseError(msg="denied", errno=1227),
-        ):
-            assert sampler.sample_once(_conn())
-    view = sampler.history.view()
-    assert view.replication_error is not None and view.replication is None
 
 
 def test_busy_connection_skips_the_tick_on_the_ui_thread() -> None:
@@ -198,40 +182,35 @@ def test_interval_change_wakes_the_wait() -> None:
         sampler.stop()
 
 
-# --- Replication only on a replica (remote-connection-speed) ---
+# --- Replication is not sampled (replication-channels) ---
 
 
-def _sample_with(server_info: Any) -> MagicMock:
-    sampler = MonitoringSampler(server_info=lambda: server_info)
+def test_tick_sends_no_replication_statement() -> None:
+    """A tick never reads replication, so a server with channels costs one statement less."""
+    sampler = MonitoringSampler()
     with Env():
         with patch("mydba_tui.services.replication.fetch_replication") as fetch:
-            fetch.return_value = MagicMock(channels=[])
             assert sampler.sample_once(_conn())
-    return fetch
+            assert sampler.sample_once(_conn())
+    assert fetch.call_count == 0
 
 
-def test_no_replication_read_without_replica_channels() -> None:
-    from mydba_tui.server import ServerInfo
+def test_history_records_no_replication() -> None:
+    import dataclasses
 
-    for role in ("", "primary", "writer", "reader"):
-        info = ServerInfo(role=role, replica_channels=0, replica_hosts=("10.0.0.5",))
-        assert _sample_with(info).call_count == 0, role
+    from mydba_tui.services.monitoring_sampler import HistoryView
 
-
-def test_replica_reads_only_the_channels() -> None:
-    from mydba_tui.server import ServerInfo
-
-    info = ServerInfo(role="replica", version="8.4.10", replica_channels=1)
-    fetch = _sample_with(info)
-    assert fetch.call_count == 1
-    assert fetch.call_args.kwargs["scope"] == "channels"
+    fields = {f.name for f in dataclasses.fields(HistoryView)}
+    assert not fields & {"replication", "replication_error", "lag_series"}
+    history = MonitoringHistory()
+    assert not hasattr(history, "_lag_series") and not hasattr(history, "_replication")
+    assert not hasattr(history.view(), "lag_series")
 
 
-def test_aurora_binlog_replica_is_sampled() -> None:
-    from mydba_tui.server import ServerInfo
+def test_sampler_takes_no_server_info_callback() -> None:
+    import inspect
 
-    info = ServerInfo(role="writer", aurora_version="3.12.0", replica_channels=1)
-    assert _sample_with(info).call_count == 1
+    assert "server_info" not in inspect.signature(MonitoringSampler.__init__).parameters
 
 
 def test_snapshot_lock_extras_are_used_without_another_read() -> None:

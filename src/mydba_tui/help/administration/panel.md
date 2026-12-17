@@ -41,7 +41,7 @@ Tabs along the top, one view each. The data of a tab loads when you open it.
 | **InnoDB Status** | Summary of `SHOW ENGINE INNODB STATUS` and the last deadlock |
 | **Users** | Accounts and their grants |
 | **Variables**, **Status** | Server variables and status counters |
-| **Replication** | Replica state, lag and GTIDs |
+| **Replication** | Channels, lag graph, clients of the binary log, GTIDs |
 | **Performance** | Top queries and `sys` schema breakdowns |
 
 - **Note:** focus starts on the tab bar. `Left` and `Right` switch tabs; `Tab` moves into the tab.

@@ -732,7 +732,6 @@ class MyDBAApp(App[None]):
                 on_update=lambda: self._post_ui(self.on_monitoring_updated),
                 on_lost=lambda err, role: self._post_ui(self.mark_connection_lost, err, role),
                 is_blocked=lambda: self.is_lost(ConnectionRole.MONITORING),
-                server_info=lambda: self.server_info,
             )
         if not self.sampler.running:
             self.sampler.start(

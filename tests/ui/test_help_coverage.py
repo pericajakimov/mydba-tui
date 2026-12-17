@@ -66,7 +66,7 @@ async def test_every_monitoring_sub_tab_has_a_topic() -> None:
         app.push_screen("monitoring")
         await pilot.pause(0.5)
         panes = list(app.screen.query(TabPane))
-        assert len(panes) == 5
+        assert len(panes) == 4  # Overview, InnoDB, Throughput, Locks: no Replication tab
         for pane in panes:
             topics = declared_in(pane)
             assert topics, pane.id

@@ -101,3 +101,51 @@ First read ROADMAP.md (the Now block and the 0.10.0 table), then
 
 Next step: write .kiro/specs/object-tabs-look/design.md.
 ```
+
+## Building a spec: offer a Kiro workflow
+
+A spec is built in this order: requirements, design, `tasks.md`, each reviewed and approved by
+the user first. The spec files and the code are committed **together** at the end (one commit
+message, see above); the spec files are not committed before the build starts.
+
+When the tasks of an approved spec are ready to build, **ask the user whether to build them as
+a Kiro workflow or in the chat session**. Say which one you recommend and why (a workflow suits
+a large spec: it starts with a fresh context and ends with an independent review; the chat
+session suits a small spec or a small fix). Start a workflow only after the user says yes. The
+same question applies whenever another task is large enough to fill the session; for small
+changes do the work in the chat session without asking.
+
+If the user chooses a workflow:
+
+- **Chat session:** specs, design talk, answering questions, starting and watching the workflow,
+  the docs close-out (step 4 above) after the user has tested, and the commit message.
+- **Workflow:** all code tasks of the spec in one run, in order, then an independent review step
+  (a different agent that re-reads the spec and the diff), at most two fix passes. Tasks that
+  share files do not run in parallel. Small fixes the user asks for after testing may be done in
+  the chat session.
+
+The brief for the workflow must be self-contained and carry:
+
+- The absolute paths of `requirements.md`, `design.md` and `tasks.md`, the task numbers in scope
+  and the tasks that are not (docs close-out and the user's real check).
+- "Never commit, amend, push or stash; leave the changes in the working tree." (The user commits.)
+- "Never run `make run`." Run tools through the Makefile: `make format lint typecheck test`,
+  after each task that changes code. After `make format`, restore only the unrelated reformatted
+  files (`git checkout -- .kiro/specs/_archive docs/coding-standards.md`), never anything else:
+  a broader restore can drop the user's uncommitted edits (it once dropped this section).
+- Read-only SQL only; the local MySQL may be probed with the `mysql` client (no `-u`).
+  Nothing is ever run that changes data on any server.
+- Confidentiality: no customer, profile or server name, and no real IP, UUID or account name
+  from the user's environment, in code, tests, docs or spec files; the review greps the diff.
+- The project's known pitfalls (Textual reserved attribute names, the UI thread sends no
+  statement, rows read by position, theme variables for colours, no async test plugin,
+  hidden widgets report size 0). Point the agent at the memory notes of the repository.
+- The review step checks every requirement against code and tests, re-runs the quality gates,
+  and greps the diff for confidential names.
+- The final report lists files changed, test counts, deviations from the design, and anything
+  that could not be verified.
+
+**After the workflow:** the agent checks the result itself (gates, `git status`, confidential
+strings), summarises it, tells the user what to try (`make all`), and waits. Real-server
+findings go into the spec (`design.md` Decisions or an amendment), then the docs are aligned
+and one commit message is given.

@@ -81,10 +81,6 @@ def test_three_connections_under_load_never_overlap() -> None:
         raw.cursor().execute("SHOW GLOBAL STATUS")
         return Snapshot(status={"queries": 1.0}, taken_at=time.perf_counter())
 
-    def fake_replication(raw: Any, info: Any = None) -> Any:
-        raw.cursor().execute("SHOW REPLICA STATUS")
-        return type("R", (), {"channels": []})()
-
     def fake_locks(raw: Any) -> list[Any]:
         raw.cursor().execute("SELECT locks")
         return []
@@ -122,7 +118,6 @@ def test_three_connections_under_load_never_overlap() -> None:
 
     with (
         patch("mydba_tui.services.monitoring_sampler.fetch_snapshot", fake_snapshot),
-        patch("mydba_tui.services.replication.fetch_replication", fake_replication),
         patch("mydba_tui.services.locks.fetch_lock_waits", fake_locks),
     ):
         sampler = MonitoringSampler()

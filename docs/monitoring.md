@@ -60,10 +60,8 @@ stay on `SHOW GLOBAL STATUS` because `performance_schema.global_status` has no
 `Com_*` counters. When the server or account cannot run the select (no
 `performance_schema` or `sys`, no privilege), the tick uses separate statements
 instead and remembers that for the connection; the variables are then re-read
-every 60 ticks. Replication is read in the same tick only on a server with
-replica channels (from detection at connect), and only the replica status that
-the Replication sub-tab shows; a standalone server, a primary, or an Aurora
-writer or reader sends no replication statement while sampling. On Aurora over
+every 60 ticks. The tick sends no replication statement on any server:
+replication has one place, the Administration Replication tab. On Aurora over
 an SSH tunnel a tick went from 10 statements and 3.3 s to 2 and about 0.67 s.
 
 Per-second rates (queries/sec, bytes/sec, ...)
@@ -94,8 +92,9 @@ a current/peak readout, a y-axis (max at top, 0 at bottom, with units), and a
 fixed-window x-axis. The x-axis always spans a fixed window (30 minutes): the
 newest sample sits at the right edge ("now") and the line fills from the right
 toward the left as history accumulates — the window does not grow. The same
-fixed-window braille chart renderer is shared with the Replication tab's
-replica-lag graph so they look and behave identically.
+fixed-window braille chart renderer (`render_timeseries`) draws these graphs (and
+the InnoDB Status trend); the Replication tab in Administration has its own chart (`render_sample_chart`,
+a window of dot columns times the refresh interval).
 
 A graph draws only when its box has a real size and draws again from the stored
 series whenever the box is resized (first layout, its sub tab shown, the terminal
@@ -122,10 +121,8 @@ a hidden sub tab keeps its data and draws when the tab is shown. At `DEBUG`,
   the current blocked-session count and longest current wait (from the same sys
   source as the Administration InnoDB Locks tab). Go to Administration to see
   *who* is blocked.
-- **Replication** — a focused live replica-lag graph plus per-channel IO/SQL
-  thread state and seconds behind, reusing the Administration replication
-  service and lag chart. On a non-replica it shows a short note instead of a
-  graph.
+
+Replication is not a sub-tab: it has one place, Administration, Replication.
 
 ## Instant metrics
 

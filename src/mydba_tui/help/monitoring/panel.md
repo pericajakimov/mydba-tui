@@ -2,7 +2,7 @@
 summary: "A live dashboard of the connected server, one sub tab per theme."
 order: 1
 keywords: [monitoring, dashboard, graphs, live, sampling, refresh, sub tabs]
-related: [monitoring/overview, monitoring/innodb, monitoring/throughput, monitoring/locks, monitoring/replication]
+related: [monitoring/overview, monitoring/innodb, monitoring/throughput, monitoring/locks, administration/replication]
 keys: monitoring
 ---
 # Monitoring
@@ -13,7 +13,7 @@ keys: monitoring
 
 How it is organised:
 
-- **Sub tabs** by theme: Overview, InnoDB, Throughput, Locks and Replication.
+- **Sub tabs** by theme: Overview, InnoDB, Throughput and Locks.
 - Each has four **graphs** of the last 30 minutes and a strip of **current numbers** below.
 - It samples by itself, every few seconds, in the background. You do not have to press anything.
 
@@ -35,8 +35,8 @@ Sub tabs along the top; each has four live graphs and a strip of numbers below. 
 | **InnoDB** | Buffer pool, flushing, row reads, row-lock waits, purge lag |
 | **Throughput** | Reads against writes, network traffic, slow queries, aborted connects |
 | **Locks** | Lock waits and blocked sessions |
-| **Replication** | Replica lag and thread state |
 
+- **Note:** replication has one place, the **Replication** tab of **Administration**.
 - **Note:** each graph shows the last **30 minutes**. The newest sample is at the right edge, with the current and peak values.
 - **Note:** live updates are **on** by default, every 5 seconds. `L` pauses and resumes, `I` changes the interval (5, 10, 30, 60), `R` takes one sample now.
 - **Tip:** sampling continues in the background when you leave Monitoring, so graphs are full when you return.

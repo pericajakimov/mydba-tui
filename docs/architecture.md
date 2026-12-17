@@ -193,13 +193,32 @@ Examples include:
 - Metadata Locks
 - InnoDB Status
 
----
+### Replication modules
+
+Replication has one place, the Administration Replication tab (MDBA-0037). One load
+runs on a worker over the Monitoring connection and is split into pure parts, so the
+reader, the rules and the page can be tested without a screen:
+
+| Module | Role |
+|---|---|
+| `sql/admin/replication_*.sql` | The statements: channels (and a legacy form), workers, filters, clients, client status |
+| `services/replication.py` | Reader: runs the statements, maps legacy column names, remembers fallbacks per connection (`ReplicationFeatures`), returns `ReplicationInfo` |
+| `services/replication_clients.py` | The clients that read the binary log (from the thread list), their status, the bytes rate, the match with `SHOW REPLICAS` |
+| `services/replication_findings.py` | Pure: findings and the verdict, with the limits as constants |
+| `ui/info_page.py` | `InfoPage` and `Styled`: the block, table and fact helpers shared by the schema page and the replication page (markup for the screen, plain text for the copy) |
+| `ui/replication_page.py` | Pure: info to markup and copy text; `render_general`, `render_channel`, GTID lines |
+| `ui/replication_graph.py` | Pure: samples, palette, legend, window and y axis for the lag graphs |
+| `renderers/chart.py` | `render_sample_chart`: several lines over a fixed time window, `_cell_owner` for a shared cell |
+| `ui/screens/administration.py` | `ReplicationView` keeps the widgets and the life cycle: sub-tabs, load, live updates, history, draw |
 
 ## Monitoring
 
 Provides lightweight live monitoring.
 
 Designed for operational awareness rather than detailed performance analysis.
+
+The sampler no longer reads replication: a tick sends no replication statement, and the
+dashboard has no Replication sub-tab.
 
 ---
 

@@ -4,7 +4,7 @@ The schema page of the Object Browser.
 Pure functions, no widgets: they turn one schema's cached details
 (``services.schema_details``) into the markup the content panel shows and into the
 plain text that ``G`` copies and ``F`` saves. Both come from one list of blocks
-(``_Page``), so the copy equals the screen, as in the other copy texts.
+(``InfoPage``), so the copy equals the screen, as in the other copy texts.
 
 Look (the concept the object tabs will use too): every block has a coloured title
 and a thin rule above it; the "Facts to look at" block turns warning-coloured when
@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime
-from typing import NamedTuple
 
 from rich.markup import escape
 
@@ -33,26 +32,11 @@ from mydba_tui.services.schema_details import (
     SchemaDetailsCache,
 )
 from mydba_tui.ui.errors import error_markup, error_text
+from mydba_tui.ui.info_page import Cell, InfoPage, Styled
 from mydba_tui.utils.format import format_bytes
 
 _LABEL_WIDTH = 24
 """Width of the right-aligned label column (the longest label is 'Latest table update')."""
-
-_RULE = "─" * 72
-"""The thin line above every block."""
-
-
-class Styled(NamedTuple):
-    """A table cell with its own markup (several colours in one cell)."""
-
-    text: str
-    """The plain text (width, alignment, copy)."""
-    markup: str
-    """The same text as markup (already escaped)."""
-
-
-_Cell = str | tuple[str, str] | Styled
-"""A table cell: the text, the text with a markup style (``bold red``), or a ``Styled`` cell."""
 
 _SECTION_STYLE = {
     "Schema": "$text-primary",
@@ -215,100 +199,6 @@ def _privileges(text: str) -> str:
     return ", ".join(items)
 
 
-def _padded(text: str, width: int, right: bool) -> str:
-    return f"{text:>{width}}" if right else f"{text:<{width}}"
-
-
-class _Page:
-    """Collects the page twice: as markup for the screen and as plain text for the copy."""
-
-    def __init__(self) -> None:
-        self.markup: list[str] = []
-        self.plain: list[str] = []
-
-    def blank(self) -> None:
-        """An empty line (not twice in a row, not at the start)."""
-        if self.plain and self.plain[-1] != "":
-            self.markup.append("")
-            self.plain.append("")
-
-    def heading(self, text: str, style: str, note: str = "") -> None:
-        """A block title: a blank line, a rule, the coloured title with an optional dim note."""
-        self.blank()
-        tail = f" [dim]{escape(note)}[/dim]" if note else ""
-        self.markup.append(f"[dim]{_RULE}[/dim]")
-        self.markup.append(f"[bold {style}]■ {escape(text)}[/]{tail}")
-        self.plain.append(f"{text} {note}".rstrip())
-        self.plain.append("-" * len(self.plain[-1]))
-
-    def subheading(self, text: str, style: str, count: int | None = None) -> None:
-        """A coloured line that names one finding or part of a block."""
-        tail = f" [dim]({count:,})[/dim]" if count is not None else ""
-        self.blank()
-        self.markup.append(f"[bold {style}]{escape(text)}[/]{tail}")
-        self.plain.append(f"{text} ({count:,})" if count is not None else text)
-
-    def facts(self, pairs: Sequence[tuple[str, str, str]]) -> None:
-        """Label and value lines: ``(label, value, markup of the value or "")``."""
-        for label, value, styled in pairs:
-            shown = styled or escape(value)
-            self.markup.append(f"[dim]{label:>{_LABEL_WIDTH}}:[/dim] {shown}")
-        self.plain.append(key_value_lines([(label, value) for label, value, _ in pairs], ": "))
-
-    def note(self, text: str, markup: str = "") -> None:
-        """One line of text (dim by default)."""
-        self.markup.append(markup or f"[dim]{escape(text)}[/dim]")
-        self.plain.append(text)
-
-    def table(
-        self,
-        headers: Sequence[str],
-        rows: Sequence[Sequence[_Cell]],
-        right: Sequence[int] = (),
-        *,
-        copy_rows: Sequence[Sequence[str]] | None = None,
-        fmt: str = "mysql",
-    ) -> None:
-        """A table: aligned markup on screen, ``table_text`` in the copy.
-
-        Args:
-            headers: Column titles.
-            rows: Cells; a cell can carry a markup style.
-            right: Indexes of the columns that are right-aligned (numbers, sizes).
-            copy_rows: The cells for the copy when they differ (byte counts added).
-            fmt: ``result_format`` setting for the copy.
-        """
-        # a plain str, a (text, style) pair and a Styled cell all start with the plain text;
-        # a cell can hold several lines (wrapped privileges), the copy joins them again
-        texts = [[c if isinstance(c, str) else c[0] for c in row] for row in rows]
-        plain_rows = [[t.replace("\n", " ") for t in row] for row in texts]
-        widths = [len(h) for h in headers]
-        for row_texts in texts:
-            for i, text in enumerate(row_texts):
-                widths[i] = max(widths[i], *(len(line) for line in text.split("\n")))
-        right_set = set(right)
-        head = "  ".join(_padded(h, widths[i], i in right_set) for i, h in enumerate(headers))
-        self.markup.append(f"  [bold]{escape(head)}[/bold]")
-        self.markup.append("  " + "  ".join("─" * w for w in widths))
-        for row, row_texts in zip(rows, texts, strict=True):
-            height = max(len(t.split("\n")) for t in row_texts)
-            for k in range(height):
-                cells: list[str] = []
-                for i, cell in enumerate(row):
-                    lines = row_texts[i].split("\n")
-                    if isinstance(cell, Styled):
-                        fill = " " * (widths[i] - len(cell.text)) if k == 0 else " " * widths[i]
-                        body = cell.markup if k == 0 else ""
-                        cells.append(fill + body if i in right_set else body + fill)
-                        continue
-                    style = "" if isinstance(cell, str) else cell[1]
-                    line = lines[k] if k < len(lines) else ""
-                    shown = escape(_padded(line, widths[i], i in right_set))
-                    cells.append(f"[{style}]{shown}[/]" if style and line else shown)
-                self.markup.append("  " + "  ".join(cells))
-        self.plain.append(table_text(list(headers), copy_rows or plain_rows, fmt))
-
-
 def _stamp(value: datetime | None) -> str:
     return value.strftime("%Y-%m-%d %H:%M:%S") if value else ""
 
@@ -326,13 +216,13 @@ def _with_bytes(value: int) -> str:
     return f"{format_bytes(value)} ({value})"
 
 
-def _more(page: _Page, count: int, listed: int, what: str) -> None:
+def _more(page: InfoPage, count: int, listed: int, what: str) -> None:
     """The line that says how many of a list are not shown."""
     if count > listed:
         page.note(f"  {count - listed:,} more {what} not listed.")
 
 
-def _findings(page: _Page, entry: SchemaDetails, cache: SchemaDetailsCache, fmt: str) -> None:
+def _findings(page: InfoPage, entry: SchemaDetails, cache: SchemaDetailsCache, fmt: str) -> None:
     """The "Facts to look at" block: each finding names what it is about."""
     collation_listed = entry.other_collation or []
     fragmented_listed = entry.fragmented_tables or []
@@ -434,7 +324,7 @@ def _findings(page: _Page, entry: SchemaDetails, cache: SchemaDetailsCache, fmt:
         page.subheading(
             "⚠ Auto increment columns at 80% or more of their range", _FINDING, len(entry.autoinc)
         )
-        cells: list[list[_Cell]] = []
+        cells: list[list[Cell]] = []
         for a in entry.autoinc:
             style = _CRITICAL if a.level == "critical" else _FINDING
             cells.append(
@@ -466,7 +356,7 @@ def _findings(page: _Page, entry: SchemaDetails, cache: SchemaDetailsCache, fmt:
 
 
 def _grants(
-    page: _Page, entry: SchemaDetails, cache: SchemaDetailsCache, fmt: str, reconnect: str
+    page: InfoPage, entry: SchemaDetails, cache: SchemaDetailsCache, fmt: str, reconnect: str
 ) -> None:
     """The grants block: schema level rows, then the grants on tables and columns."""
     page.heading("Grants", _SECTION_STYLE["Grants"])
@@ -523,8 +413,8 @@ def _grants(
         _more(page, len(objects), len(shown), "grants")
 
 
-def _build(entry: SchemaDetails, cache: SchemaDetailsCache, fmt: str, reconnect: str) -> _Page:
-    page = _Page()
+def _build(entry: SchemaDetails, cache: SchemaDetailsCache, fmt: str, reconnect: str) -> InfoPage:
+    page = InfoPage(_LABEL_WIDTH)
     total = entry.total_size
     read = cache.read_at.strftime("%H:%M:%S")
     page.markup.append(

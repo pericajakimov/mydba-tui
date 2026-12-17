@@ -48,41 +48,17 @@ def test_locks_view_graphs() -> None:
     ]
 
 
-def test_replication_mon_view_body_and_no_replica_note() -> None:
-    """The Replication sub-tab builds a per-channel body; empty when standalone."""
-    from mydba_tui.services.replication import ReplicaChannel, ReplicationInfo
-    from mydba_tui.ui.screens.monitoring import ReplicationMonView
+def test_monitoring_has_no_replication_tab() -> None:
+    """Replication has one place, the Administration tab: Monitoring has no sub-tab for it."""
+    import inspect
 
-    view = ReplicationMonView()
-    # A replica channel renders a status body mentioning the source.
-    ch = ReplicaChannel(
-        channel="",
-        io_running="Yes",
-        sql_running="Yes",
-        seconds_behind=3,
-        source_host="primary",
-        source_port="3306",
-        source_log_file="b",
-        read_source_log_pos="1",
-        relay_source_log_file="b",
-        exec_source_log_pos="1",
-        relay_log_file="r",
-        relay_log_pos="1",
-        relay_log_space=0,
-        retrieved_gtid_set="",
-        executed_gtid_set="",
-        auto_position=True,
-        parallel_workers=0,
-        parallel_type="",
-        busy_workers=0,
-        last_io_error="",
-        last_sql_error="",
-        last_io_errno="0",
-        last_sql_errno="0",
-    )
-    body = view._build_body(ReplicationInfo(channels=[ch]))
-    assert "Replica" in body
-    assert "primary:3306" in body
+    from mydba_tui.ui.screens import monitoring
+    from mydba_tui.ui.screens.monitoring import MonitoringScreen
+
+    source = inspect.getsource(MonitoringScreen.compose)
+    assert "Replication" not in source and "mon-tab-replication" not in source
+    assert not hasattr(monitoring, "ReplicationMonView")
+    assert "mon-tab-overview" in source and "mon-tab-locks" in source
 
 
 def test_set_context_updates_interval_and_sample_cap() -> None:
@@ -248,9 +224,6 @@ def test_locks_view_reads_its_extras_from_the_shared_history() -> None:
         last=None,
         series={},
         lock_extras=[("Blocked sessions", "2"), ("Longest wait", "7s")],
-        replication=None,
-        replication_error=None,
-        lag_series=[],
         error=None,
         samples=1,
     )

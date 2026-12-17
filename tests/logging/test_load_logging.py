@@ -63,7 +63,6 @@ def test_sampler_tick_timing(applog: Callable[[], str]) -> None:
     conn = ConnectionResult(MagicMock(), None, ConnectionRole.MONITORING, 9)
     with (
         patch("mydba_tui.services.monitoring_sampler.fetch_snapshot", return_value=snap),
-        patch("mydba_tui.services.replication.fetch_replication", return_value=MagicMock()),
         patch("mydba_tui.services.locks.fetch_lock_waits", return_value=[]),
     ):
         assert MonitoringSampler().sample_once(conn)

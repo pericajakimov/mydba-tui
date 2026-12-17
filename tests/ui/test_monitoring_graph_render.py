@@ -12,7 +12,7 @@ from textual.containers import Grid
 from textual.widgets import Static, TabbedContent, TabPane
 
 from mydba_tui.ui.screens import monitoring
-from mydba_tui.ui.screens.monitoring import MetricGraph, ReplicationMonView
+from mydba_tui.ui.screens.monitoring import MetricGraph
 
 SERIES = [float(i) for i in range(1, 30)]
 
@@ -29,17 +29,6 @@ class HiddenGraphApp(App[None]):
             with TabPane("Two", id="two"):
                 with Grid(classes="mon-graphs"):
                     yield MetricGraph(id="g")
-
-
-class ReplicaApp(App[None]):
-    """A Replication sub view on the second tab."""
-
-    def compose(self) -> ComposeResult:
-        with TabbedContent(initial="one"):
-            with TabPane("One", id="one"):
-                yield Static("first")
-            with TabPane("Two", id="two"):
-                yield ReplicationMonView()
 
 
 @pytest.fixture
@@ -86,36 +75,5 @@ def test_collecting_text_is_kept_without_size(widths: list[int]) -> None:
             await pilot.pause()
             assert widths == []
             assert graph.border_title == "Title"
-
-    asyncio.run(go())
-
-
-def test_replication_lag_chart_draws_after_the_tab_is_shown(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import mydba_tui.ui.screens.administration as admin
-
-    seen: list[int] = []
-
-    def fake(series: list[int], width: int, height: int, interval: int) -> str:
-        seen.append(width)
-        return "chart"
-
-    monkeypatch.setattr(admin, "_render_lag_chart", fake)
-
-    async def go() -> None:
-        app = ReplicaApp()
-        async with app.run_test(size=(100, 30)) as pilot:
-            view = app.query_one(ReplicationMonView)
-            assert view.size.width == 0
-            view._render_lag([1, 2, 3])
-            await pilot.pause()
-            assert seen == []
-            app.query_one(TabbedContent).active = "two"
-            await pilot.pause()
-            await pilot.pause()
-            assert seen
-            assert seen[-1] == max(view.size.width - 4, 20)
-            assert view.size.width > 20
 
     asyncio.run(go())

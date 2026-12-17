@@ -4,7 +4,8 @@ Monitoring screen.
 A lightweight, live "what's happening right now" dashboard — deliberately not a
 PMM/Grafana replacement. It presents a small, curated set of braille sparkline
 graphs plus instant metrics, organized into sub-tabs (Overview, InnoDB,
-Throughput & Traffic, Locks & Contention, and — on a replica — Replication).
+Throughput & Traffic, and Locks & Contention). Replication has one place: the
+Administration Replication tab.
 
 Every metric comes from a single cheap ``SHOW GLOBAL STATUS`` snapshot per tick;
 rates are computed as deltas between snapshots. Sampling runs in the background
@@ -339,126 +340,6 @@ class ThroughputView(MonitoringSubView):
     metrics = THROUGHPUT.metrics
 
 
-@help_topic("monitoring/replication", fallback="monitoring/panel")
-class ReplicationMonView(MonitoringSubView):
-    """Replication — a focused live replica-lag graph plus per-channel status.
-
-    Unlike the counter-rate sub-tabs, this one shows replica lag from
-    SHOW REPLICA STATUS (read by the sampler in the same tick) and reuses the
-    same lag chart as the Administration Replication tab. On a non-replica it
-    shows a short note rather than an empty graph.
-    """
-
-    id_prefix = "mon-repl"
-
-    # No status-counter graphs; this view manages its own lag series + body.
-    graphs = ()
-    metrics = ()
-
-    DEFAULT_CSS = """
-    ReplicationMonView #mon-repl-lag {
-        height: auto;
-        padding: 1 2 0 2;
-    }
-
-    ReplicationMonView #mon-repl-body {
-        height: 1fr;
-        padding: 1 2;
-    }
-    """
-
-    def __init__(self) -> None:
-        """Initialize the replication view with its own lag series."""
-        super().__init__()
-        self._lag_series: list[int] = []
-        self._lag_shown: list[int] = []
-
-    def compose(self) -> ComposeResult:
-        """Build the lag graph, the status body, and the metrics strip."""
-        yield Static("", id="mon-repl-lag")
-        yield Static("", id="mon-repl-body")
-        yield Static("", classes="mon-metrics", id=f"{self.id_prefix}-metrics")
-
-    def refresh_from(self, view: HistoryView, note: str = "") -> None:
-        """Draw replication state from the shared history."""
-        self._note = note
-        self._last = view.last
-        self._lag_series = view.lag_series
-        if view.replication_error is not None:
-            self._render_metrics_message(
-                error_markup(view.replication_error, reconnect=reconnect_hint(self.screen))
-            )
-            return
-        info = view.replication
-        if info is None:
-            if view.error is not None:
-                self._render_metrics_message(
-                    error_markup(view.error, reconnect=reconnect_hint(self.screen))
-                )
-            else:
-                self._render_metrics_message("[dim]Collecting the first samples…[/dim]")
-            return
-        if not info.channels:
-            self._set_body("[dim]This server is not a replica.[/dim]")
-            self._render_lag([])
-            self._extra_metrics_cache = []
-            self._render_metrics()
-            return
-        self._render_lag(self._lag_series)
-        self._set_body(self._build_body(info))
-        self._extra_metrics_cache = []
-        self._render_metrics()
-
-    def on_resize(self, event: events.Resize) -> None:
-        """Draw the lag chart again for the new width (no sampler tick)."""
-        if self._lag_shown:
-            self._render_lag(self._lag_shown)
-
-    def _render_lag(self, series: list[int]) -> None:
-        """Render the lag chart via the shared Administration renderer."""
-        from mydba_tui.ui.screens.administration import _render_lag_chart
-
-        self._lag_shown = series
-        lag = self.query_one("#mon-repl-lag", Static)
-        if not series:
-            lag.update("")
-            return
-        if self.size.width == 0:
-            log_graph_draw("mon-repl-lag", 0, 0, len(series))
-            return
-        width = max(self.size.width - 4, 20)
-        lag.update(_render_lag_chart(series, width, 6, int(self._interval)))
-
-    def _build_body(self, info: object) -> str:
-        """Build a compact per-channel status body."""
-        from mydba_tui.services.replication import ReplicationInfo, lag_trend
-
-        assert isinstance(info, ReplicationInfo)
-        lines: list[str] = []
-        for ch in info.channels:
-            name = f" (channel '{ch.channel}')" if ch.channel else ""
-            io_c = "green" if ch.io_running.lower() == "yes" else "red"
-            sql_c = "green" if ch.sql_running.lower() == "yes" else "red"
-            if ch.seconds_behind is None:
-                lag = "[red]NULL (not replicating)[/red]"
-            else:
-                lag = f"{ch.seconds_behind}s {lag_trend(self._lag_series)}"
-            lines.append(f"[bold cyan]Replica{name}[/bold cyan]")
-            lines.append(
-                f"  IO [{io_c}]{ch.io_running or '—'}[/{io_c}]  ·  "
-                f"SQL [{sql_c}]{ch.sql_running or '—'}[/{sql_c}]  ·  Lag {lag}"
-            )
-            lines.append(f"  Source: {ch.source_host or '—'}:{ch.source_port or '—'}")
-            lines.append("")
-        return "\n".join(lines)
-
-    def _set_body(self, markup: str) -> None:
-        try:
-            self.query_one("#mon-repl-body", Static).update(markup)
-        except Exception:
-            pass
-
-
 @help_topic("monitoring/panel")
 class MonitoringScreen(ModuleKeys, LoggedScreen, Screen[None]):
     """Monitoring — a lightweight live dashboard, organized into sub-tabs."""
@@ -497,8 +378,6 @@ class MonitoringScreen(ModuleKeys, LoggedScreen, Screen[None]):
                 yield ThroughputView()
             with TabPane("Locks", id="mon-tab-locks"):
                 yield LocksView()
-            with TabPane("Replication", id="mon-tab-replication"):
-                yield ReplicationMonView()
         yield KeyFooter()
 
     def __init__(self) -> None:

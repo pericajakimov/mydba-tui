@@ -583,6 +583,20 @@ A read per selected schema costs several round trips each time, which is seconds
 
 ---
 
+# MDBA-0037
+
+**Status:** Accepted (2026-12-16)
+
+## Decision
+
+Replication has one place: the Administration Replication tab. The Monitoring Replication sub-tab, its sampler read and its help topic are removed, so a Monitoring tick sends no replication statement. The tab has sub-tabs: General (graph, findings, channel summary, replication clients, binary logs, server GTID sets, Galera/PXC) and one per channel (`channel: <name>`, in the channel's colour), added and removed as channels appear and go. The clients that read the binary log come from the `performance_schema` thread list (command `Binlog Dump` or `Binlog Dump GTID`), with encryption, compression and bytes from `status_by_thread` for those threads only, and are marked as a MySQL replica only by a unique host or by one client and one `SHOW REPLICAS` row left over; they do not come from `SHOW REPLICAS`. The lag graph has one line per channel; its window is fixed (dot columns times the refresh interval, recomputed only on a resize or an interval change); samples are placed by time and joined up to 1.5 intervals, longer pauses and `NULL` are gaps; of equal lines only the first in legend order is visible; the graph is 10 rows high with a y axis of 40 s steps; it fills only while live updates are on or on `R` (no background sampling); the lines stay braille. Findings name the channel, worker or `user@host`, with fixed limits (lag 30 s plus the channel's `SQL_Delay`, backlog 512 MB, relay log 4 GB). The tab stays read-only (`SHOW` and `SELECT`). See `.kiro/specs/replication-channels/`.
+
+## Rationale
+
+A DBA looks for replication in one place, and two views of the same data (a dashboard tab and a cockpit tab) drift apart and cost a statement on every Monitoring tick. A server with several channels needs one line and one block per channel, and a page of many channels is too long, hence the sub-tabs. The thread list shows every binlog reader (CDC tools and `mysqlbinlog` never register with `SHOW REPLICAS`) and the host without a port, and exists on 5.7; a wrong replica mark is worse than none, so ambiguous clients stay unmarked. A window that grows with the samples made the x axis change all the time and a window fixed in time with regular dots gives one dot per tick and a line without breaks. The first design drew equal lines apart; the user checked it in the real app and chose to show only the first of equal lines, because every channel has its own graph. A terminal draws every character with its own font, so the app cannot ship a font for flatter lines; braille stays. No background sampling keeps the tab as cheap as the other Administration tabs.
+
+---
+
 # Future Decisions
 
 New architectural decisions should be appended to this document as development progresses.

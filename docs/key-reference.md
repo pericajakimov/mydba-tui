@@ -296,7 +296,7 @@ Live tabs also have:
 |---|---|---|
 | `K` | Kill the blocking connection of the selected wait (asks first). | Ours |
 
-**Replication and InnoDB Status** (panes, not grids):
+**Replication and InnoDB Status** (panes, not grids; Replication has sub tabs, General and one per channel, and the keys work from any of them):
 
 <!-- scope: admin.pane -->
 
@@ -352,7 +352,7 @@ The tab bars use:
 
 # Monitoring
 
-The tabs are Overview, InnoDB, Throughput, Locks and Replication. The module
+The tabs are Overview, InnoDB, Throughput and Locks. The module
 keys `B`, `A`, `W` and `C` work here (`M` is this screen).
 
 <!-- scope: monitoring -->

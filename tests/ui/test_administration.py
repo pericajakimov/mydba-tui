@@ -510,20 +510,18 @@ def test_replication_view_bindings_present() -> None:
     assert "i" in keys
 
 
-def test_replication_view_lag_window_bounded() -> None:
-    """The rolling lag window is capped at the interval-derived sample count."""
+def test_replication_view_history_is_capped() -> None:
+    """The sample history keeps the newest ``HISTORY_CAP`` loads, whatever the interval."""
     from mydba_tui.services.replication import ReplicaChannel, ReplicationInfo
+    from mydba_tui.ui import replication_graph
 
     view = ReplicationView()
-    # Force a small window so the test is fast: 20s of history at 10s/sample = 2.
-    view._LAG_WINDOW_SECONDS = 20
-    view._interval = 10
-    cap = view._lag_window
-    assert cap == 2
+    assert replication_graph.HISTORY_CAP == 1000
+    view._interval = 3
 
-    def channel(lag: int) -> ReplicaChannel:
+    def channel(name: str, lag: int | None) -> ReplicaChannel:
         return ReplicaChannel(
-            channel="",
+            channel=name,
             io_running="Yes",
             sql_running="Yes",
             seconds_behind=lag,
@@ -548,22 +546,25 @@ def test_replication_view_lag_window_bounded() -> None:
             last_sql_errno="0",
         )
 
+    cap = replication_graph.HISTORY_CAP
     for i in range(cap + 20):
-        view._update_lag_samples(ReplicationInfo(channels=[channel(i)]))
+        info = ReplicationInfo(channels=[channel("a", i), channel("b", None)])
+        view._update_lag_history(info, now=float(i))
+    assert len(view._rp_lag_history) == cap
+    # Keeps the most recent loads, one value per channel (None for NULL), with their times.
+    last = view._rp_lag_history[-1]
+    assert last.lags == {"a": cap + 19, "b": None} and last.time == float(cap + 19)
+    assert view._rp_lag_history[0].time == 20.0
+    # A server without channels adds nothing.
+    view._update_lag_history(ReplicationInfo())
+    assert len(view._rp_lag_history) == cap
 
-    assert len(view._lag_samples) == cap
-    # Keeps the most recent samples.
-    assert view._lag_samples[-1] == cap + 19
 
-
-def test_replication_lag_window_is_thirty_minutes_default() -> None:
-    """The default window holds 30 minutes of samples for the given interval."""
+def test_replication_view_has_no_fixed_window_any_more() -> None:
+    """The graph follows the width and the spacing of the samples (amendment 1)."""
     view = ReplicationView()
-    assert view._LAG_WINDOW_SECONDS == 30 * 60
-    view._interval = 3
-    assert view._lag_window == (30 * 60) // 3  # 600 samples at 3s
-    view._interval = 5
-    assert view._lag_window == (30 * 60) // 5  # 360 samples at 5s
+    assert not hasattr(view, "_lag_window")
+    assert not hasattr(view, "_LAG_WINDOW_SECONDS")
 
 
 def test_replication_status_line_text() -> None:
@@ -593,41 +594,6 @@ def test_replication_toggle_live_flips_state() -> None:
     assert view._live is True
     view.action_toggle_live()
     assert view._live is False
-
-
-def test_render_lag_chart_flat_zero_still_renders() -> None:
-    """A healthy replica (lag flat at 0) still renders a framed chart."""
-    from mydba_tui.ui.screens.administration import _render_lag_chart
-
-    chart = _render_lag_chart([0, 0, 0, 0, 0], width=60, height=6, interval=3)
-    text = chart.plain
-    # Not empty, has a y-axis (0s) and an x-axis frame + relative time labels.
-    assert text.strip() != ""
-    assert "0s" in text
-    assert "└" in text
-    assert "now" in text
-
-
-def test_render_lag_chart_uses_fixed_window_axis() -> None:
-    """The x-axis is the fixed window (fills right->left), not sample-count based."""
-    from mydba_tui.ui.screens.administration import _render_lag_chart
-
-    # Only a few samples, but a 30-minute window: the axis label is the window
-    # span, not the elapsed sample time. Newest sample sits at "now" (right).
-    chart = _render_lag_chart([0] * 5, width=60, height=6, interval=5, window_seconds=30 * 60)
-    text = chart.plain
-    assert "-30m" in text
-    assert "now" in text
-    # A 60s window shows -60s regardless of how many samples we have.
-    chart2 = _render_lag_chart([0] * 3, width=60, height=6, interval=5, window_seconds=60)
-    assert "-60s" in chart2.plain
-
-
-def test_render_lag_chart_no_room_returns_empty() -> None:
-    """Too little width yields an empty chart (nothing to draw)."""
-    from mydba_tui.ui.screens.administration import _render_lag_chart
-
-    assert _render_lag_chart([1, 2, 3], width=4, height=6, interval=3).plain == ""
 
 
 def test_cycle_interval_advances_through_choices(monkeypatch: object) -> None:
@@ -920,8 +886,10 @@ def test_innodb_status_tab_registered_between_metadata_locks_and_users() -> None
 
 
 def test_replication_kv_block_unchanged_by_shared_helper() -> None:
-    """The shared _kv_block keeps the aligned Replication output."""
-    assert ReplicationView._kv_block([("A", "1"), ("Long", "2")]) == [
+    """The shared _kv_block keeps its aligned output (the InnoDB Status view uses it)."""
+    from mydba_tui.ui.screens.administration import _kv_block
+
+    assert _kv_block([("A", "1"), ("Long", "2")]) == [
         "     A : 1",
         "  Long : 2",
     ]

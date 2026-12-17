@@ -18,15 +18,15 @@ planned**. Read this first when starting a session.
 | | |
 |---|---|
 | **Released** | **0.9.0 Daily Use** (2026-12-14) |
-| **Working on** | **0.10.0 Insight**: 1 of 6 specs done |
+| **Working on** | **0.10.0 Insight**: 2 of 6 specs done |
 | **Active spec** | none |
-| **Next up** | `replication-channels` |
-| **Tests** | 1491 passing (`make test` about 1 minute) |
+| **Next up** | `performance-query-highlight` |
+| **Tests** | 1699 passing (`make test` about 1 minute) |
 | **Last updated** | 2026-12-16 |
 
 **Status legend:** ✅ done · 🔄 in progress · ⬜ planned · ➖ closed or merged (no work)
 
-**Progress to 1.0:** 0.9.0 ✅ released · 0.10.0 🔄 (1/6) · 0.11.0 ⬜ (0/3) · 0.12.0 ⬜ (1/4) · 1.0.0 ⬜ (0/2)
+**Progress to 1.0:** 0.9.0 ✅ released · 0.10.0 🔄 (2/6) · 0.11.0 ⬜ (0/3) · 0.12.0 ⬜ (1/4) · 1.0.0 ⬜ (0/2)
 
 ---
 
@@ -38,8 +38,8 @@ planned**. Read this first when starting a session.
 | Connection Manager: profiles, groups, `.my.cnf` and `.mylogin.cnf`, SSL, SSH tunnel, reconnect | ✅ |
 | Object Browser: all object types, DDL, dependencies, grants, sample data, schema page | ✅ |
 | SQL Workspace: editor, highlighting, EXPLAIN, autocomplete, formatter, session log | ✅ |
-| Administration: Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication, Performance | ✅ |
-| Monitoring: live graphs (Overview, InnoDB, Throughput, Locks, Replication), background sampling | ✅ |
+| Administration: Process List, Connections, Transactions, InnoDB Locks, Metadata Locks, InnoDB Status, Users, Variables, Status, Replication (channels, clients, graph), Performance | ✅ |
+| Monitoring: live graphs (Overview, InnoDB, Throughput, Locks), background sampling | ✅ |
 | Export Framework: 10 formats, interactive and streaming | ✅ |
 | Help: `F1` browser, 72 topics, search, four DBA guides | ✅ |
 | Polish: error handling, three connections, `F9` cancel, auto-reconnect | ✅ |
@@ -81,7 +81,7 @@ behave the same.
 | Status | Spec | Scope | Size |
 |---|---|---|---|
 | ✅ | `schema-details` | Schema page: size, objects, engines, largest tables, findings that name tables, grants; read once after connect, `R` refreshes. Done 2026-12-16, MDBA-0036 | M |
-| ⬜ | `replication-channels` | Replication tab: multiple channels, more detail about the status | M |
+| ✅ | `replication-channels` | Replication in one place (Administration; the Monitoring sub-tab is removed): sub-tabs General and one per channel, one graph line per channel with a fixed time window, findings that name the channel and worker, replication clients from the thread list, readable GTID sets. Done 2026-12-16, MDBA-0037 | M |
 | ⬜ | `performance-query-highlight` | Performance, Queries: SQL highlighting in the grid, if the grid allows it | S-M |
 | ⬜ | `small-improvements` | Small changes from the user's notes (given when the spec starts). First: auto increment usage in the table General tab | S |
 | ⬜ | `object-tabs-look` | The look and information of the schema page on the object tabs: coloured blocks, findings that name things, duplicate indexes. Notes: `.kiro/specs/object-tabs-look/` | M |

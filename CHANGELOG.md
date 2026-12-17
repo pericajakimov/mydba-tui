@@ -48,6 +48,38 @@ intermediate changes made on the way; that history is in git.
   have focus (`F4` switches), as the SQL Workspace results panel has.
 - Help topic `browser/schema` (72 topics now).
 
+#### Replication (`replication-channels`, MDBA-0037)
+
+- Replication has one place: Administration, Replication. The tab has sub-tabs: **General**
+  and one per channel (`channel: <name>`, `channel: default`), the label in the colour of the
+  channel. Tabs are added and removed as channels appear and go; the active tab and the scroll
+  position are kept. The banner (verdict over all channels) and the live status line stay
+  above the sub-tabs.
+- **General:** a lag graph with one line per channel and a legend; **Facts to look at**
+  (findings that name the channel, worker or `user@host`); a channel summary table; Replication
+  Clients; Binary Logs; the server GTID `Executed` and `Purged` sets; Galera/PXC.
+- **Channel tab:** its own graph, Source, Position, Applier with a workers table (at most 8
+  per channel, errors and busy first), Delay, Last transaction (last applied, applied after
+  commit, last queued only when different), Errors, Filters and GTID retrieved.
+- **Replication Clients:** every thread that reads the binary log (`Binlog Dump` and
+  `Binlog Dump GTID`, from `performance_schema.threads`): host, user, GTID or position
+  streaming, open time, encrypted (TLS version and cipher), compressed (algorithm), bytes sent
+  and rate, state, and a MySQL replica mark (server id and UUID) when the client can be
+  matched with `SHOW REPLICAS`, otherwise a dim dash.
+- **Findings:** stopped threads, errors, lagging channels (30 s plus the channel's `SQL_Delay`),
+  lag not known, backlog not applied (512 MB), relay log size (4 GB), delayed channels
+  (information) and clients without encryption or compression; 20 lines per kind.
+- **Graph:** braille, 10 rows; a fixed time window (dot columns times the refresh interval,
+  `-8m 20s` ... `now`) that changes only on a resize or an interval change; samples placed by
+  time and joined up to 1.5 intervals, longer pauses and `NULL` are gaps; of equal lines only
+  the first in legend order is visible; the y axis ends at 40 s and grows in steps of 40 s. The
+  graph fills only while live updates are on (`L`) or on `R`.
+- GTID sets are readable: one UUID entry per line, aligned.
+- Statements: 7 per load for a replica with channels and no client, 7 for a source with clients,
+  5 for a standalone server (all `SHOW` and `SELECT`). Old column names of `SHOW SLAVE STATUS`
+  are mapped; MySQL 5.7 and MariaDB are best effort.
+- Help topic `administration/replication-channel`; `administration/replication` rewritten.
+
 ### Changed
 
 - The table **Grants** tab uses the same account colours, level colours and privilege
@@ -64,10 +96,19 @@ intermediate changes made on the way; that history is in git.
   move to `.kiro/specs/_archive/<version>/`; the roadmap keeps only the last released
   version, the one in progress and the future.
 
+### Removed
+
+- The **Replication** sub-tab of Monitoring, its sampler read and its help topic
+  `monitoring/replication`. A Monitoring tick sends no replication statement.
+
 ### Fixed
 
 - Selecting a schema while a table is still loading no longer lets the late table result
   replace the schema page.
+- The InnoDB Status trend graph is drawn at full size at once and the pane scrolls with the
+  arrow, `Page Up`, `Page Down`, `Home` and `End` keys.
+- The reader of `SHOW SLAVE STATUS` now maps the old column names (`Slave_IO_Running`,
+  `Master_Host`, ...), so a server that uses them shows its channels.
 
 ---
 

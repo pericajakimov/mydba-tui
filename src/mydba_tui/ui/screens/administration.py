@@ -10,7 +10,9 @@ All SQL executed here is written to the SQL log for transparency.
 
 from __future__ import annotations
 
+import functools
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -20,6 +22,8 @@ from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
 from textual.containers import Vertical, VerticalScroll
+from textual.content import Content
+from textual.css.query import NoMatches
 from textual.screen import ModalScreen, Screen
 from textual.timer import Timer
 from textual.widgets import (
@@ -29,12 +33,13 @@ from textual.widgets import (
     Static,
     TabbedContent,
     TabPane,
+    Tabs,
 )
 
 from mydba_tui.config.defaults import DEFAULT_REFRESH_INTERVAL, REFRESH_INTERVAL_CHOICES
 from mydba_tui.connection.connection_set import ConnectionMode
 from mydba_tui.logging.actions import log_interval, log_live
-from mydba_tui.logging.nav import LoggedScreen, log_tab_shown
+from mydba_tui.logging.nav import LoggedScreen, log_graph_draw, log_tab_shown
 from mydba_tui.logging.timing import timed
 from mydba_tui.renderers.copy_text import CopyDoc, info_document, key_value_lines
 from mydba_tui.services.connections import ConnectionStat, fetch_connection_stats
@@ -72,11 +77,12 @@ from mydba_tui.services.processlist import (
     kill_session,
 )
 from mydba_tui.services.replication import (
+    ReplicationFeatures,
     ReplicationInfo,
-    compute_verdict,
     fetch_replication,
-    lag_trend,
 )
+from mydba_tui.services.replication_clients import apply_rates
+from mydba_tui.services.replication_findings import compute_verdict
 from mydba_tui.services.sessions import LEGEND, KillDecision, check_kill
 from mydba_tui.services.status import fetch_status
 from mydba_tui.services.transactions import (
@@ -88,7 +94,7 @@ from mydba_tui.services.transactions import (
 )
 from mydba_tui.services.users import USER_COLUMNS, UserAccount, fetch_users
 from mydba_tui.services.variables import fetch_variables
-from mydba_tui.ui import copy_docs, keymap
+from mydba_tui.ui import copy_docs, keymap, replication_graph, replication_page
 from mydba_tui.ui.background import LOADING, BackgroundLoad, background_connection
 from mydba_tui.ui.copy_docs import explain_mode as _explain_mode
 from mydba_tui.ui.copy_docs import format_seconds as _format_seconds
@@ -103,6 +109,7 @@ from mydba_tui.ui.errors import (
 )
 from mydba_tui.ui.help_topics import help_topic
 from mydba_tui.ui.navigation import ModuleKeys
+from mydba_tui.ui.replication_page import banner_markup, legend_markup, replication_copy_text
 from mydba_tui.ui.screens.workspace import WorkspaceScreen
 from mydba_tui.ui.widgets import ConfirmDialog, StatusBar
 from mydba_tui.ui.widgets.copy_hint import copy_hint
@@ -151,56 +158,6 @@ _INFO_TRUNCATE = 80
 # Maximum characters of the State column shown inline (some replication states
 # are very long, e.g. "Source has sent all binlog to replica; ...").
 _STATE_TRUNCATE = 30
-
-
-def _format_bytes(num: int) -> str:
-    """Format a byte count in human-readable units."""
-    size = float(num)
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if size < 1024 or unit == "TB":
-            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
-        size /= 1024
-    return f"{size:.1f} TB"
-
-
-def _render_lag_chart(
-    samples: list[int], width: int, height: int, interval: int, window_seconds: int = 30 * 60
-) -> Text:
-    """Render the replica-lag chart over a fixed time window.
-
-    The x-axis is a fixed window (default 30 min); the newest sample sits at the
-    right edge and the line fills from the right toward the left as history
-    builds. A flat/zero series still reads as a clear baseline (a 5s y-axis
-    floor keeps the frame from collapsing). Uses the shared framed renderer so
-    the Monitoring graphs and this one look and behave identically.
-
-    Args:
-        samples: Lag values (seconds), oldest first.
-        width: Available width in cells.
-        height: Chart height in cells.
-        interval: Seconds between samples (the refresh interval).
-        window_seconds: Fixed x-axis span in seconds.
-
-    Returns:
-        A Rich Text chart (empty Text only if there is truly no room).
-    """
-    from mydba_tui.renderers.chart import render_timeseries
-
-    if not samples:
-        return Text()
-    peak = max(samples)
-    return render_timeseries(
-        [float(s) for s in samples],
-        width,
-        height,
-        interval,
-        window_seconds,
-        unit="s",
-        color="cyan",
-        # Floor the ceiling so a healthy (flat 0) replica reads as a baseline.
-        y_max=float(max(peak, 5)),
-        value_fmt=lambda v: f"{int(v)}",
-    )
 
 
 def _kv_block(rows: list[tuple[str, str]]) -> list[str]:
@@ -1957,35 +1914,112 @@ class UsersView(LiveTableView):
         self.app.push_screen(_UserDetailScreen(acc))
 
 
+class _ChartStatic(Static):
+    """A ``Static`` that tells its view when it gets a size.
+
+    The chart is drawn from stored arguments at the width of this widget. The widget has
+    no width while its tab is not shown, and gets its real one when the tab is shown, a
+    terminal resize happens or the layout settles; each of those sends a ``Resize`` here.
+    """
+
+    def __init__(self, on_size: Callable[[], None], **kwargs: Any) -> None:
+        super().__init__("", **kwargs)
+        self._rp_on_size = on_size
+
+    def on_resize(self, event: events.Resize) -> None:
+        """Ask the view to draw the chart again at the new size."""
+        self._rp_on_size()
+
+
+_GENERAL_TAB = "repl-tab-general"
+"""Id of the General pane of the Replication sub-tabs."""
+
+_CHANNEL_TAB_PREFIX = "repl-ch-"
+"""Channel panes are ``repl-ch-<palette index>``: the index is unique and stable while the
+view is open, and a valid id (the channel name is not)."""
+
+_TAB_LABEL_MAX = 24
+"""Characters of a channel name in its tab label (the pane shows it whole)."""
+
+
+def _channel_tab_label(name: str, style: str) -> Content:
+    """The tab label ``channel: <name>`` (``channel: default`` for the unnamed channel).
+
+    A name over ``_TAB_LABEL_MAX`` characters is cut with an ellipsis. The label is drawn in
+    the colour of the channel (a theme variable, which resolves in a tab title); the name
+    is not read as markup.
+    """
+    shown = name or "default"
+    if len(shown) > _TAB_LABEL_MAX:
+        shown = shown[: _TAB_LABEL_MAX - 1] + "…"
+    return Content.styled(f"channel: {shown}", style)
+
+
+class _ReplicationScroll(VerticalScroll):
+    """A scrolling pane of the Replication sub-tabs, with the focus frame of the other tabs.
+
+    Focusable, so the arrow, Page Up, Page Down, Home and End keys scroll it (a plain
+    container with ``overflow-y: auto`` scrolls with the mouse only).
+    """
+
+    DEFAULT_CSS = """
+    _ReplicationScroll {
+        height: 1fr;
+        border: round $panel;
+    }
+
+    _ReplicationScroll:focus {
+        /* Highlight the pane while it holds focus so it's obvious the tab's
+           keys (R/L) are active and arrows scroll the body rather than the
+           tab bar. */
+        border: round $border;
+        background: $boost;
+    }
+    """
+
+    def on_mount(self) -> None:
+        """Set the frame title."""
+        self.border_title = "Replication"
+
+    def on_focus(self) -> None:
+        """Reflect focus in the pane title."""
+        self.border_title = "Replication  (focused)"
+
+    def on_blur(self) -> None:
+        """Reflect loss of focus in the pane title."""
+        self.border_title = "Replication"
+
+
+@help_topic("administration/replication", fallback="administration/panel")
+class _GeneralScroll(_ReplicationScroll):
+    """The General pane: graph, legend, findings, summary, clients, binary logs, GTID."""
+
+
+@help_topic("administration/replication-channel", fallback="administration/replication")
+class _ChannelScroll(_ReplicationScroll):
+    """The pane of one channel: its graph and the blocks of the channel."""
+
+
 @help_topic("administration/replication", fallback="administration/panel")
 class ReplicationView(CopyMixin, Vertical):
-    """Replication section — a read-only unified cockpit.
+    """Replication section: a read-only cockpit for every replication channel.
 
-    Role- and vendor-aware: shows a health banner, per-channel replica status
-    with a live lag graph, primary/binlog state, GTID state, and Galera/PXC
-    cluster state. Auto-refreshes (pausable); read-only.
+    Role- and vendor-aware: a health banner and the live status line stay on top; under
+    them sub-tabs: General (a lag graph with one line per channel, findings, a summary,
+    the clients that read the binary log, GTID state and Galera/PXC cluster state) and one
+    tab per channel (its graph and its blocks). The pages are built by
+    ``ui/replication_page.py``. Loads once on opening and then on ``R`` or while live
+    updates are on (``L``).
     """
 
     BINDINGS = keymap.bindings("admin.pane", "copy")
 
-    # Focusable so its bindings surface in the Footer and Tab moves focus into
-    # the content (matching the table-based tabs). The body is Static-only, so
-    # without this the view could never take focus.
-    can_focus = True
+    # The panes scroll, not the view; the keys above are the view's, so they work from
+    # any pane (the bindings bubble up from the focused pane).
 
     DEFAULT_CSS = """
     ReplicationView {
         height: 1fr;
-        overflow-y: auto;
-        border: round $panel;
-    }
-
-    ReplicationView:focus {
-        /* Highlight the pane while it holds focus so it's obvious the tab's
-           keys (R/P) are active and arrows scroll the body rather than the
-           tab bar. */
-        border: round $border;
-        background: $boost;
     }
 
     ReplicationView #repl-banner {
@@ -2001,22 +2035,40 @@ class ReplicationView(CopyMixin, Vertical):
         text-align: right;
     }
 
-    ReplicationView #repl-lag {
-        height: auto;
-        margin: 0 2 1 2;
+    ReplicationView #repl-tabs {
+        height: 1fr;
     }
 
-    ReplicationView #repl-body {
+    ReplicationView ContentSwitcher {
+        height: 1fr;
+    }
+
+    ReplicationView TabPane {
+        height: 1fr;
+        padding: 0;
+    }
+
+    ReplicationView .repl-chart {
         height: auto;
-        padding: 0 2 1 2;
+        margin: 0 2 0 2;
+    }
+
+    ReplicationView #repl-legend {
+        height: auto;
+        margin: 0 2 0 2;
+    }
+
+
+    ReplicationView .repl-text {
+        height: auto;
+        padding: 1 2 1 2;
+    }
+
+    ReplicationView .repl-gap {
+        height: auto;
+        margin: 0 2 0 2;
     }
     """
-
-    # How much history the lag graph keeps, as a duration. The sample cap is
-    # derived from this and the refresh interval (e.g. 30 min at a 3s interval
-    # is 600 samples), so the window is a real 30 minutes regardless of the
-    # configured refresh rate.
-    _LAG_WINDOW_SECONDS = 30 * 60
 
     def __init__(self) -> None:
         """Initialize replication view state."""
@@ -2026,7 +2078,6 @@ class ReplicationView(CopyMixin, Vertical):
         # the user turns on live updates with L (or refreshes on demand with R).
         self._live: bool = False
         self._refresh_timer: Timer | None = None
-        self._lag_samples: list[int] = []
         self._loaded_once: bool = False
         self._last_info: ReplicationInfo | None = None
         self._interval: int = 5
@@ -2035,37 +2086,94 @@ class ReplicationView(CopyMixin, Vertical):
         self._loading: bool = False
         self._load_conn: Any = None
         self._load_role: Any = None
+        # What the server lacks, kept for one connection set (reset when it changes).
+        self._rp_features = ReplicationFeatures()
+        self._rp_server_info: object = None
+        # One sample per load (time and the lag of every channel), at most HISTORY_CAP.
+        self._rp_lag_history: list[replication_graph.Sample] = []
+        # Channel name to palette index, by first appearance (a colour stays with its channel).
+        self._rp_palette: dict[str, int] = {}
+        # Connection id to (monotonic time, bytes sent) of the last load, for the rate.
+        self._rp_client_bytes: dict[int, tuple[float, int]] = {}
+        # The charts are drawn from the stored history, at the width of each chart widget,
+        # so they are full size from the first draw (never drawn while a widget has none).
+        self._rp_chart_args: list[replication_graph.Sample] | None = None
+        self._rp_chart_version: int = 0
+        self._rp_chart_drawn: tuple[int, int, int] | None = None
+        self._rp_channel_drawn: dict[int, tuple[int, int, int]] = {}
+        # The channels that have a tab (names, in the order of the last load) and the
+        # (name, colour) each channel pane shows in its label, by pane id.
+        self._rp_wanted_tabs: list[str] = []
+        self._rp_tab_labels: dict[str, tuple[str, str]] = {}
 
     def compose(self) -> ComposeResult:
-        """Build the cockpit layout."""
+        """Build the cockpit layout: banner, status line and the sub-tabs."""
         yield Static("", id="repl-banner")
         yield Static("", id="repl-status")
-        yield Static("", id="repl-lag")
-        yield Static("", id="repl-body")
+        with TabbedContent(id="repl-tabs", initial=_GENERAL_TAB):
+            with TabPane("General", id=_GENERAL_TAB):
+                with _GeneralScroll(id="repl-general"):
+                    yield _ChartStatic(self._draw_chart, id="repl-lag", classes="repl-chart")
+                    yield Static("", id="repl-legend")
+                    yield Static("", id="repl-body", classes="repl-text")
 
     def copy_loads(self) -> list[Any]:
         return [_FlagLoad(self)]
 
     def copy_doc(self) -> CopyDoc | None:
-        """The verdict and every detail of the tab as plain text (the lag graph is a drawing)."""
+        """The whole report as plain text: the verdict, General, then every channel.
+
+        The graphs are drawings and are not in the text.
+        """
+        if self._last_info is not None:
+            text = replication_copy_text(
+                self._last_info,
+                trends=replication_graph.trends(self._rp_lag_history),
+                fmt=_result_format(self),
+            )
+            return CopyDoc(text, "info", "Replication")
         text = _pane_text(self, "repl-banner", "repl-body")
         if not text:
             return None
         return CopyDoc(info_document("Replication", text), "info", "Replication")
 
     def on_mount(self) -> None:
-        """Set up the (initially stopped) refresh timer and the focus title.
+        """Set up the (initially stopped) refresh timer.
 
         The first fetch happens on tab activation, not on mount — the tab is
         not the default one, so querying on mount would run ~13 queries for a
         tab the user may never open. Auto-refresh is off until the user enables
-        it with P; the timer only fetches while live AND this tab is active.
+        it with L; the timer only fetches while live AND this tab is active.
         """
         self._loaded_once = False
         self._interval = _current_interval(self.app)
-        self.border_title = "Replication"
+        self.query_one("#repl-lag", Static).display = False
+        self.query_one("#repl-legend", Static).display = False
         self._render_status_line()
         self._start_timer()
+
+    def on_resize(self, event: events.Resize) -> None:
+        """Draw the graphs again for the new size (no load)."""
+        self._draw_all_charts()
+
+    def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
+        """A sub-tab was shown: keep the scroll keys working for the user who is in a pane.
+
+        The event stops here (the Administration tabs only care about their own). Focus on
+        the sub-tab bar stays there, so the arrow keys go on switching tabs, as in the other
+        tabs of this screen. When the focus was in the pane that is now hidden, it moves to
+        the new pane, so the scroll keys work at once.
+        """
+        event.stop()
+        focused = self.screen.focused
+        if isinstance(focused, _ReplicationScroll) and self in focused.ancestors:
+            self.call_after_refresh(self._focus_pane, event.pane)
+
+    def _focus_pane(self, pane: TabPane) -> None:
+        """Move focus to the scrolling pane inside ``pane``."""
+        for scroll in pane.query(_ReplicationScroll):
+            scroll.focus()
+            return
 
     def _start_timer(self) -> None:
         """(Re)start the auto-refresh timer at the current interval."""
@@ -2084,14 +2192,6 @@ class ReplicationView(CopyMixin, Vertical):
             self._render_view(self._last_info)
             return
         self.action_refresh()
-
-    def on_focus(self) -> None:
-        """Reflect focus in the pane title."""
-        self.border_title = "Replication  (focused)"
-
-    def on_blur(self) -> None:
-        """Reflect loss of focus in the pane title."""
-        self.border_title = "Replication"
 
     def _on_refresh_tick(self) -> None:
         """Timer callback — fetch only when live and this tab is active."""
@@ -2124,6 +2224,7 @@ class ReplicationView(CopyMixin, Vertical):
         new_interval = _cycle_interval(self.app)
         self._start_timer()
         self._render_status_line()
+        self._draw_all_charts()  # the window is width x interval: draw again for the new one
         self.notify(f"Auto-refresh interval: {new_interval}s.")
         log_interval("replication", new_interval)
 
@@ -2158,12 +2259,30 @@ class ReplicationView(CopyMixin, Vertical):
         else:
             self.call_after_refresh(self._do_fetch)
 
+    def _forget_connection_state(self) -> None:
+        """Drop what belongs to one connection: history, rates, colours and what it lacks.
+
+        A stale line is worse than a short one, so a reconnect or a new server starts the
+        graph again.
+        """
+        self._rp_features = ReplicationFeatures()
+        self._rp_lag_history = []
+        self._rp_palette = {}
+        self._rp_client_bytes = {}
+        self._rp_chart_args = None
+        self._rp_chart_drawn = None
+        self._rp_channel_drawn = {}
+
     def _do_fetch(self) -> None:
         """Start the load (worker thread, Monitoring connection) and render when done."""
         server_info = getattr(self.app, "server_info", None)
+        if server_info is not self._rp_server_info:
+            self._rp_server_info = server_info
+            self._forget_connection_state()
+        features = self._rp_features
         started = _start_load(
             self,
-            lambda: fetch_replication(self._load_conn.connection, server_info),
+            lambda: fetch_replication(self._load_conn.connection, server_info, features=features),
             self._on_fetched,
             self._on_fetch_failed,
             source="administration.replication",
@@ -2177,69 +2296,246 @@ class ReplicationView(CopyMixin, Vertical):
         self.query_one("#repl-banner", Static).update(
             error_markup(err, reconnect=reconnect_hint(self.screen))
         )
+        if err.category is ErrorCategory.CONNECTION_LOST:
+            self._forget_connection_state()
         if err.category in (ErrorCategory.ACCESS_DENIED, ErrorCategory.UNAVAILABLE):
             self.query_one("#repl-body", Static).update("")
             self.query_one("#repl-lag", Static).display = False
+            self.query_one("#repl-legend", Static).display = False
+            self._rp_wanted_tabs = []  # no data: the channel tabs go
+            self.call_later(self._sync_tabs)
         self._fetching = False
 
     def _on_fetched(self, info: ReplicationInfo) -> None:
         """A load finished (UI thread)."""
         self._loaded_once = True
         self._last_info = info
-        self._update_lag_samples(info)
+        now = time.monotonic()
+        self._rp_client_bytes = apply_rates(info.clients, self._rp_client_bytes, now)
+        self._update_lag_history(info, now)
         self._render_view(info)
         self._fetching = False
 
-    @property
-    def _lag_window(self) -> int:
-        """Max samples to keep = window duration / refresh interval."""
-        return max(self._LAG_WINDOW_SECONDS // max(self._interval, 1), 2)
-
-    def _update_lag_samples(self, info: ReplicationInfo) -> None:
-        """Append the worst current replica lag to the rolling window."""
-        lags = [c.seconds_behind for c in info.channels if c.seconds_behind is not None]
-        if not lags:
+    def _update_lag_history(self, info: ReplicationInfo, now: float | None = None) -> None:
+        """Append a sample (the lag of every channel, ``None`` for NULL), capped."""
+        if not info.channels:
             return
-        self._lag_samples.append(max(lags))
-        cap = self._lag_window
-        if len(self._lag_samples) > cap:
-            self._lag_samples = self._lag_samples[-cap:]
+        lags = {c.channel: c.seconds_behind for c in info.channels}
+        stamp = time.monotonic() if now is None else now
+        self._rp_lag_history.append(replication_graph.Sample(stamp, lags))
+        cap = replication_graph.HISTORY_CAP
+        if len(self._rp_lag_history) > cap:
+            self._rp_lag_history = self._rp_lag_history[-cap:]
 
-    _LEVEL_COLOR = {
-        "healthy": "green",
-        "warn": "yellow",
-        "error": "red",
-        "info": "cyan",
-    }
+    def _styles(self, info: ReplicationInfo) -> dict[str, str]:
+        """One colour per channel: its line, its legend entry, its tab label, its name in the
+        summary and the titles of its section, so a channel is easy to find again."""
+        return replication_graph.channel_styles(
+            [c.channel for c in info.channels], self._rp_lag_history, self._rp_palette
+        )
 
     def _render_view(self, info: ReplicationInfo) -> None:
-        """Render banner, refresh status, lag graph, and the structured body."""
+        """Render banner, status line, the General tab and (in the background) the channel tabs."""
         verdict = compute_verdict(info)
-        color = self._LEVEL_COLOR.get(verdict.level, "white")
-        # Restore the original banner styling (colored verdict, no extra text).
-        self.query_one("#repl-banner", Static).update(f"[{color}]● {verdict.text}[/{color}]")
+        self.query_one("#repl-banner", Static).update(banner_markup(verdict))
 
         # Refresh status line: tells the reader how often the graph updates, or
         # that auto-refresh is paused. Its own dim, right-aligned line so it is
-        # always visible above the graph regardless of banner width.
+        # always visible above the sub-tabs regardless of banner width.
         self._render_status_line()
 
-        # Lag graph: shown whenever this host is a replica (even when lag is a
-        # flat 0, so the graph reads as "healthy and working"). Hidden only on
-        # non-replicas, where there is nothing to plot.
-        lag_widget = self.query_one("#repl-lag", Static)
-        if self._lag_samples:
-            lag_widget.display = True
-            width = max(self.size.width - 4, 20)
-            lag_widget.update(
-                _render_lag_chart(
-                    self._lag_samples, width, 6, self._interval, self._LAG_WINDOW_SECONDS
-                )
-            )
-        else:
-            lag_widget.display = False
+        # One colour per channel, assigned before the legend and the pages use it.
+        styles = self._styles(info)
 
-        self.query_one("#repl-body", Static).update(self._build_body(info))
+        # Lag graph: one line per channel, shown while a channel has a value in the
+        # history (a flat 0 reads as "healthy and working"); hidden on other servers.
+        history = self._rp_lag_history
+        items = replication_graph.legend_items(history, self._rp_palette)
+        chart = self.query_one("#repl-lag", Static)
+        legend = self.query_one("#repl-legend", Static)
+        self._rp_chart_args = list(history) if history else None
+        self._rp_chart_version += 1
+        if items:
+            chart.display = True
+            legend.display = True
+            legend.update(legend_markup(items))
+            self._draw_chart()
+        else:
+            chart.display = False
+            legend.display = False
+
+        body = replication_page.render_general(
+            info,
+            trends=replication_graph.trends(history),
+            styles=styles,
+            fmt=_result_format(self),
+            width=self.size.width,
+        )
+        self.query_one("#repl-body", Static).update(body)
+        self._rp_wanted_tabs = [c.channel for c in info.channels]
+        self.call_later(self._sync_tabs)
+
+    async def _sync_tabs(self) -> None:
+        """Make the channel tabs follow the channels of the last load, in place.
+
+        A new channel gets a tab (added after the previous channel's), a gone channel loses
+        its tab, and the others are updated where they are. The active tab and the scroll
+        position of every pane are not touched; when the active tab is removed, General is
+        shown. ``add_pane`` and ``remove_pane`` complete asynchronously, so they are awaited
+        here; the view's message queue runs these calls one after the other, so two loads in
+        a row never overlap.
+        """
+        try:
+            tabs = self.query_one("#repl-tabs", TabbedContent)
+        except NoMatches:
+            return
+        info = self._last_info
+        palette = self._rp_palette
+        order = [n for n in self._rp_wanted_tabs if n in palette] if info is not None else []
+        wanted = {f"{_CHANNEL_TAB_PREFIX}{palette[n]}": n for n in order}
+        existing = [
+            p.id for p in tabs.query(TabPane) if p.id and p.id.startswith(_CHANNEL_TAB_PREFIX)
+        ]
+
+        gone = [pid for pid in existing if pid not in wanted]
+        try:
+            if gone and tabs.active in gone:
+                tabs.active = _GENERAL_TAB
+            for pid in gone:
+                await tabs.remove_pane(pid)
+                self._rp_tab_labels.pop(pid, None)
+                self._rp_channel_drawn.pop(int(pid[len(_CHANNEL_TAB_PREFIX) :]), None)
+            if info is None:
+                return
+
+            styles = self._styles(info)
+            previous = _GENERAL_TAB
+            for name in order:
+                index = palette[name]
+                pid = f"{_CHANNEL_TAB_PREFIX}{index}"
+                label_key = (name, styles[name])
+                if pid not in existing:
+                    pane = self._channel_pane(pid, index, name, styles[name])
+                    await tabs.add_pane(pane, after=previous)
+                    self._rp_tab_labels[pid] = label_key
+                elif self._rp_tab_labels.get(pid) != label_key:
+                    tabs.get_tab(pid).label = _channel_tab_label(name, styles[name])
+                    self._rp_tab_labels[pid] = label_key
+                self._update_channel_pane(tabs, index, name, info, styles)
+                previous = pid
+        except (NoMatches, Tabs.TabError):
+            # The view or its tabs went away while this ran (the screen was closed).
+            return
+
+    def _channel_pane(self, pid: str, index: int, name: str, style: str) -> TabPane:
+        """A new channel pane: its graph, a note for a channel with no lag value, its blocks."""
+        scroll = _ChannelScroll(
+            _ChartStatic(
+                functools.partial(self._draw_channel_chart, index),
+                id=f"repl-chart-{index}",
+                classes="repl-chart",
+            ),
+            Static("", id=f"repl-cnote-{index}", classes="repl-gap"),
+            Static("", id=f"repl-cbody-{index}", classes="repl-text"),
+            id=f"repl-sc-{index}",
+        )
+        return TabPane(_channel_tab_label(name, style), scroll, id=pid)
+
+    def _update_channel_pane(
+        self,
+        tabs: TabbedContent,
+        index: int,
+        name: str,
+        info: ReplicationInfo,
+        styles: dict[str, str],
+    ) -> None:
+        """Fill a channel pane in place: the graph (drawn at full width), the blocks."""
+        history = self._rp_lag_history
+        has_value = replication_graph.has_lag_value(history, name)
+        chart = tabs.query_one(f"#repl-chart-{index}", Static)
+        note = tabs.query_one(f"#repl-cnote-{index}", Static)
+        chart.display = has_value
+        note.display = not has_value
+        note.update("[dim]No lag value in the window.[/dim]")
+        body = replication_page.render_channel(
+            info,
+            name,
+            trends=replication_graph.trends(history),
+            styles=styles,
+            fmt=_result_format(self),
+        )
+        tabs.query_one(f"#repl-cbody-{index}", Static).update(body)
+        if has_value:
+            self._draw_channel_chart(index)
+
+    def _draw_all_charts(self) -> None:
+        """Draw the General graph and every channel graph again at their widths."""
+        self._draw_chart()
+        for index in list(self._rp_tab_indexes()):
+            self._draw_channel_chart(index)
+
+    def _rp_tab_indexes(self) -> list[int]:
+        """The palette indexes of the channel panes that exist."""
+        try:
+            tabs = self.query_one("#repl-tabs", TabbedContent)
+        except NoMatches:
+            return []
+        return [
+            int(p.id[len(_CHANNEL_TAB_PREFIX) :])
+            for p in tabs.query(TabPane)
+            if p.id and p.id.startswith(_CHANNEL_TAB_PREFIX)
+        ]
+
+    def _draw_chart(self) -> None:
+        """Draw the stored General graph at the width of the chart widget.
+
+        Nothing is drawn while the widget has no width (its tab is not shown, or it is not
+        laid out yet): the arguments stay and the next ``Resize`` draws them. Only the
+        width decides: the height is the chart's own, so it is 0 only before the first draw.
+        """
+        history = self._rp_chart_args
+        if history is None:
+            return
+        chart = self.query_one("#repl-lag", Static)
+        width = chart.size.width
+        if width == 0:
+            log_graph_draw(chart.id, 0, chart.size.height, len(history))
+            return
+        key = (width, self._rp_chart_version, self._interval)
+        if key == self._rp_chart_drawn:
+            return
+        started = time.perf_counter()
+        result = replication_graph.lag_chart(history, self._rp_palette, width, self._interval)
+        chart.update(result.markup)
+        self._rp_chart_drawn = key
+        log_graph_draw(chart.id, width, chart.size.height, len(history), started)
+
+    def _draw_channel_chart(self, index: int) -> None:
+        """Draw the stored graph of one channel at the width of its chart widget (as above)."""
+        history = self._rp_chart_args
+        if history is None:
+            return
+        name = next((n for n, i in self._rp_palette.items() if i == index), None)
+        if name is None:
+            return
+        try:
+            chart = self.query_one(f"#repl-chart-{index}", Static)
+        except NoMatches:
+            return
+        width = chart.size.width
+        if width == 0:
+            log_graph_draw(chart.id, 0, chart.size.height, len(history))
+            return
+        key = (width, self._rp_chart_version, self._interval)
+        if key == self._rp_channel_drawn.get(index):
+            return
+        started = time.perf_counter()
+        result = replication_graph.channel_chart(
+            history, name, self._rp_palette, width, self._interval
+        )
+        chart.update(result.markup)
+        self._rp_channel_drawn[index] = key
+        log_graph_draw(chart.id, width, chart.size.height, len(history), started)
 
     def _status_markup(self) -> str:
         """Refresh-status text: live cadence, or a hint to enable it."""
@@ -2251,128 +2547,9 @@ class ReplicationView(CopyMixin, Vertical):
         """Update the refresh-status line (interval or paused)."""
         self.query_one("#repl-status", Static).update(self._status_markup())
 
-    @staticmethod
-    def _kv_block(rows: list[tuple[str, str]]) -> list[str]:
-        """Format (label, value) pairs as an aligned block (see ``_kv_block``)."""
-        return _kv_block(rows)
-
-    def _build_body(self, info: ReplicationInfo) -> str:
-        """Build the structured body as Rich markup."""
-        parts: list[str] = []
-
-        # Replica channels (this host as a replica / middle of a chain).
-        for ch in info.channels:
-            name = f" (channel '{ch.channel}')" if ch.channel else ""
-            parts.append(f"[bold cyan]Replica{name}[/bold cyan]")
-            io_c = "green" if ch.io_running.lower() == "yes" else "red"
-            sql_c = "green" if ch.sql_running.lower() == "yes" else "red"
-            if ch.seconds_behind is None:
-                lag = "[red]NULL (not replicating)[/red]"
-            else:
-                trend = lag_trend(self._lag_samples)
-                lag = f"{ch.seconds_behind}s {trend}"
-
-            rows: list[tuple[str, str]] = [
-                ("IO thread", f"[{io_c}]{ch.io_running or '—'}[/{io_c}]"),
-                ("SQL thread", f"[{sql_c}]{ch.sql_running or '—'}[/{sql_c}]"),
-                ("Lag", lag),
-                ("Source", f"{ch.source_host or '—'}:{ch.source_port or '—'}"),
-                ("Source log", f"{ch.source_log_file or '—'} @ {ch.read_source_log_pos or '—'}"),
-                (
-                    "Applied",
-                    f"{ch.relay_source_log_file or '—'} @ {ch.exec_source_log_pos or '—'}",
-                ),
-            ]
-            # Retrieved-but-not-yet-applied work on the current source file.
-            unapplied = ch.unapplied_bytes
-            if unapplied is not None:
-                rows.append(("Unapplied", f"{_format_bytes(unapplied)} (retrieved, not applied)"))
-            rows.append(("Relay log", f"{ch.relay_log_file or '—'} @ {ch.relay_log_pos or '—'}"))
-            relay_space = _format_bytes(ch.relay_log_space) if ch.relay_log_space else "—"
-            rows.append(("Relay log disk usage", relay_space))
-            # Applier threads (parallel replication).
-            if ch.parallel_workers > 0:
-                busy = f"{ch.busy_workers} busy" if ch.busy_workers else "idle"
-                ptype = f" [{ch.parallel_type}]" if ch.parallel_type else ""
-                rows.append(("Applier", f"{ch.parallel_workers} workers{ptype}, {busy}"))
-            else:
-                rows.append(("Applier", "single-threaded"))
-            rows.append(("Auto-position", "on" if ch.auto_position else "off"))
-            if ch.last_io_error.strip():
-                rows.append(("IO error", f"[red]{ch.last_io_errno}: {ch.last_io_error}[/red]"))
-            if ch.last_sql_error.strip():
-                rows.append(("SQL error", f"[red]{ch.last_sql_errno}: {ch.last_sql_error}[/red]"))
-            parts.extend(self._kv_block(rows))
-            parts.append("")
-
-        # Binary logs of the local host (a replica may also write its own
-        # binlogs for chained replication, so this is not necessarily "primary").
-        p = info.primary
-        if p.is_primary or p.binlog_file:
-            parts.append("[bold cyan]Binary Logs[/bold cyan]")
-            binlog_rows: list[tuple[str, str]] = []
-            if p.binlog_file:
-                binlog_rows.append(("Current binlog", f"{p.binlog_file} @ {p.binlog_pos}"))
-            if p.binlog_format:
-                binlog_rows.append(("Format", p.binlog_format))
-            if p.binlog_row_image:
-                binlog_rows.append(("Row image", p.binlog_row_image))
-            if p.binlog_row_metadata:
-                binlog_rows.append(("Row metadata", p.binlog_row_metadata))
-            if p.binlog_count:
-                binlog_rows.append(
-                    ("Binary logs", f"{p.binlog_count} ({_format_bytes(p.binlog_total_bytes)})")
-                )
-            parts.extend(self._kv_block(binlog_rows))
-            parts.append("")
-
-        # Connected replicas (downstream) — valid on a primary or a chain node.
-        if p.replicas:
-            n = len(p.replicas)
-            parts.append(f"[bold cyan]Connected Replicas ({n})[/bold cyan]")
-            for r in p.replicas:
-                parts.append(f"  • server_id {r.server_id or '—'}  {r.host or '—'}:{r.port or '—'}")
-            parts.append("")
-
-        # GTID — sets shown on their own lines (they can be long / multi-line).
-        if info.gtid.enabled:
-            parts.append("[bold cyan]GTID[/bold cyan]")
-            for label, value in (
-                ("Retrieved", info.gtid.retrieved),
-                ("Executed", info.gtid.executed),
-                ("Purged", info.gtid.purged),
-            ):
-                parts.append(f"  [bold]{label}[/bold]")
-                parts.append(f"    {rich_escape(value) if value else '—'}")
-            parts.append("")
-
-        # Cluster (Galera / PXC).
-        c = info.cluster
-        if c.enabled:
-            parts.append("[bold cyan]Galera / PXC Cluster[/bold cyan]")
-            synced = c.local_state.lower() == "synced"
-            state_c = "green" if synced else "yellow"
-            parts.extend(
-                self._kv_block(
-                    [
-                        ("Cluster", c.cluster_name or "—"),
-                        ("Status", c.cluster_status or "—"),
-                        ("Local state", f"[{state_c}]{c.local_state or '—'}[/{state_c}]"),
-                        ("Nodes", c.cluster_size or "—"),
-                        ("Flow control paused", c.flow_control_paused or "0"),
-                    ]
-                )
-            )
-            parts.append("")
-
-        if not parts:
-            parts.append("[dim]No replication configured on this server.[/dim]")
-
-        return "\n".join(parts)
-
 
 @help_topic("administration/innodb-status", fallback="administration/panel")
-class InnoDbStatusView(CopyMixin, Vertical):
+class InnoDbStatusView(CopyMixin, VerticalScroll):
     """InnoDB Status section — a concise, read-only operational summary.
 
     Shows history list length (with a trend graph), an active-transaction
@@ -2447,12 +2624,17 @@ class InnoDbStatusView(CopyMixin, Vertical):
         self._loading: bool = False
         self._load_conn: Any = None
         self._load_role: Any = None
+        # The chart is drawn from stored arguments at the width of the chart widget (never
+        # while it has none), so it is full size when the tab is shown again.
+        self._ist_chart_args: tuple[list[int], int] | None = None
+        self._ist_chart_version: int = 0
+        self._ist_chart_drawn: tuple[int, int] | None = None
 
     def compose(self) -> ComposeResult:
         """Build the view layout."""
         yield Static("", id="ist-banner")
         yield Static("", id="ist-status")
-        yield Static("", id="ist-chart")
+        yield _ChartStatic(self._draw_hll_chart, id="ist-chart")
         yield Static("", id="ist-body")
 
     def copy_loads(self) -> list[Any]:
@@ -2631,15 +2813,40 @@ class InnoDbStatusView(CopyMixin, Vertical):
         chart = self.query_one("#ist-chart", Static)
         if self._hll_samples:
             chart.display = True
-            width = max(self.size.width - 4, 20)
-            chart.update(
-                _render_hll_chart(
-                    self._hll_samples, width, 6, self._interval, self._HLL_WINDOW_SECONDS
-                )
-            )
+            self._ist_chart_args = (list(self._hll_samples), self._interval)
+            self._ist_chart_version += 1
+            self._draw_hll_chart()
         else:
             chart.display = False
+            self._ist_chart_args = None
         self.query_one("#ist-body", Static).update(self._build_body(status))
+
+    def on_resize(self, event: events.Resize) -> None:
+        """Draw the chart again for the new size (no load)."""
+        self._draw_hll_chart()
+
+    def _draw_hll_chart(self) -> None:
+        """Draw the stored chart at the width of the chart widget.
+
+        Nothing is drawn while the widget has no width (its tab is not shown, or it is not
+        laid out yet): the arguments stay and the next ``Resize`` draws them. Drawing at a
+        guessed minimum width is what made the chart show small and grow later.
+        """
+        if self._ist_chart_args is None:
+            return
+        samples, interval = self._ist_chart_args
+        chart = self.query_one("#ist-chart", Static)
+        width = chart.size.width
+        if width == 0:
+            log_graph_draw(chart.id, 0, chart.size.height, len(samples))
+            return
+        key = (width, self._ist_chart_version)
+        if key == self._ist_chart_drawn:
+            return
+        started = time.perf_counter()
+        chart.update(_render_hll_chart(samples, width, 6, interval, self._HLL_WINDOW_SECONDS))
+        self._ist_chart_drawn = key
+        log_graph_draw(chart.id, width, chart.size.height, len(samples), started)
 
     def _colored(self, text: str, level: str) -> str:
         """Wrap already-escaped text in the color for a level."""

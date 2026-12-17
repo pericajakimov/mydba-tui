@@ -18,6 +18,7 @@ Source: `sys.statements_with_full_table_scans`. Statement digests that scanned a
 
 - **Do:** `Enter` opens the normalized statement and a sample, like **Top Queries**.
 - **Do:** `T` sends the statement to the SQL Workspace to run `EXPLAIN`.
+- **Note:** the statement is highlighted as SQL, shown on one line and cut to about 60 characters. `Enter` shows the full text.
 
 {keys}
 

@@ -80,6 +80,14 @@ intermediate changes made on the way; that history is in git.
   are mapped; MySQL 5.7 and MariaDB are best effort.
 - Help topic `administration/replication-channel`; `administration/replication` rewritten.
 
+#### Highlighted queries (`performance-query-highlight`)
+
+- Administration, Performance, **Top Queries** and **Full Scans**: the `query` column is
+  highlighted like SQL elsewhere in the app (same highlighter, same colours). The statement is
+  shown on one line (whitespace and line breaks collapsed) and cut to 60 characters plus `…`,
+  as before. `Enter`, `G`, the filter and the row key use the full text and are unchanged.
+  Light themes are not covered (see `sql-highlight-themes` in the roadmap).
+
 ### Changed
 
 - The table **Grants** tab uses the same account colours, level colours and privilege

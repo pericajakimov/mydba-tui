@@ -27,6 +27,7 @@ Source: `sys.statement_analysis`. One row per **statement digest**: the same sta
 - **Do:** `Enter` opens the normalized statement and a captured **sample** with real values.
 - **Do:** `T` sends the statement to the SQL Workspace to run `EXPLAIN`.
 - **Tip:** `/` filters by statement text.
+- **Note:** the statement is highlighted as SQL, shown on one line and cut to about 60 characters. `Enter` shows the full text.
 
 {keys}
 

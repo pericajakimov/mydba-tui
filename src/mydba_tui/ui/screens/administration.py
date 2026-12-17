@@ -3937,6 +3937,8 @@ class PerfGridView(LiveTableView):
     # Columns are discovered from the view result at runtime, so the fixed
     # LiveTableView column list is empty.
     columns: tuple[str, ...] = ()
+    # Names of the grid columns that hold SQL text; shown highlighted on one line.
+    sql_columns: tuple[str, ...] = ()
     filter_placeholder = "Filter — Enter to keep, Esc to clear"
 
     def __init__(self) -> None:
@@ -3980,10 +3982,15 @@ class PerfGridView(LiveTableView):
 
     def _row_cells(self, item: object) -> list[Text]:
         from mydba_tui.renderers.table import styled_display_cell
+        from mydba_tui.ui.mysql_highlight import sql_display_cell
 
         row: list[str] = item  # type: ignore[assignment]
+        sql_idx = {i for i, name in enumerate(self._grid.columns) if name in self.sql_columns}
         cells: list[Text] = []
-        for value in row:
+        for i, value in enumerate(row):
+            if i in sql_idx:
+                cells.append(sql_display_cell(value, _PERF_CELL_TRUNCATE))
+                continue
             text = value if len(value) <= _PERF_CELL_TRUNCATE else value[:_PERF_CELL_TRUNCATE] + "…"
             cells.append(styled_display_cell(text))
         return cells
@@ -4040,6 +4047,7 @@ class TopQueriesView(PerfGridView):
     id_prefix = "perf-stmts"
     copy_name = "Top Queries"
     noun = "statements"
+    sql_columns = ("query",)
     filter_placeholder = "Filter (query, db) — Enter to keep, Esc to clear"
 
     def _fetch_grid(self, connection: object) -> GridData:

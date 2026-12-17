@@ -18,15 +18,15 @@ planned**. Read this first when starting a session.
 | | |
 |---|---|
 | **Released** | **0.9.0 Daily Use** (2026-12-14) |
-| **Working on** | **0.10.0 Insight**: 2 of 6 specs done |
+| **Working on** | **0.10.0 Insight**: 3 of 7 specs done |
 | **Active spec** | none |
-| **Next up** | `performance-query-highlight` |
-| **Tests** | 1699 passing (`make test` about 1 minute) |
-| **Last updated** | 2026-12-16 |
+| **Next up** | `small-improvements` |
+| **Tests** | 1704 passing (`make test` about 1 minute) |
+| **Last updated** | 2026-12-17 |
 
 **Status legend:** ✅ done · 🔄 in progress · ⬜ planned · ➖ closed or merged (no work)
 
-**Progress to 1.0:** 0.9.0 ✅ released · 0.10.0 🔄 (2/6) · 0.11.0 ⬜ (0/3) · 0.12.0 ⬜ (1/4) · 1.0.0 ⬜ (0/2)
+**Progress to 1.0:** 0.9.0 ✅ released · 0.10.0 🔄 (3/7) · 0.11.0 ⬜ (0/3) · 0.12.0 ⬜ (1/4) · 1.0.0 ⬜ (0/2)
 
 ---
 
@@ -82,10 +82,11 @@ behave the same.
 |---|---|---|---|
 | ✅ | `schema-details` | Schema page: size, objects, engines, largest tables, findings that name tables, grants; read once after connect, `R` refreshes. Done 2026-12-16, MDBA-0036 | M |
 | ✅ | `replication-channels` | Replication in one place (Administration; the Monitoring sub-tab is removed): sub-tabs General and one per channel, one graph line per channel with a fixed time window, findings that name the channel and worker, replication clients from the thread list, readable GTID sets. Done 2026-12-16, MDBA-0037 | M |
-| ⬜ | `performance-query-highlight` | Performance, Queries: SQL highlighting in the grid, if the grid allows it | S-M |
+| ✅ | `performance-query-highlight` | Performance, Top Queries and Full Scans: the `query` cell highlighted with the shared SQL highlighter, one line, cut at 60 characters (about 8 ms per 200 rows). Dark themes only; light themes belong to `sql-highlight-themes`. Done 2026-12-17 | S |
 | ⬜ | `small-improvements` | Small changes from the user's notes (given when the spec starts). First: auto increment usage in the table General tab | S |
 | ⬜ | `object-tabs-look` | The look and information of the schema page on the object tabs: coloured blocks, findings that name things, duplicate indexes. Notes: `.kiro/specs/object-tabs-look/` | M |
 | ⬜ | `app-look-and-focus` | Theme-aware colours everywhere and a visible focus frame on every screen. Notes: `.kiro/specs/app-look-and-focus/` | M |
+| ⬜ | `sql-highlight-themes` | Placeholder. SQL highlighting does not read well on light themes. Make the shared SQL colour scheme work on dark and light themes, everywhere SQL is shown (editor, DDL views, detail screens, session log, Performance grids). Scope and relation to `app-look-and-focus` to be decided when the spec starts | S-M |
 
 ## ⬜ 0.11.0: Configuration and Performance
 

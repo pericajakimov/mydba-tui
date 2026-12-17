@@ -456,7 +456,8 @@ as a sub-tab inside the detail modal.
 
 - **Top Queries** — `sys.statement_analysis`: normalized statement digests by
   total latency (executions, avg/max latency, rows examined, tmp tables, full
-  scans). `Enter` shows the full normalized statement and a captured sample;
+  scans). The statement is highlighted as SQL, on one line, cut to about 60
+  characters. `Enter` shows the full normalized statement and a captured sample;
   `W` sends it to the SQL Workspace to EXPLAIN.
 - **Users** — `sys.user_summary`: per-user activity. `Enter` drills into
   statement latency, statement types, stages, and file I/O (by total and by
@@ -473,7 +474,8 @@ as a sub-tab inside the detail modal.
   (removal candidates). `Enter` lists redundant indexes, each with a
   ready-to-run `DROP INDEX` statement.
 - **Full Scans** — `sys.statements_with_full_table_scans`: statements that
-  scanned without an index. Same digest drill-down and `W` as Top Queries.
+  scanned without an index. Same highlighted statement, digest drill-down and
+  `W` as Top Queries.
 - **Memory** — `sys.memory_global_by_current_bytes`: current memory by
   allocation type. `Enter` shows current memory by user and by thread.
 
